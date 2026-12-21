@@ -1,0 +1,25 @@
+# Veldkit: alles om dit veld als ATAK-data package te maken (skirmtak: Bestanden → Kaartpakketten).
+naam = "Gladiator Sports Almere"
+plaats = "Almere, Hugo de Vriesweg 23b"
+# vaste uid: een nieuwe versie van het pakket vervangt de oude in ATAK
+uid = "pewpatrol-veld-gladiator"
+# id in kaarten/velden.geojson (de basiskit daarvan vervalt)
+id = "gladiator"
+# gebied voor de offline luchtfoto (west, zuid, oost, noord)
+bbox = [5.2669, 52.4076, 5.2784, 52.4120]
+min_zoom = 14
+max_zoom = 20
+info = """Open skirm: elke laatste zondag van de maand, max. 50 spelers. De velden Airsoft Heaven, Frontier,
+Battlefield, Ghost Town en Outpost vormen samen de arena. Teams met een commandant; ochtendmissie (verkenning/intel),
+lunchgames, twee middagmissies, punten per missie. Portofoon (PMR) aangeraden. Bril EN166-F of ANSI Z87.1."""
+
+[overlay]
+bestand = "veldkaart.png"
+naam = "Gladiator veldgrenzen"
+# hoeken van het beeld (lon, lat): linksonder, rechtsonder, rechtsboven, linksboven
+quad = [[5.267761, 52.408144], [5.277572, 52.408133], [5.277471, 52.411525], [5.267660, 52.411535]]
+bron = "Veldgrenzen overgetrokken van de plattegrond van Gladiator Sports (gladiator.nl), op de PDOK-luchtfoto gelegd met herkenningspunten en ECC (±5-8 m). Alleen voor eigen gebruik van de groep."
+
+[objecten]
+bestand = "objecten.geojson"
+bron = "Veldnamen en safety zones van de plattegrond van Gladiator Sports, zelfde georeferentie (±5-10 m)."

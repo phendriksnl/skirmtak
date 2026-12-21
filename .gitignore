@@ -1,0 +1,13 @@
+/target
+/dist
+/crates/skirmtak-ui/dist
+/data
+skirmtak.toml
+skirmtak.toml.vorig
+*.zip
+
+# Van anderen (auteursrecht): lokaal gebruiken, niet publiceren
+/kaarten/velden/*/veldkaart.png
+/crates/skirmtak/tests/skirm/
+__pycache__/
+site/public/

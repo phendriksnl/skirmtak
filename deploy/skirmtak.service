@@ -1,0 +1,24 @@
+# /etc/systemd/system/skirmtak.service
+# Gebruiker aanmaken: useradd -r -m -d /var/lib/skirmtak skirmtak
+# Binary: /usr/local/bin/skirmtak · config: /var/lib/skirmtak/skirmtak.toml (skirmtak init)
+[Unit]
+Description=SkirmTAK TAK-server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=skirmtak
+WorkingDirectory=/var/lib/skirmtak
+ExecStart=/usr/local/bin/skirmtak --config /var/lib/skirmtak/skirmtak.toml serve
+Restart=always
+RestartSec=3
+# poorten onder 1024 zijn niet nodig; wel genoeg open bestanden voor veel telefoons
+LimitNOFILE=65536
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/skirmtak
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

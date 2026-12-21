@@ -1,0 +1,21 @@
+# Veldkit: alles om dit veld als ATAK-data package te maken (skirmtak: Bestanden → Kaartpakketten).
+naam = "Blood Bounds Adventures Lutjebroek"
+plaats = "Lutjebroek, Wijzend 1-7 (veld ligt ~550 m oostelijk, bos tussen water en weg)"
+uid = "pewpatrol-veld-bloodbounds"
+id = "bloodbounds"
+bbox = [5.2035, 52.6929, 5.2070, 52.6946]
+min_zoom = 14
+max_zoom = 20
+info = """Bosveld van ~7.000 m² met legertrucks, loopgraven, heuvels en zeecontainers; overdekte safe zone.
+Joule: max. 1,2 J voor alles (0,30 g). Pang binnen 5 m, geen rookgranaten of schilden, hit altijd nemen.
+Naar de safe zone: magazijn eruit, 2-3x leegschieten in veilige richting, op safe."""
+
+[overlay]
+bestand = "veldkaart.png"
+naam = "Blood Bounds veldkaart (schematisch)"
+quad = [[5.204537, 52.693418], [5.206222, 52.693570], [5.206007, 52.694064], [5.204323, 52.693912]]
+bron = "Schematische veldkaart van Blood Bounds (via airsoftmap.nl/fieldmaps/55035.webp), met 4 punten over het bos gelegd (safe zone, ingang, west- en oostrand; ±10-15 m). Alleen voor eigen gebruik van de groep."
+
+[objecten]
+bestand = "objecten.geojson"
+bron = "Posities afgeleid uit de schematische veldkaart (±10-15 m)."

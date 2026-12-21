@@ -1,0 +1,62 @@
+[package]
+name = "skirmtak"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+edition = "2021"
+description = "A complete TAK server (ATAK, iTAK, WinTAK) in one Rust binary, built with airsoft teams in mind"
+repository = "https://github.com/phendriksnl/skirmtak"
+homepage = "https://skirmtak.com"
+publish = false
+
+[dependencies]
+skirmtak-api = { workspace = true }
+rust-embed = { version = "8", features = ["mime-guess", "include-exclude"] }
+tokio = { version = "1", features = ["full"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "logging", "tls12"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "logging", "std", "tls12"] }
+rustls-pemfile = "2"
+rcgen = { version = "0.13", features = ["pem", "x509-parser"] }
+x509-parser = "0.16"
+p12 = "0.6"
+yasna = "0.5"
+axum = { version = "0.8", features = ["ws", "multipart", "macros"] }
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio", "server", "server-auto", "service"] }
+tower = { version = "0.5", features = ["util"] }
+roxmltree = "0.20"
+rusqlite = { version = "0.32", features = ["bundled"] }
+argon2 = "0.5"
+rand = "0.8"
+qrcode = { version = "0.14", default-features = false }
+sha2 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = "0.8"
+clap = { version = "4", features = ["derive", "env"] }
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std", "serde"] }
+uuid = { version = "1", features = ["v4"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+futures-util = "0.3"
+# federatie: WebSocket-client (TLS zelf met rustls/ring + webpki-roots, geen C nodig)
+tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
+webpki-roots = "1"
+bytes = "1"
+time = "0.3"
+prost = "0.13"
+# Opus voor de Mumble-server (PMR-audio); libopus naar Rust omgezet, dus geen C-toolchain (musl/aarch64)
+unsafe-libopus = "0.2"
+# PDOK-tegels ophalen voor offline luchtfoto (MBTiles); rustls/ring, geen OpenSSL
+ureq = { version = "2", default-features = false, features = ["tls"] }
+# USB-serieel naar Meshtastic-nodes; zonder libudev (statisch, musl)
+serialport = { version = "4", default-features = false }
+ruzstd = "0.9.1"
+aes = "0.8"
+ctr = "0.9"
+
+[dev-dependencies]
+tempfile = "3"

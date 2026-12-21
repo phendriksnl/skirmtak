@@ -1,0 +1,136 @@
+//! Verbindingspakketten (data package .zip) voor ATAK/WinTAK: server, truststore en clientcertificaat
+//! in één bestand. Openen in ATAK (Import Manager) en de telefoon is verbonden — zonder inschrijving.
+//! Daarnaast de "quick connect"-link voor inschrijven met gebruikersnaam/wachtwoord (QR-code).
+
+use crate::cot::esc;
+use crate::App;
+use std::io::Write;
+use zip::write::SimpleFileOptions;
+
+fn manifest(uid: &str, name: &str, entries: &[&str]) -> String {
+    let contents: String =
+        entries.iter().map(|e| format!(r#"<Content ignore="false" zipEntry="{}"/>"#, esc(e))).collect();
+    format!(
+        r#"<MissionPackageManifest version="2"><Configuration><Parameter name="uid" value="{uid}"/><Parameter name="name" value="{name}"/><Parameter name="onReceiveDelete" value="true"/></Configuration><Contents>{contents}</Contents></MissionPackageManifest>"#,
+        name = esc(name)
+    )
+}
+
+fn prefs(desc: &str, connect: &str, p12_pw: &str, client_p12: Option<&str>, enroll: bool, update_url: &str) -> String {
+    let mut stream = format!(
+        r#"<entry key="count" class="class java.lang.Integer">1</entry><entry key="description0" class="class java.lang.String">{d}</entry><entry key="enabled0" class="class java.lang.Boolean">true</entry><entry key="connectString0" class="class java.lang.String">{c}</entry>"#,
+        d = esc(desc),
+        c = esc(connect)
+    );
+    if enroll {
+        stream.push_str(&format!(
+            r#"<entry key="caLocation0" class="class java.lang.String">cert/truststore.p12</entry><entry key="caPassword0" class="class java.lang.String">{pw}</entry><entry key="enrollForCertificateWithTrust0" class="class java.lang.Boolean">true</entry><entry key="useAuth0" class="class java.lang.Boolean">true</entry><entry key="cacheCreds0" class="class java.lang.String">Cache credentials</entry>"#,
+            pw = esc(p12_pw)
+        ));
+    }
+    let client = client_p12
+        .map(|c| {
+            format!(
+                r#"<entry key="certificateLocation" class="class java.lang.String">cert/{c}</entry><entry key="clientPassword" class="class java.lang.String">{pw}</entry>"#,
+                c = esc(c),
+                pw = esc(p12_pw)
+            )
+        })
+        .unwrap_or_default();
+    format!(
+        r#"<?xml version='1.0' standalone='yes'?><preferences><preference version="1" name="cot_streams">{stream}</preference><preference version="1" name="com.atakmap.app_preferences"><entry key="displayServerConnectionWidget" class="class java.lang.Boolean">true</entry><entry key="deviceProfileEnableOnConnect" class="class java.lang.Boolean">true</entry><entry key="caLocation" class="class java.lang.String">cert/truststore.p12</entry><entry key="caPassword" class="class java.lang.String">{pw}</entry>{client}{update}</preference></preferences>"#,
+        pw = esc(p12_pw),
+        update = update_prefs(update_url, p12_pw)
+    )
+}
+
+/// Plugin-updateserver van skirmtak aanzetten (ATAK: Plugins → ⚙ → Update Server); truststore uit het pakket.
+fn update_prefs(url: &str, p12_pw: &str) -> String {
+    if url.is_empty() {
+        return String::new();
+    }
+    format!(
+        r#"<entry key="appMgmtEnableUpdateServer" class="class java.lang.Boolean">true</entry><entry key="repoStartupSync" class="class java.lang.Boolean">true</entry><entry key="atakUpdateServerUrl" class="class java.lang.String">{u}</entry><entry key="updateServerCaLocation" class="class java.lang.String">/storage/emulated/0/atak/cert/truststore.p12</entry><entry key="updateServerCaPassword" class="class java.lang.String">{pw}</entry>"#,
+        u = esc(url),
+        pw = esc(p12_pw)
+    )
+}
+
+fn zip(files: &[(&str, &[u8])]) -> anyhow::Result<Vec<u8>> {
+    let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let o = SimpleFileOptions::default();
+    for (name, data) in files {
+        z.start_file(*name, o)?;
+        z.write_all(data)?;
+    }
+    Ok(z.finish()?.into_inner())
+}
+
+fn tls_port(app: &App) -> String {
+    app.cfg.listen.cot_tls.rsplit(':').next().unwrap_or("8089").to_string()
+}
+
+/// Pakket met een nieuw clientcertificaat voor `username` (wordt in de database vastgelegd en is in te trekken).
+pub fn connection_package(app: &App, username: &str) -> anyhow::Result<Vec<u8>> {
+    let pw = &app.cfg.ca.p12_password;
+    let issued = app.ca.issue_client(&app.db, username)?;
+    let client = app.ca.client_p12(&issued, pw, username)?;
+    let trust = app.ca.truststore_p12(pw)?;
+    let p12_name = format!("{username}.p12");
+    let connect = format!("{}:{}:ssl", app.cfg.hostname, tls_port(app));
+    let pref = prefs(&format!("SkirmTAK ({})", app.cfg.hostname), &connect, pw, Some(&p12_name), false, &crate::plugins::update_url(app));
+    let entries = ["certs/config.pref".to_string(), "certs/truststore.p12".into(), format!("certs/{p12_name}")];
+    let man = manifest(&uuid::Uuid::new_v4().to_string(), &format!("skirmtak-{username}"), &entries.iter().map(String::as_str).collect::<Vec<_>>());
+    zip(&[
+        ("MANIFEST/manifest.xml", man.as_bytes()),
+        ("certs/config.pref", pref.as_bytes()),
+        ("certs/truststore.p12", &trust),
+        (&format!("certs/{p12_name}"), &client),
+    ])
+}
+
+/// iTAK-pakket (iPhone/iPad): config.pref en de twee .p12-bestanden in de root van de zip, zonder MANIFEST.
+/// Openen: deel de zip naar iTAK (Bestanden → delen → iTAK), of iTAK → Settings → Network → Servers → + →
+/// Upload Server Package. De paden `cert/...` in de prefs zoekt iTAK op bestandsnaam op.
+pub fn itak_package(app: &App, username: &str) -> anyhow::Result<Vec<u8>> {
+    let pw = &app.cfg.ca.p12_password;
+    let issued = app.ca.issue_client(&app.db, username)?;
+    let client = app.ca.client_p12(&issued, pw, username)?;
+    let trust = app.ca.truststore_p12(pw)?;
+    let p12_name = format!("{username}.p12");
+    let connect = format!("{}:{}:ssl", app.cfg.hostname, tls_port(app));
+    let pref = prefs(&format!("SkirmTAK ({})", app.cfg.hostname), &connect, pw, Some(&p12_name), false, "");
+    zip(&[("config.pref", pref.as_bytes()), ("truststore.p12", &trust), (&p12_name, &client)])
+}
+
+/// Pakket zonder clientcertificaat: ATAK schrijft zichzelf in met gebruikersnaam en wachtwoord.
+pub fn enrollment_package(app: &App) -> anyhow::Result<Vec<u8>> {
+    let pw = &app.cfg.ca.p12_password;
+    let trust = app.ca.truststore_p12(pw)?;
+    let connect = format!("{}:{}:ssl", app.cfg.hostname, tls_port(app));
+    let pref = prefs(&format!("SkirmTAK ({})", app.cfg.hostname), &connect, pw, None, true, &crate::plugins::update_url(app));
+    let man = manifest(&uuid::Uuid::new_v4().to_string(), "skirmtak-inschrijven", &["certs/config.pref", "certs/truststore.p12"]);
+    zip(&[("MANIFEST/manifest.xml", man.as_bytes()), ("certs/config.pref", pref.as_bytes()), ("certs/truststore.p12", &trust)])
+}
+
+/// Quick-connect-link voor ATAK/iTAK (als QR-code te scannen). Werkt alleen als de inschrijfpoort een
+/// certificaat heeft dat de telefoon vertrouwt (`ca.public_cert`), of de CA al geïnstalleerd is.
+pub fn quick_connect(app: &App, username: &str, password: &str) -> String {
+    let enc = |s: &str| -> String {
+        s.bytes()
+            .map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+            .collect()
+    };
+    format!("tak://com.atakmap.app/enroll?host={}&username={}&token={}", enc(&app.cfg.hostname), enc(username), enc(password))
+}
+
+/// iTAK-variant: "naam,host,poort,SSL" als QR-tekst (iTAK: Settings → Network → Servers → + → Scan QR).
+/// Daarna vraagt iTAK gebruikersnaam en wachtwoord (of koppelcode) en schrijft zich in op 8446.
+pub fn itak_qr(app: &App) -> String {
+    // geen komma's in de naam: iTAK splitst op komma
+    format!("SkirmTAK,{},{},SSL", app.cfg.hostname, tls_port(app))
+}
+
+pub fn tls_poort(app: &App) -> String {
+    tls_port(app)
+}

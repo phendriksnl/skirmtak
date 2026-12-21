@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- WMS-bron (MOBAC customWmsMapSource-formaat). GetMap met EPSG:3857 is getest tegen PDOK; import in ATAK zelf is NIET getest. -->
+<customWmsMapSource>
+    <name>PDOK Top25raster WMS</name>
+    <minZoom>10</minZoom>
+    <maxZoom>17</maxZoom>
+    <tileType>png</tileType>
+    <version>1.1.1</version>
+    <layers>top25raster</layers>
+    <url>https://service.pdok.nl/brt/topraster/wms/v1_0?</url>
+    <coordinatesystem>EPSG:3857</coordinatesystem>
+    <aditionalparameters>&amp;STYLES=&amp;TRANSPARENT=FALSE</aditionalparameters>
+    <backgroundColor>#000000</backgroundColor>
+</customWmsMapSource>

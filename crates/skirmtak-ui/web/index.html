@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="color-scheme" content="dark">
+  <title>SkirmTAK</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #15181b; color: #ddd; font-family: system-ui, sans-serif; }
+    canvas#pp { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; }
+    #laden { position: absolute; inset: 0; display: grid; place-items: center; }
+  </style>
+</head>
+<body>
+  <canvas id="pp"></canvas>
+  <div id="laden"><p>SkirmTAK laden…</p></div>
+  <script>
+    // Browsers staan geluid pas toe na een klik: maak/hervat de AudioContext bij elke klik (voor PMR meeluisteren).
+    addEventListener("pointerdown", () => {
+      if (!window.ppAudio) window.ppAudio = new (window.AudioContext || window.webkitAudioContext)();
+      if (window.ppAudio.state === "suspended") window.ppAudio.resume();
+    }, { capture: true });
+  </script>
+  <script type="module">
+    import init from "./skirmtak-ui.js";
+    init({ module_or_path: "./skirmtak-ui_bg.wasm" });
+  </script>
+</body>
+</html>

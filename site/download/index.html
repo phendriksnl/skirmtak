@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download SkirmTAK</title>
+<meta name="description" content="Download the SkirmTAK TAK server: one static Linux binary for x86_64 and ARM64. Install, run as a service, ports, updates and building from source.">
+<meta name="theme-color" content="#12161a">
+<link rel="canonical" href="https://skirmtak.com/download/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="nav"><div class="binnen">
+  <a class="logo" href="/">SKIRM<span>TAK</span></a>
+  <nav>
+    <a href="/">Home</a><a href="/download/" class="hier">Download</a><a href="/guide/">Guide</a><a href="/compare/">Compare</a>
+  </nav>
+  <a class="gh" href="https://github.com/phendriksnl/skirmtak">GitHub ↗</a>
+</div></header>
+
+<main class="doc">
+  <h1>Download</h1>
+  <p class="lead">SkirmTAK is one statically linked Linux binary. The web app, the certificate authority, the database (SQLite) and
+    every module are inside. There is nothing else to install.</p>
+
+  <div class="dl">
+    <div class="kaart"><b>Linux x86_64</b>
+      <p>Most VPSes, PCs, laptops and mini PCs (Intel/AMD).</p>
+      <a class="knop hoofd" href="https://github.com/phendriksnl/skirmtak/releases/latest/download/skirmtak-x86_64">⬇ skirmtak-x86_64</a></div>
+    <div class="kaart"><b>Linux ARM64 (aarch64)</b>
+      <p>Raspberry Pi 4/5 with a 64-bit OS, ARM VPSes (Hetzner CAX, Oracle Ampere), small field computers.</p>
+      <a class="knop hoofd" href="https://github.com/phendriksnl/skirmtak/releases/latest/download/skirmtak-aarch64">⬇ skirmtak-aarch64</a></div>
+  </div>
+  <p class="klein">Always the latest release. Older versions, release notes and <code>SHA256SUMS</code>:
+    <a href="https://github.com/phendriksnl/skirmtak/releases">GitHub Releases</a>. Windows: run it in WSL2 or a Linux VM.
+    macOS and other platforms: build from source (not tested).</p>
+
+  <h2>Install</h2>
+  <pre><code>curl -LO https://github.com/phendriksnl/skirmtak/releases/latest/download/skirmtak-x86_64
+curl -LO https://github.com/phendriksnl/skirmtak/releases/latest/download/SHA256SUMS
+sha256sum --ignore-missing -c SHA256SUMS            # should print: skirmtak-x86_64: OK
+sudo install -m 755 skirmtak-x86_64 /usr/local/bin/skirmtak
+skirmtak --version</code></pre>
+
+  <h3>Try it out (foreground)</h3>
+  <pre><code>skirmtak init --hostname tak.yourteam.org     # writes ./skirmtak.toml
+skirmtak serve                                # data goes into ./data
+# open http://tak.yourteam.org:8080 and follow the setup wizard;
+# the setup code is printed in the log</code></pre>
+
+  <h3>Run it as a service</h3>
+  <pre><code>sudo useradd -r -m -d /var/lib/skirmtak skirmtak
+sudo -u skirmtak skirmtak --config /var/lib/skirmtak/skirmtak.toml init --hostname tak.yourteam.org
+sudo curl -o /etc/systemd/system/skirmtak.service \
+  https://raw.githubusercontent.com/phendriksnl/skirmtak/main/deploy/skirmtak.service
+sudo systemctl daemon-reload &amp;&amp; sudo systemctl enable --now skirmtak
+journalctl -u skirmtak -f</code></pre>
+  <p>Then put HTTPS in front of the web app (Caddy: <code>tak.yourteam.org { reverse_proxy 127.0.0.1:8080 }</code>) and open it.
+    The <a href="/guide/">guide</a> walks you through the setup wizard, teams, phones and game day.</p>
+
+  <h2>Ports</h2>
+  <table>
+    <tr><th>Port</th><th>What</th><th>Open to</th></tr>
+    <tr><td>8089/tcp</td><td>CoT over TLS with client certificates (ATAK/iTAK "SSL")</td><td>internet / players</td></tr>
+    <tr><td>8443/tcp</td><td>Marti API: data packages, profiles, plugins</td><td>internet / players</td></tr>
+    <tr><td>8446/tcp</td><td>certificate enrollment</td><td>internet / players</td></tr>
+    <tr><td>8080/tcp</td><td>web app and REST API (plain HTTP)</td><td>reverse proxy with HTTPS only</td></tr>
+    <tr><td>64738/tcp+udp</td><td>Mumble voice (optional)</td><td>players</td></tr>
+    <tr><td>8088/tcp</td><td>CoT without TLS (LAN/testing; localhost by default)</td><td>nobody, or your LAN</td></tr>
+  </table>
+  <p class="klein">All addresses can be changed under ⚙ Settings in the web app or in <code>skirmtak.toml</code>.</p>
+
+  <h2>Optional companions</h2>
+  <table>
+    <tr><th>For</th><th>You also need</th></tr>
+    <tr><td>Video from drones and body cams</td><td><a href="https://github.com/bluenviron/mediamtx">MediaMTX</a> next to SkirmTAK (it authenticates against SkirmTAK)</td></tr>
+    <tr><td>PMR446 radio receiver</td><td>an RTL-SDR stick and <code>rtl_tcp</code> (or SoapySDR)</td></tr>
+    <tr><td>Meshtastic LoRa</td><td>a Meshtastic node over USB, Wi-Fi or MQTT</td></tr>
+    <tr><td>Phones</td><td>ATAK-CIV (Google Play), iTAK (App Store) or WinTAK</td></tr>
+  </table>
+
+  <h2>Update</h2>
+  <pre><code>curl -LO https://github.com/phendriksnl/skirmtak/releases/latest/download/skirmtak-x86_64
+sudo install -m 755 skirmtak-x86_64 /usr/local/bin/skirmtak
+sudo systemctl restart skirmtak        # phones reconnect by themselves</code></pre>
+  <p>Back up <code>/var/lib/skirmtak/</code> first. It holds everything: settings, database, certificate authority and files.
+    Keep <code>data/ca/</code> safe; with it, every phone certificate stays valid on a new machine.</p>
+
+  <h2>Build from source</h2>
+  <pre><code>git clone https://github.com/phendriksnl/skirmtak &amp;&amp; cd skirmtak
+# needs Rust (stable) + the wasm32-unknown-unknown target, wasm-bindgen-cli 0.2.129, cargo-zigbuild and zig
+scripts/build.sh                      # tests, web app, static binaries in dist/</code></pre>
+  <p class="klein">Licensed under MIT or Apache-2.0. Source, issues and discussions on
+    <a href="https://github.com/phendriksnl/skirmtak">GitHub</a>.</p>
+</main>
+
+<footer>SkirmTAK · <a href="/">Home</a> · <a href="/guide/">Guide</a> · <a href="/compare/">Compare</a> ·
+  <a href="https://github.com/phendriksnl/skirmtak">GitHub</a></footer>
+</body>
+</html>

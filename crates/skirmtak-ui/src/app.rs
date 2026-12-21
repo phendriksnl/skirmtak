@@ -1,0 +1,2583 @@
+//! Hoofdscherm: login, tabbladen, live stroom en alle beheerschermen.
+
+use crate::i18n::{t, tf};
+use crate::audio::Player;
+use crate::kaart::{self, Bron, Lagen, Pdok};
+use crate::net::{Net, Res};
+use crate::velden::{self, Veld};
+use crate::wizard::{Players, Wizard};
+use egui::{Color32, RichText};
+use skirmtak_api::*;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap};
+use std::sync::mpsc::{channel, Receiver};
+use walkers::{HttpTiles, Map, MapMemory, Position};
+
+mod team;
+mod terug;
+mod video;
+
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug, Default)]
+pub enum Tab {
+    #[default]
+    Kaart,
+    Team,
+    Verbindingen,
+    Spelers,
+    Certificaten,
+    Bestanden,
+    Commandopost,
+    Pmr,
+    Mesh,
+    Spraak,
+    Video,
+    Instellingen,
+    Api,
+    Account,
+}
+
+impl Tab {
+    const ADMIN: [Tab; 14] = [
+        Tab::Kaart,
+        Tab::Team,
+        Tab::Commandopost,
+        Tab::Verbindingen,
+        Tab::Spelers,
+        Tab::Certificaten,
+        Tab::Bestanden,
+        Tab::Pmr,
+        Tab::Mesh,
+        Tab::Spraak,
+        Tab::Video,
+        Tab::Instellingen,
+        Tab::Api,
+        Tab::Account,
+    ];
+    const USER: [Tab; 5] = [Tab::Kaart, Tab::Team, Tab::Spraak, Tab::Video, Tab::Account];
+    fn naam(self) -> &'static str {
+        t(match self {
+            Tab::Kaart => "🗺 Kaart",
+            Tab::Team => "📅 Team",
+            Tab::Verbindingen => "📡 Verbindingen",
+            Tab::Spelers => "👥 Spelers",
+            Tab::Certificaten => "🔐 Certificaten",
+            Tab::Bestanden => "📦 Bestanden",
+            Tab::Commandopost => "📣 Commandopost",
+            Tab::Pmr => "📻 PMR446",
+            Tab::Mesh => "📶 Mesh",
+            Tab::Spraak => "🎧 Spraak",
+            Tab::Video => "🎥 Video",
+            Tab::Instellingen => "⚙ Instellingen",
+            Tab::Api => "🔑 API",
+            Tab::Account => "👤 Mijn account",
+        })
+    }
+}
+
+#[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
+struct Voorkeur {
+    tab: Tab,
+    bron: Bron,
+    sporen: bool,
+    velden: bool,
+    token: Option<String>,
+    /// "nl" of "en"; leeg = volgens de browser
+    taal: String,
+}
+
+pub enum Msg {
+    Status(Res<Status>),
+    Setup(Res<SetupInfo>),
+    Login(Res<serde_json::Value>),
+    Users(Res<Vec<User>>),
+    Clients(Res<Vec<ClientInfo>>),
+    Euds(Res<Vec<Eud>>),
+    Certs(Res<Vec<CertRow>>),
+    Files(Res<Vec<FileRow>>),
+    Plugins(Res<PluginOverzicht>),
+    ApkGelezen(String, Res<Vec<u8>>),
+    Tokens(Res<Vec<ApiToken>>),
+    NewToken(Res<serde_json::Value>),
+    Config(Res<Config>),
+    ConfigSaved(Res<ConfigSaved>),
+    Credentials(Res<Credentials>),
+    Koppel(Res<Koppeling>),
+    Bulk(Res<BulkResult>),
+    SetupDone(Res<SetupDone>),
+    PmrStatus(Res<PmrStatus>),
+    Video(Res<VideoOverzicht>),
+    Federatie(Res<Vec<FederatieLink>>),
+    Mesh(Res<Vec<MeshStatus>>),
+    Mumble(Res<MumbleStatus>),
+    Team(Res<TeamOverzicht>),
+    Kaarten(Res<Vec<KaartKit>>),
+    Objecten(Res<serde_json::Value>),
+    Recordings(Res<Vec<PmrRecording>>),
+    Profielen(Res<Vec<Profiel>>),
+    Blokkades(Res<Vec<Blokkade>>),
+    TerugDagen(Res<Vec<TerugDag>>),
+    TerugRijen(Res<Vec<TerugRij>>),
+    /// Actie klaar: melding + daarna lijst `ververs` opnieuw ophalen.
+    Done(String, Res<serde_json::Value>, Option<Tab>),
+}
+
+enum Live {
+    Uit,
+    #[allow(dead_code)] // de zender moet blijven bestaan, anders sluit de verbinding
+    Open(ewebsock::WsSender, ewebsock::WsReceiver),
+    Weg(f64),
+}
+
+#[derive(Default)]
+struct NieuweMarker {
+    pos: Option<Position>,
+    naam: String,
+    soort: usize,
+    opmerking: String,
+}
+
+const MARKERSOORTEN: [(&str, &str); 6] = [
+    ("vijand", "a-h-G"),
+    ("eigen", "a-f-G"),
+    ("onbekend", "a-u-G"),
+    ("doel (spot)", "b-m-p-s-m"),
+    ("verzamelpunt", "b-m-p-w-GOTO"),
+    ("gevaar", "a-h-G-I"),
+];
+
+pub struct App {
+    pub net: Net<Msg>,
+    rx: Receiver<Msg>,
+    v: Voorkeur,
+    pub status: Option<Status>,
+    setup: Option<SetupInfo>,
+    pub wizard: Option<Wizard>,
+    login: (String, String),
+    melding: Option<(String, bool, f64)>,
+    // live
+    live: Live,
+    units: HashMap<String, CotNotice>,
+    sporen: HashMap<String, Vec<[f64; 2]>>,
+    chat: Vec<CotNotice>,
+    clients_live: BTreeMap<u64, ClientInfo>,
+    pmr_act: BTreeMap<u8, PmrActivity>,
+    pmr_log: Vec<PmrActivity>,
+    // kaart
+    kaart: MapMemory,
+    luchtfoto: HttpTiles,
+    brt: HttpTiles,
+    pub velden: Vec<Veld>,
+    gekozen: Option<String>,
+    nieuw: Option<NieuweMarker>,
+    gecentreerd: bool,
+    // lijsten
+    users: Vec<User>,
+    euds: Vec<Eud>,
+    certs: Vec<CertRow>,
+    files: Vec<FileRow>,
+    plugins: PluginOverzicht,
+    tokens: Vec<ApiToken>,
+    config: Option<Config>,
+    config_tekst: HashMap<&'static str, String>,
+    nieuw_token: (String, Option<String>),
+    pub credentials: Vec<Credentials>,
+    /// Open venster "Telefoon koppelen" (QR's, link) en het gekozen tabblad (0 ATAK, 1 iTAK, 2 doorsturen).
+    koppeling: Option<(Koppeling, u8)>,
+    nieuwe_speler: NewUser,
+    groepen_tekst: HashMap<String, String>,
+    bulk: Option<Players>,
+    vraag: Option<(String, String, Box<dyn Fn(&App)>)>,
+    /// Open venster "naam wijzigen": (oude naam, nieuwe naam).
+    hernoem: Option<(String, String)>,
+    // commandopost
+    chat_naar: Target,
+    chat_tekst: String,
+    omroep: (String, String, bool),
+    // pmr
+    pmr_status: Option<PmrStatus>,
+    video: Option<VideoOverzicht>,
+    video_ververst: f64,
+    federatie: Vec<FederatieLink>,
+    // kaartpakketten
+    kaarten: Vec<KaartKit>,
+    kaarten_ververs: f64,
+    /// objecten van veldkits (kaart): opgehaald na inloggen
+    veld_objecten: Vec<kaart::VeldObject>,
+    objecten_gevraagd: bool,
+    // meshtastic
+    mesh: Option<Vec<MeshStatus>>,
+    mesh_tekst: String,
+    mesh_ververs: f64,
+    mumble: Option<MumbleStatus>,
+    mumble_ververs: f64,
+    team: Option<TeamOverzicht>,
+    team_ui: team::TeamUi,
+    /// per gateway in de instellingen: [groepen, namen]
+    mesh_cfg_tekst: Vec<[String; 2]>,
+    /// apparaatprofielen (team/rol/callsign in ATAK)
+    profielen: Vec<Profiel>,
+    blokkades: Vec<Blokkade>,
+    /// ⏪ terugkijken (kaart toont dan het verleden)
+    terug: Option<terug::Terug>,
+    /// 📏 meetstand: punten A en B
+    meten: Option<(Option<walkers::Position>, Option<walkers::Position>)>,
+    /// kaart volgt deze speler
+    volg: Option<String>,
+    /// chatberichten sinds het laatst kijken in Commandopost
+    ongelezen: usize,
+    /// per webhook: events, groepen (komma's)
+    webhook_tekst: Vec<[String; 2]>,
+    recordings: Vec<PmrRecording>,
+    luister: Option<(ewebsock::WsSender, ewebsock::WsReceiver)>,
+    luister_kanalen: Vec<u8>,
+    volume: f32,
+    player: Player,
+    wachtwoord: (String, String),
+}
+
+fn web_basis() -> String {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(w) = web_sys::window() {
+        if let Ok(o) = w.location().origin() {
+            return o;
+        }
+    }
+    "http://127.0.0.1:8080".into()
+}
+
+fn klok(rfc: &str) -> String {
+    chrono::DateTime::parse_from_rfc3339(rfc).map(|t| t.with_timezone(&chrono::Local).format("%H:%M:%S").to_string()).unwrap_or_default()
+}
+
+fn datum(rfc: &str) -> String {
+    use chrono::Datelike;
+    chrono::DateTime::parse_from_rfc3339(rfc)
+        .map(|t| {
+            let t = t.with_timezone(&chrono::Local);
+            // jaartal alleen als het niet dit jaar is (bijv. "geldig tot")
+            let f = if t.year() == chrono::Local::now().year() { "%d-%m %H:%M" } else { "%d-%m-%Y %H:%M" };
+            t.format(f).to_string()
+        })
+        .unwrap_or_else(|_| rfc.to_string())
+}
+
+fn now_rfc() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+}
+
+fn mesh_cfg_tekst(m: &Meshtastic) -> [String; 2] {
+    [m.groups.join(", "), m.names.iter().map(|(k, v)| format!("{k} = {v}")).collect::<Vec<_>>().join("\n")]
+}
+
+const ATAK_TEAMS: [(&str, &str); 15] = [
+    ("", "–"),
+    ("Blue", "Blauw"),
+    ("Red", "Rood"),
+    ("Green", "Groen"),
+    ("Yellow", "Geel"),
+    ("Orange", "Oranje"),
+    ("Purple", "Paars"),
+    ("White", "Wit"),
+    ("Cyan", "Cyaan"),
+    ("Teal", "Teal"),
+    ("Magenta", "Magenta"),
+    ("Maroon", "Kastanje"),
+    ("Dark Blue", "Donkerblauw"),
+    ("Dark Green", "Donkergroen"),
+    ("Brown", "Bruin"),
+];
+const ATAK_ROLLEN: [&str; 9] = ["", "Team Member", "Team Lead", "HQ", "Sniper", "Medic", "Forward Observer", "RTO", "K9"];
+
+/// Teamkleur en rol van een profiel (uid `*`) kiezen; bij wijziging een PUT in `acties`.
+fn profiel_keuzes(ui: &mut egui::Ui, profielen: &[Profiel], user: &str, acties: &mut Vec<(String, String, Option<serde_json::Value>, String)>) {
+    let p = profielen.iter().find(|p| p.username == user && p.uid == "*").cloned().unwrap_or_else(|| Profiel { username: user.into(), uid: "*".into(), ..Default::default() });
+    let mut n = p.clone();
+    let label = ATAK_TEAMS.iter().find(|(e, _)| e.eq_ignore_ascii_case(&n.team)).map(|x| t(x.1)).unwrap_or(n.team.as_str()).to_string();
+    egui::ComboBox::from_id_salt(("pteam", user)).width(100.0).selected_text(label).show_ui(ui, |ui| {
+        for (e, nl) in ATAK_TEAMS {
+            ui.selectable_value(&mut n.team, e.to_string(), t(nl));
+        }
+    });
+    egui::ComboBox::from_id_salt(("prol", user)).width(120.0).selected_text(if n.rol.is_empty() { "–" } else { n.rol.as_str() }).show_ui(ui, |ui| {
+        for r in ATAK_ROLLEN {
+            ui.selectable_value(&mut n.rol, r.to_string(), if r.is_empty() { "–" } else { r });
+        }
+    });
+    if n != p {
+        let wie = if user == "*" { t("iedereen").to_string() } else { user.to_string() };
+        acties.push(("PUT".into(), "/api/profielen".into(), serde_json::to_value(&n).ok(), tf("ATAK-profiel {} opgeslagen", &[&wie])));
+    }
+}
+
+fn volg_naam(units: &std::collections::HashMap<String, CotNotice>, uid: &str) -> String {
+    units.get(uid).and_then(|c| c.callsign.clone()).unwrap_or_else(|| uid.to_string())
+}
+
+fn groepen(s: &str) -> Vec<String> {
+    s.split(',').map(str::trim).filter(|g| !g.is_empty()).map(str::to_string).collect()
+}
+
+fn rood() -> Color32 {
+    Color32::from_rgb(240, 90, 90)
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>, basis: Option<String>) -> Self {
+        let basis = basis.unwrap_or_else(web_basis).trim_end_matches('/').to_string();
+        cc.egui_ctx.set_theme(egui::Theme::Dark);
+        let mut v: Voorkeur = cc.storage.and_then(|s| eframe::get_value(s, "voorkeur")).unwrap_or(Voorkeur { sporen: true, velden: true, ..Default::default() });
+        if v.taal.is_empty() {
+            v.taal = if crate::i18n::browser_nederlands() { "nl".into() } else { "en".into() };
+        }
+        crate::i18n::zet_engels(v.taal == "en");
+        let (tx, rx) = channel();
+        let mut net = Net::new(basis, tx, cc.egui_ctx.clone());
+        net.token = v.token.clone();
+        let mut kaart = MapMemory::default();
+        let _ = kaart.set_zoom(8.0);
+        let app = App {
+            net,
+            rx,
+            v,
+            status: None,
+            setup: None,
+            wizard: None,
+            login: Default::default(),
+            melding: None,
+            live: Live::Uit,
+            units: HashMap::new(),
+            sporen: HashMap::new(),
+            chat: vec![],
+            clients_live: BTreeMap::new(),
+            pmr_act: BTreeMap::new(),
+            pmr_log: vec![],
+            kaart,
+            luchtfoto: HttpTiles::new(Pdok(Bron::Luchtfoto), cc.egui_ctx.clone()),
+            brt: HttpTiles::new(Pdok(Bron::Kaart), cc.egui_ctx.clone()),
+            velden: velden::laden(),
+            gekozen: None,
+            nieuw: None,
+            gecentreerd: false,
+            users: vec![],
+            euds: vec![],
+            certs: vec![],
+            files: vec![],
+            plugins: Default::default(),
+            tokens: vec![],
+            config: None,
+            config_tekst: HashMap::new(),
+            nieuw_token: Default::default(),
+            credentials: vec![],
+            koppeling: None,
+            nieuwe_speler: NewUser { role: "user".into(), ..Default::default() },
+            groepen_tekst: HashMap::new(),
+            bulk: None,
+            vraag: None,
+            hernoem: None,
+            chat_naar: Target::All,
+            chat_tekst: String::new(),
+            omroep: ("Ring The Bell".into(), String::new(), false),
+            pmr_status: None,
+            video: None,
+            video_ververst: 0.0,
+            federatie: vec![],
+            mesh: None,
+            kaarten: vec![],
+            kaarten_ververs: 0.0,
+            veld_objecten: vec![],
+            objecten_gevraagd: false,
+            mesh_tekst: String::new(),
+            mesh_ververs: 0.0,
+            mumble: None,
+            mumble_ververs: 0.0,
+            team: None,
+            team_ui: Default::default(),
+            mesh_cfg_tekst: vec![],
+            profielen: vec![],
+            blokkades: vec![],
+            terug: None,
+            meten: None,
+            volg: None,
+            ongelezen: 0,
+            webhook_tekst: vec![],
+            recordings: vec![],
+            luister: None,
+            luister_kanalen: vec![],
+            volume: 1.0,
+            player: Player::new(),
+            wachtwoord: Default::default(),
+        };
+        app.net.get("/api/setup", Msg::Setup);
+        app.net.get("/api/status", Msg::Status);
+        app
+    }
+
+    /// Naam van deze server (instelling `web.naam`), standaard SkirmTAK.
+    fn naam(&self) -> String {
+        self.status.as_ref().map(|s| s.naam.clone()).filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "SkirmTAK".into())
+    }
+
+    /// Rechts in de bovenbalk: taalknop, live-status, aantal verbindingen.
+    fn statusbalk(&mut self, ui: &mut egui::Ui) {
+        let en = self.v.taal == "en";
+        if ui.small_button(if en { "🌐 EN" } else { "🌐 NL" }).on_hover_text(t("Taal: Nederlands / English")).clicked() {
+            self.v.taal = if en { "nl".into() } else { "en".into() };
+            crate::i18n::zet_engels(!en);
+        }
+        if let Some(s) = &self.status {
+            let live = matches!(self.live, Live::Open(..));
+            ui.label(RichText::new(if live { "● live" } else { "○ offline" }).color(if live { Color32::LIGHT_GREEN } else { Color32::GRAY }));
+            ui.label(RichText::new(tf("{} verbonden", &[&self.clients_live.len().max(s.clients)])).weak())
+                .on_hover_text(format!("{} · SkirmTAK v{}", s.hostname, s.version));
+            if s.me.as_ref().is_some_and(|u| u.is_viewer()) {
+                ui.label(RichText::new(t("👁 kijken")).color(Color32::from_rgb(240, 190, 60)))
+                    .on_hover_text(t("Je kunt alles bekijken, maar niets wijzigen."));
+            }
+        }
+    }
+
+    fn me(&self) -> Option<&User> {
+        self.status.as_ref().and_then(|s| s.me.as_ref())
+    }
+
+    fn admin(&self) -> bool {
+        self.me().is_some_and(|u| u.can_view())
+    }
+
+    pub fn melden(&mut self, tekst: impl Into<String>, fout: bool, ctx: &egui::Context) {
+        // foutmeldingen van de server komen in het Nederlands: vertalen als ze in de tabel staan
+        let tekst = crate::i18n::t_dyn(&tekst.into());
+        self.melding = Some((tekst, fout, ctx.input(|i| i.time) + if fout { 10.0 } else { 4.0 }));
+    }
+
+    /// Actie met melding en daarna een tab verversen.
+    pub fn actie(&self, method: &str, path: &str, body: Option<serde_json::Value>, wat: &str, ververs: Option<Tab>) {
+        let wat = wat.to_string();
+        let f = move |r: Res<serde_json::Value>| Msg::Done(wat, r, ververs);
+        match method {
+            "POST" => self.net.post(path, body.unwrap_or_default(), f),
+            "PATCH" => self.net.patch(path, body.unwrap_or_default(), f),
+            "PUT" => self.net.put(path, body.unwrap_or_default(), f),
+            "DELETE" => self.net.delete(path, f),
+            _ => self.net.get(path, f),
+        }
+    }
+
+    fn ververs(&self, tab: Tab) {
+        let n = &self.net;
+        match tab {
+            Tab::Verbindingen => {
+                n.get("/api/federatie/status", Msg::Federatie);
+                n.get("/api/clients", Msg::Clients);
+                n.get("/api/euds", Msg::Euds);
+                n.get("/api/blokkades", Msg::Blokkades);
+            }
+            Tab::Spelers => {
+                n.get("/api/users", Msg::Users);
+                n.get("/api/profielen", Msg::Profielen);
+            }
+            Tab::Certificaten => n.get("/api/certs", Msg::Certs),
+            Tab::Bestanden => {
+                n.get("/api/files", Msg::Files);
+                n.get("/api/plugins", Msg::Plugins);
+                n.get("/api/kaartpakketten", Msg::Kaarten);
+            }
+            Tab::Instellingen => n.get("/api/config", Msg::Config),
+            Tab::Api => n.get("/api/tokens", Msg::Tokens),
+            Tab::Mesh => n.get("/api/mesh", Msg::Mesh),
+            Tab::Spraak => n.get("/api/mumble", Msg::Mumble),
+            Tab::Team => n.get("/api/team", Msg::Team),
+            Tab::Video => n.get("/api/video", Msg::Video),
+            Tab::Pmr => {
+                n.get("/api/pmr/status", Msg::PmrStatus);
+                n.get("/api/pmr/recordings", Msg::Recordings);
+            }
+            Tab::Commandopost => n.get("/api/euds", Msg::Euds),
+            _ => {}
+        }
+    }
+
+    fn verbind_live(&mut self, ctx: &egui::Context) {
+        let ctx2 = ctx.clone();
+        self.live = match ewebsock::connect_with_wakeup(self.net.ws_url("/api/live"), ewebsock::Options::default(), move || ctx2.request_repaint()) {
+            Ok((s, r)) => Live::Open(s, r),
+            Err(_) => Live::Weg(ctx.input(|i| i.time) + 3.0),
+        };
+    }
+
+    fn verwerk_notice(&mut self, n: Notice) {
+        match n {
+            Notice::Cot(c) => {
+                if c.cot_type == "t-x-d-d" {
+                    for l in &c.links {
+                        self.units.remove(l);
+                    }
+                    return;
+                }
+                if c.chat.is_some() || c.cot_type.starts_with("b-t-f") {
+                    if self.v.tab != Tab::Commandopost {
+                        self.ongelezen += 1;
+                    }
+                    self.chat.push(c);
+                    if self.chat.len() > 500 {
+                        self.chat.remove(0);
+                    }
+                    return;
+                }
+                if c.cot_type.starts_with("t-x") {
+                    return;
+                }
+                if kaart::is_speler(&c) {
+                    let sp = self.sporen.entry(c.uid.clone()).or_default();
+                    if sp.last().is_none_or(|l| (l[0] - c.lon).abs() > 1e-6 || (l[1] - c.lat).abs() > 1e-6) {
+                        sp.push([c.lon, c.lat]);
+                        if sp.len() > 300 {
+                            sp.remove(0);
+                        }
+                    }
+                }
+                if !self.gecentreerd && kaart::is_speler(&c) {
+                    self.gecentreerd = true;
+                    self.kaart.center_at(kaart::positie(c.lat, c.lon));
+                    let _ = self.kaart.set_zoom(16.0);
+                }
+                self.units.insert(c.uid.clone(), c);
+            }
+            Notice::Connected { client } => {
+                self.clients_live.insert(client.id, client);
+            }
+            Notice::Disconnected { id, .. } => {
+                self.clients_live.remove(&id);
+            }
+            Notice::Pmr(p) => {
+                if !p.active {
+                    self.pmr_log.insert(0, p.clone());
+                    self.pmr_log.truncate(200);
+                }
+                self.pmr_act.insert(p.channel, p);
+            }
+        }
+    }
+
+    fn verwerk(&mut self, ctx: &egui::Context) {
+        while let Ok(m) = self.rx.try_recv() {
+            match m {
+                Msg::Status(Ok(s)) => {
+                    let ingelogd = s.me.is_some();
+                    if !self.gecentreerd {
+                        if let Some(f) = s.fields.first() {
+                            self.kaart.center_at(kaart::positie(f.lat, f.lon));
+                            let _ = self.kaart.set_zoom(f.zoom);
+                        }
+                    }
+                    self.status = Some(s);
+                    if ingelogd && !self.objecten_gevraagd && self.admin() {
+                        self.objecten_gevraagd = true;
+                        self.net.get("/api/kaartpakketten", Msg::Kaarten);
+                    }
+                    if ingelogd && matches!(self.live, Live::Uit) {
+                        self.verbind_live(ctx);
+                        let tab = self.v.tab;
+                        self.ververs(tab);
+                    }
+                }
+                Msg::Status(Err(e)) => self.melden(tf("server onbereikbaar: {}", &[&e]), true, ctx),
+                Msg::Setup(Ok(s)) => {
+                    if s.needed && self.wizard.is_none() {
+                        self.wizard = Some(Wizard::new(&s));
+                    }
+                    self.setup = Some(s);
+                }
+                Msg::Setup(Err(_)) => {}
+                Msg::Login(Ok(v)) => {
+                    self.net.token = v.get("token").and_then(|t| t.as_str()).map(str::to_string);
+                    self.v.token = self.net.token.clone();
+                    self.login.1.clear();
+                    self.net.get("/api/status", Msg::Status);
+                }
+                Msg::Login(Err(e)) => self.melden(e, true, ctx),
+                Msg::SetupDone(Ok(d)) => {
+                    self.net.token = Some(d.token.clone());
+                    self.v.token = Some(d.token);
+                    if let Some(w) = &mut self.wizard {
+                        w.klaar(d.players, d.restart_needed);
+                    }
+                    self.net.get("/api/status", Msg::Status);
+                }
+                Msg::SetupDone(Err(e)) => {
+                    if let Some(w) = &mut self.wizard {
+                        w.fout = Some(e);
+                    }
+                }
+                Msg::TerugDagen(r) => match r {
+                    Ok(d) => {
+                        if let Some(t) = &mut self.terug {
+                            t.laden = false;
+                            t.dagen = d;
+                        }
+                        // meteen de laatste dag
+                        if self.terug.as_ref().is_some_and(|t| t.dag.is_none() && !t.dagen.is_empty()) {
+                            self.terug_dag(0);
+                        }
+                    }
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::TerugRijen(r) => match r {
+                    Ok(v) => self.terug_rijen(v),
+                    Err(e) => {
+                        if let Some(t) = &mut self.terug {
+                            t.laden = false;
+                        }
+                        self.melden(e, true, ctx)
+                    }
+                },
+                Msg::Blokkades(r) => match r {
+                    Ok(b) => self.blokkades = b,
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Profielen(r) => match r {
+                    Ok(p) => self.profielen = p,
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Users(r) => match r {
+                    Ok(u) => {
+                        self.groepen_tekst = u.iter().map(|u| (u.username.clone(), u.groups.join(", "))).collect();
+                        self.users = u;
+                    }
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Clients(r) => match r {
+                    Ok(c) => self.clients_live = c.into_iter().map(|c| (c.id, c)).collect(),
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Euds(r) => match r {
+                    Ok(e) => self.euds = e,
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Certs(r) => match r {
+                    Ok(c) => self.certs = c,
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Files(r) => match r {
+                    Ok(f) => self.files = f,
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Plugins(r) => match r {
+                    Ok(p) => self.plugins = p,
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::ApkGelezen(naam, r) => match r {
+                    Ok(b) => {
+                        self.melden(tf("{} wordt geüpload …", &[&naam]), false, ctx);
+                        let wat = tf("plugin {} staat op de server", &[&naam]);
+                        self.net.post_bytes("/api/plugins/apk", b, "application/vnd.android.package-archive", move |r: Res<serde_json::Value>| Msg::Done(wat, r, Some(Tab::Bestanden)));
+                    }
+                    Err(e) => self.melden(format!("{naam}: {e}"), true, ctx),
+                },
+                Msg::Tokens(r) => match r {
+                    Ok(t) => self.tokens = t,
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::NewToken(r) => match r {
+                    Ok(v) => {
+                        self.nieuw_token.1 = v.get("token").and_then(|t| t.as_str()).map(str::to_string);
+                        self.ververs(Tab::Api);
+                    }
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Config(r) => match r {
+                    Ok(c) => {
+                        self.config_tekst.insert("extra_names", c.extra_names.join(", "));
+                        self.config_tekst.insert("mumble_kanalen", c.mumble.kanalen.join(", "));
+                        self.config_tekst.insert("welkom", c.welkom.iter().map(|(g, t)| format!("{g} = {t}")).collect::<Vec<_>>().join("\n"));
+                        self.config_tekst.insert("channels", c.pmr.channels.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(", "));
+                        self.mesh_cfg_tekst = c.meshtastic.iter().map(mesh_cfg_tekst).collect();
+                        self.webhook_tekst = c.webhooks.iter().map(|w| [w.events.join(", "), w.groups.join(", ")]).collect();
+                        self.config = Some(c);
+                    }
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::ConfigSaved(r) => match r {
+                    Ok(s) => {
+                        self.melden(s.message, false, ctx);
+                        self.net.get("/api/status", Msg::Status);
+                    }
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Koppel(r) => match r {
+                    Ok(k) => self.koppeling = Some((k, 0)),
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Credentials(r) => match r {
+                    Ok(c) => {
+                        self.credentials.push(c);
+                        self.ververs(Tab::Spelers);
+                    }
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Bulk(r) => match r {
+                    Ok(b) => {
+                        if !b.errors.is_empty() {
+                            self.melden(b.errors.join("; "), true, ctx);
+                        }
+                        self.credentials.extend(b.created);
+                        self.bulk = None;
+                        self.ververs(Tab::Spelers);
+                    }
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Kaarten(r) => match r {
+                    Ok(k) => {
+                        if self.veld_objecten.is_empty() {
+                            for kit in k.iter().filter(|k| k.volledig) {
+                                self.net.get(&format!("/api/kaartpakketten/{}/objecten", kit.slug), Msg::Objecten);
+                            }
+                        }
+                        self.kaarten = k;
+                    }
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Objecten(r) => {
+                    if let Ok(g) = r {
+                        self.veld_objecten.extend(kaart::veld_objecten(&g));
+                    }
+                }
+                Msg::Team(r) => match r {
+                    Ok(t) => self.team = Some(t),
+                    Err(e) => self.melden(format!("team: {e}"), true, ctx),
+                },
+                Msg::Mumble(r) => {
+                    if let Ok(m) = r {
+                        self.mumble = Some(m);
+                    }
+                }
+                Msg::Mesh(r) => match r {
+                    Ok(m) => self.mesh = Some(m),
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::Federatie(r) => {
+                    if let Ok(f) = r {
+                        self.federatie = f;
+                    }
+                }
+                Msg::Video(r) => match r {
+                    Ok(v) => self.video = Some(v),
+                    Err(e) => self.melden(format!("video: {e}"), true, ctx),
+                },
+                Msg::PmrStatus(r) => {
+                    if let Ok(s) = r {
+                        self.pmr_status = Some(s);
+                    }
+                }
+                Msg::Recordings(r) => {
+                    if let Ok(s) = r {
+                        self.recordings = s;
+                    }
+                }
+                Msg::Done(wat, r, tab) => {
+                    match r {
+                        Ok(_) => self.melden(wat, false, ctx),
+                        Err(e) => self.melden(format!("{wat}: {e}"), true, ctx),
+                    }
+                    if let Some(t) = tab {
+                        self.ververs(t);
+                    }
+                }
+            }
+        }
+
+        // live stroom
+        let nu = ctx.input(|i| i.time);
+        let mut events = vec![];
+        let mut weg = false;
+        if let Live::Open(_, r) = &self.live {
+            while let Some(e) = r.try_recv() {
+                match e {
+                    ewebsock::WsEvent::Message(ewebsock::WsMessage::Text(t)) => events.push(t),
+                    ewebsock::WsEvent::Error(_) | ewebsock::WsEvent::Closed => weg = true,
+                    _ => {}
+                }
+            }
+        }
+        for t in events {
+            if let Ok(n) = serde_json::from_str::<Notice>(&t) {
+                self.verwerk_notice(n);
+            }
+        }
+        if weg {
+            self.live = Live::Weg(nu + 3.0);
+        }
+        if let Live::Weg(t) = self.live {
+            if nu > t && self.me().is_some() {
+                self.verbind_live(ctx);
+            }
+        }
+        // PMR-audio
+        let mut stop = false;
+        if let Some((_, r)) = &self.luister {
+            while let Some(e) = r.try_recv() {
+                match e {
+                    ewebsock::WsEvent::Message(ewebsock::WsMessage::Binary(b)) if b.len() > 1 => {
+                        let pcm: Vec<i16> = b[1..].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
+                        self.player.play(&pcm, self.volume);
+                    }
+                    ewebsock::WsEvent::Error(_) | ewebsock::WsEvent::Closed => stop = true,
+                    _ => {}
+                }
+            }
+        }
+        if stop {
+            self.luister = None;
+        }
+    }
+
+    fn uitloggen(&mut self) {
+        self.actie("POST", "/api/logout", None, t("uitgelogd"), None);
+        self.net.token = None;
+        self.v.token = None;
+        self.live = Live::Uit;
+        self.units.clear();
+        if let Some(s) = &mut self.status {
+            s.me = None;
+        }
+    }
+
+    // ================= schermen =================
+
+    fn login_scherm(&mut self, ui: &mut egui::Ui) {
+        ui.vertical_centered(|ui| {
+            ui.add_space(80.0);
+            ui.heading(RichText::new(self.naam()).size(36.0).strong());
+            ui.label(RichText::new(t("TAK-server")).weak());
+            ui.add_space(20.0);
+            ui.add(egui::TextEdit::singleline(&mut self.login.0).hint_text(t("gebruikersnaam")).desired_width(220.0));
+            let r = ui.add(egui::TextEdit::singleline(&mut self.login.1).hint_text(t("wachtwoord")).password(true).desired_width(220.0));
+            let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if ui.button(t("Inloggen")).clicked() || enter {
+                self.net.post("/api/login", LoginRequest { username: self.login.0.trim().to_lowercase(), password: self.login.1.clone() }, Msg::Login);
+            }
+            if let Some(h) = self.status.as_ref().map(|s| s.login_hint.clone()).filter(|h| !h.is_empty()) {
+                ui.add_space(8.0);
+                ui.label(RichText::new(h).color(Color32::from_rgb(120, 200, 120)));
+            }
+            if self.setup.as_ref().is_some_and(|s| s.needed) && ui.button(t("🧭 Installatie starten")).clicked() {
+                self.wizard = self.setup.as_ref().map(Wizard::new);
+            }
+        });
+    }
+
+    fn kaart_tab(&mut self, ui: &mut egui::Ui) {
+        let nu = match &self.terug {
+            Some(t) if !t.rijen.is_empty() => terug::rfc(t.t),
+            _ => now_rfc(),
+        };
+        let (mut klik, mut rechts, mut meet_klik) = (None, None, None);
+        // speler volgen
+        let volg_units = self.terug.as_ref().map(|t| &t.units).unwrap_or(&self.units);
+        if let Some(c) = self.volg.as_ref().and_then(|u| volg_units.get(u)) {
+            self.kaart.center_at(kaart::positie(c.lat, c.lon));
+        }
+        let (units, sporen) = match &self.terug {
+            Some(t) => (&t.units, &t.sporen),
+            None => (&self.units, &self.sporen),
+        };
+        let lagen = Lagen {
+            units,
+            sporen,
+            velden: &self.velden,
+            objecten: &self.veld_objecten,
+            toon_velden: self.v.velden,
+            toon_sporen: self.v.sporen,
+            nu,
+            tijd: ui.input(|i| i.time),
+            gekozen: self.gekozen.clone(),
+            meten: self.meten,
+            meet_klik: &mut meet_klik,
+            klik: &mut klik,
+            rechts: &mut rechts,
+        };
+        let midden = kaart::positie(52.13, 5.29);
+        let tegels = match self.v.bron {
+            Bron::Luchtfoto => &mut self.luchtfoto,
+            Bron::Kaart => &mut self.brt,
+        };
+        ui.add(Map::new(Some(tegels), &mut self.kaart, midden).with_plugin(lagen));
+        let rect = ui.min_rect();
+        let admin = self.admin();
+        let velden_cfg = self.status.as_ref().map(|s| s.fields.clone()).unwrap_or_default();
+        let mut naar: Option<(f64, f64, f64)> = None;
+        egui::Area::new(egui::Id::unique("kaartknoppen")).fixed_pos(rect.left_top() + egui::vec2(8.0, 8.0)).show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style()).inner_margin(6).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.selectable_value(&mut self.v.bron, Bron::Luchtfoto, t("luchtfoto"));
+                    ui.selectable_value(&mut self.v.bron, Bron::Kaart, t("kaart"));
+                    ui.separator();
+                    ui.checkbox(&mut self.v.sporen, t("sporen"));
+                    ui.checkbox(&mut self.v.velden, t("airsoftvelden"));
+                    ui.separator();
+                    egui::ComboBox::from_id_salt("naar-veld").selected_text(t("ga naar veld…")).show_ui(ui, |ui| {
+                        for f in &velden_cfg {
+                            if ui.button(&f.name).clicked() {
+                                naar = Some((f.lat, f.lon, f.zoom));
+                            }
+                        }
+                        ui.separator();
+                        for v in self.velden.iter().filter(|v| v.actief()) {
+                            if ui.button(format!("{} ({})", v.naam, v.plaats)).on_hover_text(&v.website).clicked() {
+                                naar = Some((v.lat, v.lon, 16.0));
+                            }
+                        }
+                    });
+                    if admin {
+                        ui.separator();
+                        if self.terug.is_none() && ui.button(t("⏪ terugkijken")).on_hover_text(t("Een speldag opnieuw afspelen; sporen als GPX")).clicked() {
+                            self.terug_aan();
+                        }
+                        if ui.selectable_label(self.meten.is_some(), t("📏 meten")).on_hover_text(t("Klik punt A en punt B: afstand en richting (ware noord). Nog een klik begint opnieuw.")).clicked() {
+                            self.meten = if self.meten.is_some() { None } else { Some((None, None)) };
+                        }
+                        ui.label(RichText::new(t("rechtsklik: marker of aanwijzen")).small().weak());
+                    }
+                });
+            });
+        });
+        if let Some((la, lo, z)) = naar {
+            self.kaart.center_at(kaart::positie(la, lo));
+            let _ = self.kaart.set_zoom(z);
+        }
+        if let Some(uid) = klik {
+            self.gekozen = Some(uid);
+        }
+        if let (Some(p), Some(m)) = (meet_klik, self.meten.as_mut()) {
+            *m = match *m {
+                (Some(a), None) => (Some(a), Some(p)),
+                _ => (Some(p), None),
+            };
+        }
+        if let Some(uid) = self.volg.clone() {
+            let naam = volg_naam(&self.units, &uid);
+            egui::Area::new(egui::Id::unique("volgt")).fixed_pos(rect.center_top() + egui::vec2(-80.0, 52.0)).show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style()).inner_margin(4).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(tf("🎯 volgt {}", &[&naam]));
+                        if ui.small_button("✕").clicked() {
+                            self.volg = None;
+                        }
+                    });
+                });
+            });
+        }
+        if self.terug.is_some() {
+            self.terug_paneel(ui, rect);
+        }
+        if let (Some(pos), true) = (rechts, admin && self.terug.is_none()) {
+            self.nieuw = Some(NieuweMarker { pos: Some(pos), ..Default::default() });
+        }
+        // details van de gekozen eenheid
+        let units = self.terug.as_ref().map(|t| &t.units).unwrap_or(&self.units);
+        if let Some(c) = self.gekozen.as_ref().and_then(|u| units.get(u)).cloned() {
+            egui::Area::new(egui::Id::unique("detail")).fixed_pos(rect.right_top() + egui::vec2(-290.0, 8.0)).show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style()).inner_margin(8).show(ui, |ui| {
+                    ui.set_width(270.0);
+                    ui.horizontal(|ui| {
+                        ui.strong(c.callsign.as_deref().unwrap_or(&c.uid));
+                        if ui.small_button("✕").clicked() {
+                            self.gekozen = None;
+                        }
+                    });
+                    ui.label(RichText::new(&c.cot_type).monospace().weak());
+                    if let Some(t) = &c.team {
+                        ui.label(format!("team {t} · {}", c.role.as_deref().unwrap_or("")));
+                    }
+                    ui.label(format!("{:.5}, {:.5}", c.lat, c.lon));
+                    ui.label(tf("laatst {} · verloopt {}", &[&klok(&c.time), &klok(&c.stale)]));
+                    if let Some(s) = &c.sender {
+                        ui.label(RichText::new(format!("via {s}")).weak());
+                    }
+                    if !c.remarks.is_empty() {
+                        ui.label(&c.remarks);
+                    }
+                    if kaart::is_speler(&c) {
+                        let mut v = self.volg.as_deref() == Some(c.uid.as_str());
+                        if ui.checkbox(&mut v, t("🎯 volgen op de kaart")).changed() {
+                            self.volg = v.then(|| c.uid.clone());
+                        }
+                    }
+                    if admin && !kaart::is_speler(&c) && ui.button(t("🗑 Bij iedereen verwijderen")).clicked() {
+                        self.actie("POST", "/api/delete", Some(serde_json::json!({"uid": c.uid})), t("verwijderd"), None);
+                        self.units.remove(&c.uid);
+                        self.gekozen = None;
+                    }
+                });
+            });
+        }
+    }
+
+    fn nieuwe_marker(&mut self, ctx: &egui::Context) {
+        let Some(n) = &mut self.nieuw else { return };
+        let mut open = true;
+        let mut plaats = false;
+        let mut wijs = false;
+        egui::Window::new(t("📍 Nieuwe marker")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+            if let Some(p) = n.pos {
+                ui.label(RichText::new(format!("{:.5}, {:.5}", p.y(), p.x())).monospace().weak());
+            }
+            ui.horizontal_wrapped(|ui| {
+                for (i, (naam, _)) in MARKERSOORTEN.iter().enumerate() {
+                    ui.selectable_value(&mut n.soort, i, t(naam));
+                }
+            });
+            ui.add(egui::TextEdit::singleline(&mut n.naam).hint_text(t("naam (bijv. Doel Alpha)")));
+            ui.add(egui::TextEdit::singleline(&mut n.opmerking).hint_text(t("opmerking")));
+            ui.label(RichText::new(t("Verschijnt op de kaart van alle telefoons.")).small().weak());
+            ui.horizontal(|ui| {
+                plaats = ui.add_enabled(!n.naam.trim().is_empty(), egui::Button::new(t("Plaatsen"))).clicked();
+                ui.separator();
+                wijs = ui.button(t("👉 Aanwijzen")).on_hover_text(t("Digitale aanwijzer (SPI): verschijnt 5 minuten bij iedereen, vorige verdwijnt. Geen naam nodig.")).clicked();
+            });
+        });
+        if wijs {
+            if let Some(p) = n.pos {
+                let body = serde_json::json!({"uid": "SKIRMTAK-HQ.SPI1", "name": "HQ aanwijzer", "cot_type": "b-m-p-s-p-i", "lat": p.y(), "lon": p.x(), "remarks": n.opmerking, "stale_s": 300, "to": "all"});
+                self.actie("POST", "/api/marker", Some(body), t("aangewezen op alle telefoons"), None);
+            }
+            self.nieuw = None;
+            return;
+        }
+        if plaats {
+            if let Some(p) = n.pos {
+                let body = serde_json::json!({"name": n.naam.trim(), "cot_type": MARKERSOORTEN[n.soort].1, "lat": p.y(), "lon": p.x(), "remarks": n.opmerking, "to": "all"});
+                self.actie("POST", "/api/marker", Some(body), t("marker geplaatst"), None);
+            }
+            self.nieuw = None;
+        } else if !open {
+            self.nieuw = None;
+        }
+    }
+
+    fn verbindingen_tab(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.heading(t("Open verbindingen"));
+            if ui.button("⟳").clicked() {
+                self.ververs(Tab::Verbindingen);
+            }
+        });
+        if !self.federatie.is_empty() {
+            ui.add_space(4.0);
+            ui.strong(t("🔗 Federatie"));
+            for f in &self.federatie {
+                let wat = if f.rol == "centraal" { tf("centrale server {}", &[&f.naam]) } else { tf("veldserver {}", &[&f.naam]) };
+                let (kleur, st) = if f.verbonden { (Color32::from_rgb(90, 200, 90), t("verbonden").to_string()) } else { (rood(), t("niet verbonden").to_string()) };
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("●").color(kleur));
+                    ui.label(format!("{wat}: {st}"));
+                    ui.label(RichText::new(tf("{} in / {} uit", &[&f.cot_in, &f.cot_uit])).weak());
+                    if f.wachtrij > 0 {
+                        ui.label(RichText::new(tf("{} opgespaard", &[&f.wachtrij])).color(Color32::from_rgb(230, 180, 60)));
+                    }
+                    if let (false, Some(e)) = (f.verbonden, &f.fout) {
+                        ui.label(RichText::new(e).small().color(rood()));
+                    }
+                });
+            }
+            ui.add_space(8.0);
+        }
+        let mut kick = None;
+        let mut blok: Option<serde_json::Value> = None;
+        egui::Grid::new("clients").striped(true).num_columns(7).show(ui, |ui| {
+            for h in ["#", "callsign", "gebruiker", "groepen", "via", "sinds", ""] {
+                ui.strong(t(h));
+            }
+            ui.end_row();
+            for c in self.clients_live.values() {
+                ui.label(c.id.to_string());
+                ui.label(c.callsign.as_deref().unwrap_or("–"));
+                ui.label(c.username.as_deref().unwrap_or(t("anoniem")));
+                ui.label(c.groups.join(", "));
+                ui.label(format!("{} {}", c.transport, c.addr));
+                ui.label(datum(&c.connected));
+                ui.horizontal(|ui| {
+                    if ui.small_button(t("verbreken")).clicked() {
+                        kick = Some(c.id);
+                    }
+                    if let Some(uid) = c.uid.as_ref().filter(|_| c.transport != "federatie") {
+                        if ui.small_button(t("🚫 blokkeren")).on_hover_text(t("Deze telefoon weren (kwijt, gestolen, speelt niet meer mee): verbinding dicht, inschrijven geweigerd. Op uid, dus per toestel.")).clicked() {
+                            blok = Some(serde_json::json!({"uid": uid, "callsign": c.callsign.clone().unwrap_or_default()}));
+                        }
+                    }
+                });
+                ui.end_row();
+            }
+        });
+        if let Some(id) = kick {
+            self.actie("POST", &format!("/api/clients/{id}/kick"), None, t("verbinding verbroken"), Some(Tab::Verbindingen));
+        }
+        if let Some(b) = blok {
+            self.actie("POST", "/api/blokkades", Some(b), t("telefoon geblokkeerd"), Some(Tab::Verbindingen));
+        }
+        if !self.blokkades.is_empty() {
+            ui.add_space(8.0);
+            ui.strong(t("🚫 Geblokkeerde telefoons"));
+            let mut weg = None;
+            for b in &self.blokkades {
+                ui.horizontal(|ui| {
+                    ui.label(if b.callsign.is_empty() { b.uid.as_str() } else { b.callsign.as_str() });
+                    ui.label(RichText::new(tf("{} · door {} · {}", &[&b.uid, &b.door, &datum(&b.wanneer)])).small().weak());
+                    if !b.reden.is_empty() {
+                        ui.label(RichText::new(&b.reden).italics());
+                    }
+                    if ui.small_button(t("deblokkeren")).clicked() {
+                        weg = Some(b.uid.clone());
+                    }
+                });
+            }
+            if let Some(u) = weg {
+                self.actie("DELETE", &format!("/api/blokkades/{u}"), None, t("telefoon gedeblokkeerd"), Some(Tab::Verbindingen));
+            }
+        }
+        ui.add_space(12.0);
+        ui.heading(t("Apparaten"));
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            egui::Grid::new("euds").striped(true).num_columns(6).show(ui, |ui| {
+                for h in ["callsign", "gebruiker", "team", "app", "toestel", "laatst gezien"] {
+                    ui.strong(t(h));
+                }
+                ui.end_row();
+                for e in &self.euds {
+                    ui.label(RichText::new(e.callsign.as_deref().unwrap_or("?")).color(if e.connected { Color32::LIGHT_GREEN } else { Color32::GRAY }));
+                    ui.label(e.username.as_deref().unwrap_or("–"));
+                    ui.label(format!("{} {}", e.team.as_deref().unwrap_or(""), e.role.as_deref().unwrap_or("")));
+                    ui.label(format!("{} {}", e.platform.as_deref().unwrap_or(""), e.version.as_deref().unwrap_or("")));
+                    ui.label(e.device.as_deref().unwrap_or(""));
+                    ui.label(e.last_seen.as_deref().map(datum).unwrap_or_default());
+                    ui.end_row();
+                }
+            });
+        });
+    }
+
+    fn spelers_tab(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.heading(t("Spelers"));
+            if ui.button("⟳").clicked() {
+                self.ververs(Tab::Spelers);
+            }
+            if ui.button(t("➕ Meerdere spelers toevoegen")).clicked() {
+                self.bulk = Some(Players::default());
+            }
+            if ui.button(t("📦 Inschrijfpakket (zonder certificaat)")).on_hover_text(t("Truststore + serverinstellingen; ATAK vraagt zelf gebruikersnaam en wachtwoord")).clicked() {
+                ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/enrollment-package")));
+            }
+        });
+        ui.label(RichText::new(t("Groepen bepalen wie elkaar ziet: zelfde groep = elkaars posities. * = commandopost (ziet alles). Leeg = __ANON__.")).small().weak());
+        let me = self.me().map(|u| u.username.clone()).unwrap_or_default();
+        let mut acties: Vec<(String, String, Option<serde_json::Value>, String)> = vec![];
+        let mut vraag: Option<(String, String)> = None;
+        egui::ScrollArea::vertical().auto_shrink(false).max_height(ui.available_height() - 80.0).show(ui, |ui| {
+            egui::Grid::new("users").striped(true).num_columns(7).show(ui, |ui| {
+                for h in ["naam / callsign", "rol", "groepen", "ATAK-team", "ATAK-rol", "actief", ""] {
+                    ui.strong(t(h));
+                }
+                ui.end_row();
+                // iedereen: standaard voor alle telefoons
+                ui.label(RichText::new(t("iedereen")).italics()).on_hover_text(t("Standaard voor alle telefoons; per speler overschrijven"));
+                ui.label("");
+                ui.label("");
+                profiel_keuzes(ui, &self.profielen, "*", &mut acties);
+                ui.label("");
+                if ui.small_button(t("📲 nu toepassen")).on_hover_text(t("Profiel nu naar alle verbonden telefoons sturen (ATAK vraagt om te downloaden). Anders bij de volgende verbinding.")).clicked() {
+                    acties.push(("POST".into(), "/api/profielen/*/toepassen".into(), None, t("profiel verstuurd").into()));
+                }
+                ui.end_row();
+                for u in &self.users {
+                    ui.label(RichText::new(&u.username).strong());
+                    let mut rol = u.role.clone();
+                    egui::ComboBox::from_id_salt(("rol", &u.username)).selected_text(if rol == "kijker" { t("kijker") } else { rol.as_str() }).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut rol, "user".into(), "user");
+                        ui.selectable_value(&mut rol, "admin".into(), "admin");
+                        ui.selectable_value(&mut rol, "kijker".into(), t("kijker"));
+                    });
+                    if rol != u.role {
+                        acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"role": rol})), tf("rol {} gewijzigd", &[&u.username])));
+                    }
+                    let gt = self.groepen_tekst.entry(u.username.clone()).or_default();
+                    let r = ui.add(egui::TextEdit::singleline(gt).desired_width(160.0).hint_text(t("Blauw, Rood, *")));
+                    if r.lost_focus() && groepen(gt) != u.groups {
+                        acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"groups": groepen(gt)})), tf("groepen {} gewijzigd (telefoon verbindt opnieuw)", &[&u.username])));
+                    }
+                    profiel_keuzes(ui, &self.profielen, &u.username, &mut acties);
+                    let mut actief = u.active;
+                    if ui.checkbox(&mut actief, "").changed() {
+                        acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"active": actief})), if actief { tf("{} aan", &[&u.username]) } else { tf("{} uit", &[&u.username]) }));
+                    }
+                    ui.horizontal(|ui| {
+                        if ui.small_button("✏").on_hover_text(t("Naam wijzigen (telefoon blijft gekoppeld)")).clicked() {
+                            acties.push(("HERNOEM".into(), u.username.clone(), None, String::new()));
+                        }
+                        if ui.small_button(t("🔑 nieuw wachtwoord")).clicked() {
+                            acties.push(("PASSWORD".into(), u.username.clone(), None, String::new()));
+                        }
+                        if ui.small_button("📲").on_hover_text(t("ATAK-team, -rol en callsign nu naar de telefoon sturen (anders bij de volgende verbinding)")).clicked() {
+                            acties.push(("POST".into(), format!("/api/profielen/{}/toepassen", u.username), None, tf("profiel naar {} verstuurd", &[&u.username])));
+                        }
+                        if ui.small_button(t("📱 koppelen")).on_hover_text(t("QR-codes voor ATAK en iTAK en een link om door te sturen (eenmalige code, 24 uur)")).clicked() {
+                            acties.push(("KOPPEL".into(), u.username.clone(), None, String::new()));
+                        }
+                        if ui.small_button("📦 ATAK").on_hover_text(t("Zip met certificaat en instellingen: openen in ATAK (Import) en klaar")).clicked() {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/users/{}/package", u.username))));
+                        }
+                        if ui.small_button("📦 iTAK").on_hover_text(t("Zip voor iPhone/iPad: delen naar iTAK of Servers → + → Upload Server Package")).clicked() {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/users/{}/itak", u.username))));
+                        }
+                        if u.username != me && ui.small_button(RichText::new("🗑").color(rood())).clicked() {
+                            vraag = Some((u.username.clone(), tf("{} verwijderen? Certificaten worden ingetrokken en de telefoon wordt verbroken.", &[&u.username])));
+                        }
+                    });
+                    ui.end_row();
+                }
+            });
+        });
+        for (m, p, b, w) in acties {
+            if m == "PASSWORD" {
+                self.net.post(&format!("/api/users/{p}/password"), serde_json::json!({}), Msg::Credentials);
+            } else if m == "HERNOEM" {
+                self.hernoem = Some((p.clone(), p));
+            } else if m == "KOPPEL" {
+                self.net.post("/api/koppel", serde_json::json!({"username": p}), Msg::Koppel);
+            } else {
+                self.actie(&m, &p, b, &w, Some(Tab::Spelers));
+            }
+        }
+        if let Some((u, tekst)) = vraag {
+            let path = format!("/api/users/{u}");
+            self.vraag = Some((tf("{} verwijderen?", &[&u]), tekst, Box::new(move |app: &App| app.actie("DELETE", &path, None, t("speler verwijderd"), Some(Tab::Spelers)))));
+        }
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.add(egui::TextEdit::singleline(&mut self.nieuwe_speler.username).hint_text(t("callsign (kleine letters)")).desired_width(160.0));
+            let g = self.groepen_tekst.entry(String::new()).or_default();
+            ui.add(egui::TextEdit::singleline(g).hint_text(t("groepen")).desired_width(120.0));
+            egui::ComboBox::from_id_salt("nieuw-rol").selected_text(if self.nieuwe_speler.role == "kijker" { t("kijker") } else { self.nieuwe_speler.role.as_str() }).show_ui(ui, |ui| {
+                ui.selectable_value(&mut self.nieuwe_speler.role, "user".into(), "user");
+                ui.selectable_value(&mut self.nieuwe_speler.role, "admin".into(), "admin");
+                ui.selectable_value(&mut self.nieuwe_speler.role, "kijker".into(), t("kijker"));
+            });
+            if ui.add_enabled(!self.nieuwe_speler.username.trim().is_empty(), egui::Button::new(t("➕ Toevoegen"))).clicked() {
+                let mut n = self.nieuwe_speler.clone();
+                n.username = n.username.trim().to_lowercase();
+                n.groups = groepen(self.groepen_tekst.get("").map(String::as_str).unwrap_or(""));
+                self.net.post("/api/users", n, Msg::Credentials);
+                self.nieuwe_speler.username.clear();
+            }
+        });
+    }
+
+    fn certificaten_tab(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.heading(t("Certificaten"));
+            if ui.button("⟳").clicked() {
+                self.ververs(Tab::Certificaten);
+            }
+        });
+        ui.label(RichText::new(t("Intrekken werkt direct: de telefoon wordt verbroken en komt er met dit certificaat niet meer in.")).small().weak());
+        let mut intrekken = None;
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            egui::Grid::new("certs").striped(true).num_columns(6).show(ui, |ui| {
+                for h in ["gebruiker", "apparaat", "uitgegeven", "geldig tot", "serienummer", ""] {
+                    ui.strong(t(h));
+                }
+                ui.end_row();
+                for c in &self.certs {
+                    ui.label(&c.username);
+                    ui.label(c.uid.as_deref().unwrap_or(t("pakket/handmatig")));
+                    ui.label(datum(&c.issued));
+                    ui.label(datum(&c.expires));
+                    ui.label(RichText::new(&c.serial[..12.min(c.serial.len())]).monospace().weak());
+                    match &c.revoked {
+                        Some(r) => {
+                            ui.label(RichText::new(tf("ingetrokken {}", &[&datum(r)])).color(rood()));
+                        }
+                        None => {
+                            if ui.small_button(t("intrekken")).clicked() {
+                                intrekken = Some((c.serial.clone(), c.username.clone()));
+                            }
+                        }
+                    }
+                    ui.end_row();
+                }
+            });
+        });
+        if let Some((s, u)) = intrekken {
+            let path = format!("/api/certs/{s}/revoke");
+            self.vraag = Some((
+                t("Certificaat intrekken?").into(),
+                tf("Certificaat van {} intrekken? Die telefoon moet daarna opnieuw inschrijven.", &[&u]),
+                Box::new(move |app: &App| app.actie("POST", &path, None, t("ingetrokken"), Some(Tab::Certificaten))),
+            ));
+        }
+    }
+
+    fn kaart_rij(&mut self, ui: &mut egui::Ui, k: &KaartKit) {
+        ui.label(RichText::new(&k.naam).strong()).on_hover_text(&k.plaats);
+        ui.label(if k.volledig { tf("veldkaart + {} objecten", &[&k.objecten]) } else { t("grens").into() });
+        let l = &k.luchtfoto;
+        if l.bezig {
+            ui.add(egui::ProgressBar::new(l.klaar as f32 / l.totaal.max(1) as f32).text(tf("{}/{} tegels", &[&l.klaar, &l.totaal])).desired_width(160.0));
+        } else if l.aanwezig {
+            ui.label(format!("✔ z{}-{} · {:.1} MB", k.min_zoom, k.max_zoom, l.bytes as f64 / 1_048_576.0));
+        } else if ui.small_button(tf("⬇ luchtfoto ophalen (z{}-{})", &[&k.min_zoom, &k.max_zoom])).on_hover_text(t("PDOK 8 cm, wordt op de server bewaard en in het pakket gestopt")).clicked() {
+            self.actie("POST", &format!("/api/kaartpakketten/{}/luchtfoto", k.slug), None, t("luchtfoto wordt opgehaald"), Some(Tab::Bestanden));
+        }
+        ui.horizontal(|ui| {
+            if ui.small_button("📦 .zip").on_hover_text(t("Downloaden en in ATAK openen (Import Manager)")).clicked() {
+                ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/kaartpakketten/{}/pakket", k.slug))));
+            }
+            if ui.small_button(t("☁ op server")).on_hover_text(t("Zichtbaar in ATAK onder Data Packages (download van de server)")).clicked() {
+                self.actie("POST", &format!("/api/kaartpakketten/{}/publiceer", k.slug), Some(serde_json::json!({"push": false})), t("kaartpakket staat op de server"), Some(Tab::Bestanden));
+            }
+            if ui.small_button(t("📲 naar alle telefoons")).on_hover_text(t("ATAK vraagt elke speler om het pakket te downloaden")).clicked() {
+                let naam = k.naam.clone();
+                let slug = k.slug.clone();
+                self.vraag = Some((
+                    tf("Kaartpakket {} naar alle verbonden telefoons sturen?", &[&naam]),
+                    t("Versturen").into(),
+                    Box::new(move |app: &App| {
+                        app.actie("POST", &format!("/api/kaartpakketten/{slug}/publiceer"), Some(serde_json::json!({"push": true})), t("kaartpakket verstuurd"), Some(Tab::Bestanden));
+                    }),
+                ));
+            }
+            if k.gepubliceerd.is_some() {
+                ui.label(RichText::new("☁").color(Color32::LIGHT_GREEN)).on_hover_text(t("staat op de server"));
+            }
+        });
+        ui.end_row();
+    }
+
+    fn bestanden_tab(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.heading(t("Bestanden en data packages"));
+            if ui.button("⟳").clicked() {
+                self.ververs(Tab::Bestanden);
+            }
+        });
+        // voortgang luchtfoto bijhouden
+        let nu = ui.input(|i| i.time);
+        if self.kaarten.iter().any(|k| k.luchtfoto.bezig) && nu - self.kaarten_ververs > 2.0 {
+            self.kaarten_ververs = nu;
+            self.net.get("/api/kaartpakketten", Msg::Kaarten);
+        }
+        let mut weg = None;
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            ui.label(RichText::new(t("🗺 Kaartpakketten")).heading());
+            ui.label(RichText::new(t("Per veld één data package: offline luchtfoto (PDOK 8 cm), de geprinte veldkaart als overlay, objecten en spawns (KML) en de PDOK-kaartlagen.")).weak());
+            let kaarten = self.kaarten.clone();
+            egui::Grid::new("kaarten-vol").striped(true).num_columns(4).show(ui, |ui| {
+                for k in kaarten.iter().filter(|k| k.volledig) {
+                    self.kaart_rij(ui, k);
+                }
+            });
+            egui::CollapsingHeader::new(tf("Andere velden ({}, alleen grens en luchtfoto)", &[&kaarten.iter().filter(|k| !k.volledig).count()])).show(ui, |ui| {
+                egui::Grid::new("kaarten-basis").striped(true).num_columns(4).show(ui, |ui| {
+                    for k in kaarten.iter().filter(|k| !k.volledig) {
+                        self.kaart_rij(ui, k);
+                    }
+                });
+            });
+            ui.add_space(12.0);
+            self.plugins_blok(ui);
+            ui.add_space(12.0);
+            ui.label(RichText::new(t("📦 Bestanden op de server")).heading());
+            egui::Grid::new("files").striped(true).num_columns(6).show(ui, |ui| {
+                for h in ["naam", "grootte", "van", "wanneer", "zichtbaar", ""] {
+                    ui.strong(t(h));
+                }
+                ui.end_row();
+                for f in &self.files {
+                    ui.label(&f.name);
+                    ui.label(format!("{:.1} kB", f.size as f64 / 1024.0));
+                    ui.label(f.uploader.as_deref().unwrap_or("–"));
+                    ui.label(datum(&f.created));
+                    ui.label(&f.tool);
+                    ui.horizontal(|ui| {
+                        if ui.small_button("⬇").clicked() {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/files/{}", f.hash))));
+                        }
+                        if ui.small_button(RichText::new("🗑").color(rood())).clicked() {
+                            weg = Some(f.hash.clone());
+                        }
+                    });
+                    ui.end_row();
+                }
+            });
+        });
+        if let Some(h) = weg {
+            self.actie("DELETE", &format!("/api/files/{h}"), None, t("bestand verwijderd"), Some(Tab::Bestanden));
+        }
+    }
+
+    fn plugins_blok(&mut self, ui: &mut egui::Ui) {
+        ui.label(RichText::new(t("🧩 ATAK-plugins (updateserver)")).heading());
+        ui.label(
+            RichText::new(t("Sleep een plugin-APK op deze pagina om hem op de server te zetten (zelfde pakket = nieuwe versie). ATAK installeert en werkt plugins dan zelf bij. Release-ATAK (Play Store) laadt alleen plugins die door TAK.gov ondertekend zijn."))
+                .weak(),
+        );
+        ui.horizontal(|ui| {
+            ui.label("ATAK → Plugins → ⚙ → Update Server:");
+            ui.monospace(&self.plugins.url);
+            if ui.small_button("📋").on_hover_text(t("kopiëren")).clicked() {
+                ui.ctx().copy_text(self.plugins.url.clone());
+            }
+        });
+        ui.label(RichText::new(t("Verbindingspakketten van skirmtak zetten dit vanzelf goed.")).weak().small());
+        let admin = self.me().is_some_and(|u| u.is_admin());
+        // APK's slepen en neerzetten
+        let gevallen: Vec<_> = ui.ctx().input(|i| i.raw.dropped_files.clone());
+        for f in gevallen {
+            let naam = f.path().file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            if !naam.to_lowercase().ends_with(".apk") {
+                continue;
+            }
+            if !admin {
+                self.melden(t("alleen beheerders kunnen plugins uploaden"), true, ui.ctx());
+                continue;
+            }
+            let (tx, ctx) = self.net.inbox();
+            #[cfg(target_arch = "wasm32")]
+            wasm_bindgen_futures::spawn_local(async move {
+                let r = f.bytes_async().await;
+                let _ = tx.send(Msg::ApkGelezen(naam, r));
+                ctx.request_repaint();
+            });
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let _ = tx.send(Msg::ApkGelezen(naam, f.bytes()));
+                ctx.request_repaint();
+            }
+        }
+        if ui.ctx().input(|i| !i.raw.hovered_files.is_empty()) {
+            ui.label(RichText::new(t("⬇ loslaten om te uploaden")).strong().color(Color32::from_rgb(90, 200, 120)));
+        }
+        if self.plugins.plugins.is_empty() {
+            ui.label(RichText::new(t("Nog geen plugins.")).italics());
+            return;
+        }
+        let mut weg = None;
+        egui::Grid::new("plugins").striped(true).num_columns(6).show(ui, |ui| {
+            for h in ["", "plugin", "versie", "voor ATAK", "grootte", ""] {
+                ui.strong(t(h));
+            }
+            ui.end_row();
+            for p in &self.plugins.plugins {
+                ui.label("🧩");
+                ui.vertical(|ui| {
+                    ui.set_min_width(300.0);
+                    ui.strong(&p.naam);
+                    ui.label(RichText::new(&p.pakket).weak().small());
+                    if !p.beschrijving.is_empty() {
+                        ui.label(RichText::new(&p.beschrijving).small());
+                    }
+                });
+                ui.label(format!("{} ({})", p.versie, p.versiecode));
+                ui.label(p.plugin_api.rsplit('@').next().unwrap_or("?")).on_hover_text(tf("plugin-api: {}\nminimaal Android API {}", &[&p.plugin_api, &p.min_sdk.map(|v| v.to_string()).unwrap_or("?".into())]));
+                ui.label(format!("{:.1} MB", p.grootte as f64 / 1_048_576.0));
+                ui.horizontal(|ui| {
+                    if ui.small_button("⬇").on_hover_text(t("APK downloaden")).clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/plugins/{}/apk", p.pakket))));
+                    }
+                    if admin && ui.small_button(RichText::new("🗑").color(rood())).on_hover_text(t("van de updateserver halen")).clicked() {
+                        weg = Some(p.pakket.clone());
+                    }
+                });
+                ui.end_row();
+            }
+        });
+        if let Some(p) = weg {
+            self.actie("DELETE", &format!("/api/plugins/{p}"), None, t("plugin verwijderd"), Some(Tab::Bestanden));
+        }
+    }
+
+    fn commandopost_tab(&mut self, ui: &mut egui::Ui) {
+        ui.columns(2, |cols| {
+            let ui = &mut cols[0];
+            ui.heading("Chat");
+            let h = ui.available_height() - 70.0;
+            egui::ScrollArea::vertical().auto_shrink(false).stick_to_bottom(true).max_height(h).show(ui, |ui| {
+                for c in &self.chat {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(klok(&c.time)).weak().monospace());
+                        ui.label(RichText::new(c.chat_sender.as_deref().or(c.callsign.as_deref()).unwrap_or("?")).strong());
+                        ui.label(RichText::new(format!("→ {}", c.chat.as_deref().unwrap_or(""))).weak());
+                        if c.private {
+                            ui.label(RichText::new(t("privé")).small().color(Color32::from_rgb(240, 180, 60)));
+                        }
+                        ui.label(&c.remarks);
+                    });
+                }
+            });
+            ui.horizontal(|ui| {
+                let tekst = match &self.chat_naar {
+                    Target::All => t("iedereen").to_string(),
+                    Target::Group { group } => tf("groep {}", &[group]),
+                    Target::Callsign { callsign } => callsign.clone(),
+                };
+                egui::ComboBox::from_id_salt("chat-naar").selected_text(tekst).show_ui(ui, |ui| {
+                    ui.selectable_value(&mut self.chat_naar, Target::All, t("iedereen"));
+                    let mut gs: Vec<String> = self.users.iter().flat_map(|u| u.groups.clone()).filter(|g| g != "*").collect();
+                    gs.sort();
+                    gs.dedup();
+                    for g in gs {
+                        ui.selectable_value(&mut self.chat_naar, Target::Group { group: g.clone() }, tf("groep {}", &[&g]));
+                    }
+                    for e in self.euds.iter().filter(|e| e.connected) {
+                        if let Some(cs) = &e.callsign {
+                            ui.selectable_value(&mut self.chat_naar, Target::Callsign { callsign: cs.clone() }, cs);
+                        }
+                    }
+                });
+                let r = ui.add(egui::TextEdit::singleline(&mut self.chat_tekst).hint_text(t("bericht…")).desired_width(ui.available_width() - 70.0));
+                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if (ui.button(t("Stuur")).clicked() || enter) && !self.chat_tekst.trim().is_empty() {
+                    let mut body = serde_json::to_value(&self.chat_naar).unwrap_or_default();
+                    body["text"] = self.chat_tekst.trim().into();
+                    self.actie("POST", "/api/chat", Some(body), t("chat verstuurd"), None);
+                    self.chat_tekst.clear();
+                }
+            });
+
+            let ui = &mut cols[1];
+            ui.heading(t("Omroep / alarm"));
+            ui.label(RichText::new(t("Gaat als noodmelding naar alle telefoons (ATAK laat hem knipperen en piepen).")).small().weak());
+            egui::ComboBox::from_id_salt("omroep-soort").selected_text(&self.omroep.0).show_ui(ui, |ui| {
+                for s in ["Ring The Bell", "911 Alert", "In Contact", "Geo-fence Breached"] {
+                    ui.selectable_value(&mut self.omroep.0, s.to_string(), s);
+                }
+            });
+            ui.add(egui::TextEdit::multiline(&mut self.omroep.1).hint_text(t("tekst, bijv. CEASE FIRE")).desired_rows(2).desired_width(f32::INFINITY));
+            ui.checkbox(&mut self.omroep.2, t("zeker weten"));
+            let (lat, lon) = self.kaart.detached().map(|p| (p.y(), p.x())).unwrap_or((0.0, 0.0));
+            ui.horizontal(|ui| {
+                if ui.add_enabled(self.omroep.2, egui::Button::new(RichText::new(t("📣 Omroepen")).color(rood()))).clicked() {
+                    let body = serde_json::json!({"kind": self.omroep.0, "text": self.omroep.1, "lat": lat, "lon": lon, "cancel": false});
+                    self.actie("POST", "/api/emergency", Some(body), t("omroep verstuurd"), None);
+                    self.omroep.2 = false;
+                }
+                if ui.button(t("Omroep stoppen")).clicked() {
+                    let body = serde_json::json!({"kind": self.omroep.0, "text": "", "lat": lat, "lon": lon, "cancel": true});
+                    self.actie("POST", "/api/emergency", Some(body), t("omroep gestopt"), None);
+                }
+            });
+            ui.add_space(10.0);
+            ui.heading(t("Actieve noodmeldingen"));
+            for c in self.units.values().filter(|c| c.emergency.as_ref().is_some_and(|e| !e.1)) {
+                ui.label(RichText::new(format!("⚠ {} — {} {}", c.emergency.as_ref().unwrap().0, c.callsign.as_deref().unwrap_or("?"), klok(&c.time))).color(rood()));
+            }
+        });
+    }
+
+    /// Spraak (ingebouwde Mumble-server): kanalen, wie er in zit en wie praat; hoe je verbindt.
+    fn spraak_tab(&mut self, ui: &mut egui::Ui) {
+        let nu = ui.input(|i| i.time);
+        if nu - self.mumble_ververs > 2.0 {
+            self.mumble_ververs = nu;
+            self.ververs(Tab::Spraak);
+        }
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+        ui.heading(t("🎧 Spraak (Mumble)"));
+        let Some(m) = self.mumble.clone() else {
+            ui.label(t("laden…"));
+            return;
+        };
+        if !m.enabled {
+            ui.label(t("De spraakserver staat uit. Zet hem aan onder ⚙ Instellingen → 🎧 Spraak (Mumble) en herstart de server."));
+            return;
+        }
+        let me = self.me().map(|u| u.username.clone()).unwrap_or_default();
+        ui.horizontal_wrapped(|ui| {
+            ui.label(t("Verbinden met"));
+            ui.label(RichText::new("Mumla").strong());
+            ui.label(t("(Android) of"));
+            ui.label(RichText::new("Mumble").strong());
+            ui.label(tf("(iPhone, pc): server {}, poort {}, je callsign en SkirmTAK-wachtwoord.", &[&m.host, &m.port]));
+            if !me.is_empty() && ui.button(t("🎧 Openen in Mumla/Mumble")).on_hover_text(t("Op de telefoon: opent de app met deze server")).clicked() {
+                ui.ctx().open_url(egui::OpenUrl::new_tab(format!("mumble://{me}@{}:{}/?title=SkirmTAK&version=1.2.0", m.host, m.port)));
+            }
+        });
+        ui.label(RichText::new(t("Teamkanalen zijn alleen voor de leden van die groep. Onder PMR446 hoor je de portofoons live mee (alleen luisteren). Met \"meeluisteren\" (Mumble 1.4+) volg je een PMR-kanaal vanuit je teamkanaal.")).small().weak());
+        ui.separator();
+        let aantal: usize = m.kanalen.iter().map(|k| k.gebruikers.iter().filter(|g| !g.bot).count()).sum();
+        ui.label(tf("{} verbonden", &[&aantal]));
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            fn boom(ui: &mut egui::Ui, alle: &[MumbleKanaal], ouder: Option<u32>, diepte: usize) {
+                for k in alle.iter().filter(|k| k.parent == ouder) {
+                    ui.horizontal(|ui| {
+                        ui.add_space(diepte as f32 * 18.0);
+                        let icoon = if k.pmr.is_some() { "📻" } else if ouder.is_none() { "🏠" } else { "#" };
+                        ui.label(RichText::new(format!("{icoon} {}", k.naam)).strong());
+                        if let Some(c) = k.pmr {
+                            ui.label(RichText::new(format!("{:.5} MHz", 446.00625 + (c as f64 - 1.0) * 0.0125)).small().weak());
+                        }
+                    });
+                    for g in &k.gebruikers {
+                        ui.horizontal(|ui| {
+                            ui.add_space(diepte as f32 * 18.0 + 22.0);
+                            let (icoon, kleur) = if g.praat {
+                                ("🔊", Color32::LIGHT_GREEN)
+                            } else if g.deaf {
+                                ("🔇", Color32::GRAY)
+                            } else if g.mute {
+                                ("🎙̸", Color32::GRAY)
+                            } else {
+                                ("•", ui.visuals().text_color())
+                            };
+                            ui.label(RichText::new(icoon).color(kleur));
+                            let t = RichText::new(&g.naam).color(kleur);
+                            ui.label(if g.bot { t.italics() } else { t });
+                        });
+                    }
+                    boom(ui, alle, Some(k.id), diepte + 1);
+                }
+            }
+            boom(ui, &m.kanalen, None, 0);
+        });
+    }
+
+    fn mesh_tab(&mut self, ui: &mut egui::Ui) {
+        // elke 5 s verversen zolang de tab open is
+        let nu = ui.input(|i| i.time);
+        if nu - self.mesh_ververs > 5.0 {
+            self.mesh_ververs = nu;
+            self.ververs(Tab::Mesh);
+        }
+        ui.horizontal(|ui| {
+            ui.heading("Meshtastic (LoRa)");
+            if ui.button("⟳").clicked() {
+                self.ververs(Tab::Mesh);
+            }
+        });
+        let Some(gws) = self.mesh.clone() else {
+            ui.label(t("laden…"));
+            return;
+        };
+        if gws.is_empty() {
+            ui.label(t("Geen gateway ingesteld. Voeg er een toe onder ⚙ Instellingen → Meshtastic: sluit een node (RAK4631, T1000-E, …) met USB aan op de server en kies serial:/dev/ttyACM0, of tcp://<ip>:4403 voor een node met wifi of meshtasticd."));
+            return;
+        }
+        ui.horizontal(|ui| {
+            ui.label(t("Bericht naar het mesh:"));
+            let r = ui.add(egui::TextEdit::singleline(&mut self.mesh_tekst).desired_width(420.0).hint_text(t("bijv. Einde spel, terug naar de safezone")));
+            let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if (ui.button(t("📶 Versturen")).clicked() || enter) && !self.mesh_tekst.trim().is_empty() {
+                let tekst = std::mem::take(&mut self.mesh_tekst);
+                self.actie("POST", "/api/mesh/send", Some(serde_json::json!({"text": tekst})), t("naar het mesh gestuurd"), Some(Tab::Mesh));
+            }
+        });
+        ui.separator();
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            for g in &gws {
+                ui.horizontal(|ui| {
+                    let (k, st) = if g.connected { (Color32::LIGHT_GREEN, t("● verbonden")) } else { (rood(), t("○ niet verbonden")) };
+                    ui.label(RichText::new(&g.name).strong());
+                    ui.label(RichText::new(st).color(k));
+                    ui.label(RichText::new(tf(
+                        "{} · node {} {}{} · TAK {} · ontvangen {} · verstuurd {} · wachtrij {}",
+                        &[
+                            &g.source,
+                            &g.my_node.clone().unwrap_or_else(|| "?".into()),
+                            &g.my_name.clone().unwrap_or_default(),
+                            &g.firmware.as_deref().map(|f| format!(" (fw {f})")).unwrap_or_default(),
+                            &g.tak_formaat,
+                            &g.received,
+                            &g.sent,
+                            &g.queued,
+                        ],
+                    ))
+                    .weak());
+                    if g.dubbel + g.bespaard > 0 {
+                        ui.label(RichText::new(tf("5G+LoRa: {} dubbel ontvangen, {} uitzendingen bespaard", &[&g.dubbel, &g.bespaard])).weak())
+                            .on_hover_text(t("Spelers met 5G én LoRa: wat via beide wegen kwam, is één keer doorgegeven; wat hun eigen telefoon al op LoRa zette, is niet nog eens uitgezonden."));
+                    }
+                });
+                if let Some(e) = &g.error {
+                    ui.label(RichText::new(e).color(rood()));
+                }
+                egui::Grid::new(("mesh-nodes", &g.name)).striped(true).num_columns(8).show(ui, |ui| {
+                    for h in ["node", "naam", "callsign", "laatst gehoord", "SNR", "hops", "batterij", "positie"] {
+                        ui.label(RichText::new(t(h)).strong());
+                    }
+                    ui.end_row();
+                    for n in &g.nodes {
+                        ui.monospace(&n.id);
+                        ui.label(if n.long_name.is_empty() && n.short_name.is_empty() { "–".to_string() } else { format!("{} ({})", n.long_name, n.short_name) });
+                        let mut cs = n.callsign.clone();
+                        if n.atak {
+                            cs += &format!(" · ATAK {}", n.tak.as_deref().unwrap_or(""));
+                        }
+                        if n.ook_server {
+                            cs += " · 5G";
+                        }
+                        ui.label(cs.trim_end()).on_hover_text(t("ATAK v1 = oude plugin, v2 = Meshtastic-app 2.8; 5G = ook rechtstreeks met de server verbonden (LoRa is dan reserve)"));
+                        ui.label(n.last_heard.as_deref().map(datum).unwrap_or_else(|| "–".into()));
+                        ui.label(n.snr.map(|s| format!("{s:.1} dB")).unwrap_or_else(|| "–".into()));
+                        ui.label(n.hops.map(|h| h.to_string()).unwrap_or_else(|| "–".into()));
+                        ui.label(n.battery.map(|b| if b > 100 { "🔌".to_string() } else { format!("{b}%") }).unwrap_or_else(|| "–".into()));
+                        match (n.lat, n.lon) {
+                            (Some(la), Some(lo)) => {
+                                if ui.small_button(format!("🗺 {la:.5}, {lo:.5}")).clicked() {
+                                    self.v.tab = Tab::Kaart;
+                                    self.kaart.center_at(kaart::positie(la, lo));
+                                }
+                            }
+                            _ => {
+                                ui.label("–");
+                            }
+                        }
+                        ui.end_row();
+                    }
+                });
+                ui.add_space(10.0);
+            }
+        });
+    }
+
+    fn pmr_tab(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.heading(t("PMR446-ontvanger"));
+            if ui.button("⟳").clicked() {
+                self.ververs(Tab::Pmr);
+            }
+        });
+        match &self.pmr_status {
+            None => {
+                ui.label(t("status onbekend"));
+            }
+            Some(s) if !s.enabled => {
+                ui.label(t("Staat uit. Zet hem aan onder ⚙ Instellingen → PMR446 (SDR nodig, bijv. Flipper One SDR-module of RTL-SDR met rtl_tcp)."));
+            }
+            Some(s) => {
+                ui.label(tf("bron {} · {}", &[&s.source, &if s.running { t("ontvangt") } else { t("niet actief") }]));
+                if let Some(e) = &s.error {
+                    ui.label(RichText::new(e).color(rood()));
+                }
+            }
+        }
+        ui.add_space(6.0);
+        let mut wissel = None;
+        egui::Grid::new("pmr-kanalen").num_columns(8).spacing([6.0, 6.0]).show(ui, |ui| {
+            for ch in 1u8..=16 {
+                let act = self.pmr_act.get(&ch);
+                let aan = act.is_some_and(|a| a.active);
+                let luistert = self.luister_kanalen.contains(&ch);
+                let kleur = if aan { Color32::from_rgb(60, 200, 90) } else { Color32::from_gray(60) };
+                let tekst = tf(
+                    "{}kanaal {}\n{}",
+                    &[
+                        &if luistert { "🔊 " } else { "" },
+                        &ch,
+                        &act.and_then(|a| a.ctcss).map(|c| format!("CTCSS {c}")).unwrap_or_else(|| act.map(|a| klok(&a.time)).unwrap_or_default()),
+                    ],
+                );
+                if ui.add(egui::Button::new(RichText::new(tekst).size(13.0)).fill(kleur).min_size(egui::vec2(110.0, 44.0))).on_hover_text(t("klik: meeluisteren aan/uit")).clicked() {
+                    wissel = Some(ch);
+                }
+                if ch % 8 == 0 {
+                    ui.end_row();
+                }
+            }
+        });
+        if let Some(ch) = wissel {
+            if let Some(i) = self.luister_kanalen.iter().position(|c| *c == ch) {
+                self.luister_kanalen.remove(i);
+            } else {
+                self.luister_kanalen.push(ch);
+            }
+            self.luister = None;
+            if !self.luister_kanalen.is_empty() {
+                let lijst = self.luister_kanalen.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(",");
+                let ctx = ui.ctx().clone();
+                if let Ok(c) = ewebsock::connect_with_wakeup(self.net.ws_url(&format!("/api/pmr/listen?ch={lijst}")), ewebsock::Options::default(), move || ctx.request_repaint()) {
+                    self.luister = Some(c);
+                }
+            }
+        }
+        ui.horizontal(|ui| {
+            ui.label("volume");
+            ui.add(egui::Slider::new(&mut self.volume, 0.0..=3.0));
+            if !self.player.ready() {
+                ui.label(RichText::new(t("klik eenmaal ergens om geluid toe te staan")).weak());
+            }
+        });
+        ui.separator();
+        ui.columns(2, |cols| {
+            cols[0].heading(t("Activiteit"));
+            egui::ScrollArea::vertical().id_salt("pmr-log").auto_shrink(false).show(&mut cols[0], |ui| {
+                for a in &self.pmr_log {
+                    ui.label(tf(
+                        "{} kanaal {} {} s{}",
+                        &[
+                            &klok(&a.time),
+                            &a.channel,
+                            &format!("{:.1}", a.duration_s.unwrap_or(0.0)),
+                            &a.ctcss.map(|c| format!(" · CTCSS {c} ({} Hz)", CTCSS[(c - 1) as usize])).unwrap_or_default(),
+                        ],
+                    ));
+                }
+            });
+            cols[1].heading(t("Opnames"));
+            let mut weg = None;
+            egui::ScrollArea::vertical().id_salt("pmr-rec").auto_shrink(false).show(&mut cols[1], |ui| {
+                for r in &self.recordings {
+                    ui.horizontal(|ui| {
+                        if ui.small_button("▶").clicked() {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/pmr/recordings/{}", r.name))));
+                        }
+                        ui.label(tf(
+                            "{} · kanaal {} · {} s{}",
+                            &[&datum(&r.time), &r.channel, &format!("{:.1}", r.duration_s), &r.ctcss.map(|c| format!(" · CTCSS {c}")).unwrap_or_default()],
+                        ));
+                        if ui.small_button("🗑").clicked() {
+                            weg = Some(r.name.clone());
+                        }
+                    });
+                }
+            });
+            if let Some(n) = weg {
+                self.actie("DELETE", &format!("/api/pmr/recordings/{n}"), None, t("opname verwijderd"), Some(Tab::Pmr));
+            }
+        });
+    }
+
+    fn instellingen_tab(&mut self, ui: &mut egui::Ui) {
+        let restart = self.status.as_ref().is_some_and(|s| s.restart_needed);
+        ui.horizontal(|ui| {
+            ui.heading(t("Instellingen"));
+            if ui.button(t("⟳ opnieuw laden")).clicked() {
+                self.ververs(Tab::Instellingen);
+            }
+        });
+        if restart {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(t("Er zijn opgeslagen wijzigingen die pas na een herstart werken.")).color(Color32::from_rgb(240, 180, 60)));
+                if ui.button(t("🔄 Nu herstarten")).clicked() {
+                    self.actie("POST", "/api/restart", None, t("server herstart…"), None);
+                    self.live = Live::Weg(ui.input(|i| i.time) + 4.0);
+                }
+            });
+        }
+        let Some(mut c) = self.config.clone() else {
+            ui.label(t("laden…"));
+            return;
+        };
+        let mut opslaan = false;
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            let veld = |ui: &mut egui::Ui, label: &str, uitleg: &str, s: &mut String| {
+                ui.label(label).on_hover_text(uitleg);
+                ui.add(egui::TextEdit::singleline(s).desired_width(320.0)).on_hover_text(uitleg);
+                ui.end_row();
+            };
+            egui::CollapsingHeader::new("🌐 Server").default_open(true).show(ui, |ui| {
+                egui::Grid::new("cfg-server").num_columns(2).show(ui, |ui| {
+                    veld(ui, t("servernaam"), t("Naam waarmee telefoons verbinden (komt in het certificaat)"), &mut c.hostname);
+                    let tx = self.config_tekst.entry("extra_names").or_default();
+                    veld(ui, t("extra namen/IP's"), t("Komma-gescheiden, bijv. 192.168.1.10, tak.lan"), tx);
+                    let mut d = c.data_dir.display().to_string();
+                    veld(ui, t("data-map"), t("Database, CA en bestanden"), &mut d);
+                    c.data_dir = d.into();
+                });
+            });
+            egui::CollapsingHeader::new(t("👋 Welkomstbericht en 🛰 GPS van de server")).show(ui, |ui| {
+                ui.label(RichText::new(t("Welkomstbericht: privéchat van HQ als een telefoon zich meldt (hoogstens één keer per 12 uur). Eén regel per groep: groep = tekst; * = iedereen.")).small().weak());
+                let tx = self.config_tekst.entry("welkom").or_default();
+                ui.add(egui::TextEdit::multiline(tx).desired_rows(3).desired_width(f32::INFINITY).hint_text(t("* = Welkom bij SkirmTAK! Spraak: kanaal HQ.\nBlauw = Verzamelen bij spawn NW.")));
+                ui.add_space(6.0);
+                egui::Grid::new("cfg-gpsd").num_columns(2).show(ui, |ui| {
+                    ui.label("GPS via gpsd").on_hover_text(t("GPS-muis of modem-GNSS (Flipper One, Raspberry Pi): de server staat dan op ieders kaart"));
+                    ui.checkbox(&mut c.gpsd.enabled, t("aan"));
+                    ui.end_row();
+                    veld(ui, t("gpsd-adres"), t("host:poort, standaard 127.0.0.1:2947"), &mut c.gpsd.adres);
+                    veld(ui, t("naam op de kaart"), t("Leeg = servernaam"), &mut c.gpsd.callsign);
+                    veld(ui, t("CoT-type"), t("a-f-G-I = eigen installatie/basis"), &mut c.gpsd.cot_type);
+                    ui.label(t("elke (s)"));
+                    ui.add(egui::DragValue::new(&mut c.gpsd.interval_s).range(5..=3600));
+                    ui.end_row();
+                });
+            });
+            egui::CollapsingHeader::new(t("🔌 Poorten")).default_open(true).show(ui, |ui| {
+                ui.label(RichText::new(t("ip:poort, leeg = uit. 0.0.0.0 = op alle netwerken.")).small().weak());
+                egui::Grid::new("cfg-poorten").num_columns(2).show(ui, |ui| {
+                    veld(ui, t("CoT TCP (zonder TLS)"), t("Alleen voor LAN/tests"), &mut c.listen.cot_tcp);
+                    veld(ui, "CoT TLS (ATAK SSL)", t("Standaard 8089, clientcertificaat verplicht"), &mut c.listen.cot_tls);
+                    veld(ui, t("Marti-API"), t("Standaard 8443 (data packages)"), &mut c.listen.marti);
+                    veld(ui, t("inschrijving"), t("Standaard 8446 (certificaat aanvragen met wachtwoord)"), &mut c.listen.enroll);
+                    veld(ui, t("webapp"), t("Deze webapp en de API"), &mut c.listen.web);
+                });
+            });
+            egui::CollapsingHeader::new(t("🔐 Certificaten")).show(ui, |ui| {
+                egui::Grid::new("cfg-ca").num_columns(2).show(ui, |ui| {
+                    veld(ui, t("organisatie"), t("In de CA en de certificaten"), &mut c.ca.organization);
+                    veld(ui, t("afdeling"), "OU", &mut c.ca.org_unit);
+                    ui.label(t("geldigheid (dagen)"));
+                    ui.add(egui::DragValue::new(&mut c.ca.client_days).range(1..=3650));
+                    ui.end_row();
+                    veld(ui, t("p12-wachtwoord"), t("Wachtwoord van de .p12 in verbindingspakketten"), &mut c.ca.p12_password);
+                    let mut pc = c.ca.public_cert.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
+                    let mut pk = c.ca.public_key.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
+                    veld(ui, t("publiek certificaat (8446)"), t("Optioneel, bijv. Let's Encrypt fullchain.pem: dan werkt QR-inschrijven zonder CA vooraf"), &mut pc);
+                    veld(ui, t("publieke sleutel (8446)"), t("privkey.pem bij het publieke certificaat"), &mut pk);
+                    c.ca.public_cert = (!pc.trim().is_empty()).then(|| pc.trim().into());
+                    c.ca.public_key = (!pk.trim().is_empty()).then(|| pk.trim().into());
+                });
+            });
+            egui::CollapsingHeader::new("📨 CoT").show(ui, |ui| {
+                egui::Grid::new("cfg-cot").num_columns(2).show(ui, |ui| {
+                    ui.label(t("geschiedenis bewaren (dagen)"));
+                    ui.add(egui::DragValue::new(&mut c.cot.history_days).range(0..=3650));
+                    ui.end_row();
+                    ui.label(t("laatste stand sturen bij verbinden"));
+                    ui.checkbox(&mut c.cot.replay_on_connect, "");
+                    ui.end_row();
+                    ui.label(t("TCP alleen na login"));
+                    ui.checkbox(&mut c.cot.tcp_requires_auth, "");
+                    ui.end_row();
+                    ui.label("TAK Protocol v1 (protobuf)").on_hover_text(t("ATAK schakelt na verbinden over op protobuf: kleinere berichten, minder accu en data. Uit = altijd XML."));
+                    ui.checkbox(&mut c.cot.protobuf, "");
+                    ui.end_row();
+                });
+            });
+            egui::CollapsingHeader::new(t("🗺 Web en velden")).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(t("naam in de webapp"));
+                    ui.add(egui::TextEdit::singleline(&mut c.web.naam).hint_text("SkirmTAK").desired_width(200.0));
+                });
+                ui.horizontal(|ui| {
+                    ui.label(t("tekst op het inlogscherm"));
+                    ui.add(egui::TextEdit::singleline(&mut c.web.login_hint).desired_width(300.0));
+                });
+                ui.checkbox(&mut c.web.public_view, t("openbaar meekijken (kaart, zonder login)"));
+                ui.horizontal(|ui| {
+                    ui.label(t("vertraging openbaar beeld"));
+                    ui.add(egui::DragValue::new(&mut c.web.public_delay_s).range(0..=3600).suffix(" s"));
+                });
+                ui.checkbox(&mut c.web.marti_anonymous, t("data packages zonder login op de webpoort (voor TCP-telefoons)"));
+                ui.horizontal(|ui| {
+                    ui.label(t("login-proxyheader"));
+                    ui.add(egui::TextEdit::singleline(&mut c.web.proxy_user_header).hint_text(t("bijv. X-Forwarded-User")).desired_width(200.0));
+                });
+                ui.label(RichText::new(t("Velden (snelknoppen op de kaart):")).strong());
+                let mut weg = None;
+                for (i, f) in c.web.fields.iter_mut().enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.add(egui::TextEdit::singleline(&mut f.name).desired_width(220.0));
+                        ui.add(egui::DragValue::new(&mut f.lat).speed(0.0001).max_decimals(6));
+                        ui.add(egui::DragValue::new(&mut f.lon).speed(0.0001).max_decimals(6));
+                        ui.add(egui::DragValue::new(&mut f.zoom).range(5.0..=21.0).speed(0.1));
+                        if ui.small_button("🗑").clicked() {
+                            weg = Some(i);
+                        }
+                    });
+                }
+                if let Some(i) = weg {
+                    c.web.fields.remove(i);
+                }
+                egui::ComboBox::from_id_salt("veld-toevoegen").selected_text(t("➕ veld uit de NL-lijst…")).show_ui(ui, |ui| {
+                    for v in self.velden.iter().filter(|v| v.actief()) {
+                        if ui.button(format!("{} ({})", v.naam, v.plaats)).clicked() {
+                            c.web.fields.push(v.field());
+                        }
+                    }
+                });
+            });
+            egui::CollapsingHeader::new("📻 PMR446 (SDR)").show(ui, |ui| {
+                ui.checkbox(&mut c.pmr.enabled, t("ontvanger aan"));
+                egui::Grid::new("cfg-pmr").num_columns(2).show(ui, |ui| {
+                    veld(ui, t("bron"), t("rtl_tcp://127.0.0.1:1234 · exec:rx_sdr -f {center} -s {rate} -F CF32 - · file:/pad.cu8"), &mut c.pmr.source);
+                    veld(ui, t("formaat (exec/file)"), t("cu8, cs16 of cf32"), &mut c.pmr.format);
+                    ui.label(t("samplefrequentie"));
+                    egui::ComboBox::from_id_salt("pmr-rate").selected_text(c.pmr.sample_rate.to_string()).show_ui(ui, |ui| {
+                        for r in [256_000, 1_024_000, 2_048_000] {
+                            ui.selectable_value(&mut c.pmr.sample_rate, r, r.to_string());
+                        }
+                    });
+                    ui.end_row();
+                    ui.label(t("afstemfrequentie (Hz)"));
+                    ui.add(egui::DragValue::new(&mut c.pmr.center_hz).speed(1000.0));
+                    ui.end_row();
+                    ui.label(t("ppm-correctie"));
+                    ui.add(egui::DragValue::new(&mut c.pmr.ppm).speed(0.1));
+                    ui.end_row();
+                    ui.label(t("squelch (lager = gevoeliger)"));
+                    ui.add(egui::Slider::new(&mut c.pmr.squelch, 0.05..=0.9));
+                    ui.end_row();
+                    let tx = self.config_tekst.entry("channels").or_default();
+                    veld(ui, t("kanalen"), t("Komma-gescheiden 1-16, leeg = alle"), tx);
+                    ui.label(t("opnemen"));
+                    ui.checkbox(&mut c.pmr.record, "");
+                    ui.end_row();
+                    ui.label(t("opnames bewaren (dagen)"));
+                    ui.add(egui::DragValue::new(&mut c.pmr.keep_days).range(0..=365));
+                    ui.end_row();
+                });
+            });
+            egui::CollapsingHeader::new(t("🎧 Spraak (Mumble)")).show(ui, |ui| {
+                ui.label(RichText::new(t("Ingebouwde Mumble-server: Mumla (Android) en Mumble (iPhone/pc) loggen in met het SkirmTAK-account.")).weak());
+                ui.checkbox(&mut c.mumble.enabled, t("spraakserver aan"));
+                egui::Grid::new("cfg-mumble").num_columns(2).show(ui, |ui| {
+                    veld(ui, t("poort"), t("ip:poort, standaard 0.0.0.0:64738 (TCP; spraak gaat over dezelfde verbinding)"), &mut c.mumble.listen);
+                    veld(ui, t("welkomsttekst"), t("Zien spelers na het verbinden"), &mut c.mumble.welcome);
+                    let tx = self.config_tekst.entry("mumble_kanalen").or_default();
+                    veld(ui, t("vaste kanalen"), t("Komma-gescheiden, voor iedereen (bijv. Algemeen, Briefing)"), tx);
+                    ui.label(t("Commandopost"));
+                    ui.checkbox(&mut c.mumble.commandopost, t("kanaal voor beheerders en groep *"));
+                    ui.end_row();
+                    ui.label(t("teamkanalen"));
+                    ui.checkbox(&mut c.mumble.groep_kanalen, t("één kanaal per groep (alleen voor leden)"));
+                    ui.end_row();
+                    ui.label(t("PMR-kanalen"));
+                    ui.checkbox(&mut c.mumble.pmr_kanalen, t("portofoons live meeluisteren (als de PMR-ontvanger aan staat)"));
+                    ui.end_row();
+                    ui.label("PMR-bitrate");
+                    ui.add(egui::DragValue::new(&mut c.mumble.pmr_bitrate).range(6000..=64000).speed(500.0).suffix(" bit/s"));
+                    ui.end_row();
+                });
+            });
+            egui::CollapsingHeader::new("📶 Meshtastic (LoRa)").show(ui, |ui| {
+                ui.label(RichText::new(t("Eén node per gateway, via USB (RAK4631, T1000-E, Heltec, T-Beam) of TCP (node met wifi, meshtasticd op Linux/Flipper One), of bron mqtt: nodes en Meshtastic-apps die via de ingebouwde MQTT-broker uplinken (telefoon met 5G als gateway). Zie docs/MESHTASTIC.md.")).weak());
+                let mut weg = None;
+                while self.mesh_cfg_tekst.len() < c.meshtastic.len() {
+                    let i = self.mesh_cfg_tekst.len();
+                    self.mesh_cfg_tekst.push(mesh_cfg_tekst(&c.meshtastic[i]));
+                }
+                for (i, m) in c.meshtastic.iter_mut().enumerate() {
+                    let tx = &mut self.mesh_cfg_tekst[i];
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut m.enabled, "");
+                            ui.add(egui::TextEdit::singleline(&mut m.name).desired_width(140.0).hint_text(t("naam")));
+                            if ui.small_button(t("🗑 weg")).clicked() {
+                                weg = Some(i);
+                            }
+                        });
+                        egui::Grid::new(("cfg-mesh", i)).num_columns(2).show(ui, |ui| {
+                            veld(ui, t("bron"), t("serial:/dev/ttyACM0 (USB), tcp://192.168.4.1:4403 (wifi/meshtasticd) of mqtt (nodes en Meshtastic-apps via de ingebouwde MQTT-broker)"), &mut m.source);
+                            if m.source.trim() == "mqtt" {
+                                veld(ui, "MQTT root-topic", t("Zoals in de node ingesteld, bijv. msh/EU_868"), &mut m.mqtt_root);
+                                veld(ui, t("MQTT-kanaal"), t("Kanaalnaam, bijv. LongFast"), &mut m.mqtt_kanaal);
+                                veld(ui, t("kanaalsleutel (PSK)"), t("Base64 zoals in de Meshtastic-app; AQ== = standaardsleutel"), &mut m.psk);
+                            }
+                            ui.label(t("kanaal"));
+                            ui.add(egui::DragValue::new(&mut m.channel).range(0..=7));
+                            ui.end_row();
+                            veld(ui, t("groepen"), t("Wie de mesh-spelers ziet en wat naar het mesh gaat. * = iedereen. Bij Blauw/Rood: per team een eigen node + kanaal."), &mut tx[0]);
+                            veld(ui, t("teamkleur (zonder ATAK)"), t("ATAK-kleur voor trackers zonder telefoon, bijv. Cyan, Blue, Red"), &mut m.team);
+                            veld(ui, t("rol (zonder ATAK)"), "Team Member, Team Lead, HQ, Sniper, Medic, Forward Observer, RTO, K9", &mut m.role);
+                            ui.label(t("van de kaart na"));
+                            ui.add(egui::DragValue::new(&mut m.stale_min).range(1..=1440).suffix(" min"));
+                            ui.end_row();
+                            ui.label(t("chat/omroep naar mesh"));
+                            ui.horizontal(|ui| {
+                                ui.checkbox(&mut m.chat_to_mesh, t("aan"));
+                                ui.checkbox(&mut m.chat_as_text, t("ook als tekst (Meshtastic-app)"));
+                            });
+                            ui.end_row();
+                            ui.label(t("posities naar mesh")).on_hover_text(t("TAK-spelers (4G/wifi) zichtbaar voor wie alleen LoRa heeft. Kost zendtijd: 0 = uit."));
+                            ui.add(egui::DragValue::new(&mut m.positions_to_mesh_s).range(0..=3600).suffix(t(" s per speler")));
+                            ui.end_row();
+                            ui.label(t("min. pauze tussen uitzendingen")).on_hover_text(t("Zendtijd op 868 MHz is beperkt (duty cycle)."));
+                            ui.add(egui::DragValue::new(&mut m.min_gap_ms).range(500..=60000).suffix(" ms"));
+                            ui.end_row();
+                            ui.label("hop limit");
+                            ui.add(egui::DragValue::new(&mut m.hop_limit).range(1..=7));
+                            ui.end_row();
+                            ui.label(t("TAK-formaat naar mesh")).on_hover_text(t("v2 = Meshtastic-app 2.8 (lokale TAK-server), v1 = oude ATAK-plugin. Auto kiest op firmware en wat er gehoord wordt."));
+                            egui::ComboBox::from_id_salt(("takf", i)).selected_text(crate::i18n::t_dyn(&m.tak_formaat)).show_ui(ui, |ui| {
+                                for f in ["auto", "v2", "v1", "beide"] {
+                                    ui.selectable_value(&mut m.tak_formaat, f.to_string(), t(f));
+                                }
+                            });
+                            ui.end_row();
+                            ui.label(t("5G én LoRa")).on_hover_text(t("Een positie via de server (5G) maakt de LoRa-kopie zo lang overbodig. Valt 5G weg, dan neemt LoRa het over."));
+                            ui.add(egui::DragValue::new(&mut m.dubbel_s).range(10..=900).suffix(" s"));
+                            ui.end_row();
+                            ui.label(t("privéchat naar mesh"));
+                            ui.checkbox(&mut m.prive_to_mesh, t("naar spelers die alleen via LoRa bereikbaar zijn"));
+                            ui.end_row();
+                        });
+                        ui.label(t("Namen voor nodes, één per regel:  !a1b2c3d4 = viper, Blauw"));
+                        ui.add(egui::TextEdit::multiline(&mut tx[1]).desired_rows(3).desired_width(480.0).font(egui::TextStyle::Monospace));
+                    });
+                }
+                if let Some(i) = weg {
+                    c.meshtastic.remove(i);
+                    self.mesh_cfg_tekst.remove(i);
+                }
+                if ui.button(t("➕ gateway toevoegen")).clicked() {
+                    let m = Meshtastic { name: format!("mesh{}", c.meshtastic.len() + 1), ..Default::default() };
+                    self.mesh_cfg_tekst.push(mesh_cfg_tekst(&m));
+                    c.meshtastic.push(m);
+                }
+            });
+            egui::CollapsingHeader::new(t("🔗 Koppelingen (MQTT, webhooks)")).show(ui, |ui| {
+                ui.label(RichText::new(t("Voor Node-RED, Home Assistant, props en bots. Uitleg en voorbeelden: docs/API.md. Live meelezen kan ook zonder iets in te stellen: GET /api/events (SSE) met een API-token.")).weak());
+                ui.label(RichText::new("MQTT-broker").strong());
+                egui::Grid::new("cfg-mqtt").num_columns(2).show(ui, |ui| {
+                    veld(ui, t("zonder TLS"), t("bijv. 0.0.0.0:1883 (alleen LAN/VPN); leeg = uit"), &mut c.mqtt.listen);
+                    veld(ui, t("met TLS"), t("bijv. 0.0.0.0:8883; leeg = uit"), &mut c.mqtt.listen_tls);
+                    veld(ui, t("topic-prefix"), t("standaard skirmtak"), &mut c.mqtt.prefix);
+                    ui.label("retained");
+                    ui.checkbox(&mut c.mqtt.retain, t("posities en markers bewaren (nieuwe abonnee ziet meteen de stand)"));
+                    ui.end_row();
+                    veld(ui, t("Meshtastic-gebruiker"), t("Voor nodes en de Meshtastic-app (alleen msh/…)"), &mut c.mqtt.meshtastic_user);
+                    ui.label(t("Meshtastic-wachtwoord"));
+                    ui.add(egui::TextEdit::singleline(&mut c.mqtt.meshtastic_password).password(true).desired_width(320.0).hint_text(t("leeg = uit")));
+                    ui.end_row();
+                    ui.label(t("anoniem"));
+                    ui.checkbox(&mut c.mqtt.anonymous, t("zonder inloggen alleen openbare posities lezen"));
+                    ui.end_row();
+                });
+                ui.label(RichText::new(t("Inloggen: skirmtak-account, of een API-token als wachtwoord. Opdrachten: skirmtak/cmd/chat, …/marker, …/emergency, …/delete, …/mesh, …/cot.")).weak());
+                ui.add_space(6.0);
+                ui.label(RichText::new("Webhooks").strong());
+                while self.webhook_tekst.len() < c.webhooks.len() {
+                    let w = &c.webhooks[self.webhook_tekst.len()];
+                    self.webhook_tekst.push([w.events.join(", "), w.groups.join(", ")]);
+                }
+                let mut weg = None;
+                for (i, w) in c.webhooks.iter_mut().enumerate() {
+                    let tx = &mut self.webhook_tekst[i];
+                    egui::Frame::group(ui.style()).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.checkbox(&mut w.enabled, "");
+                            ui.add(egui::TextEdit::singleline(&mut w.name).desired_width(140.0).hint_text(t("naam")));
+                            if ui.small_button(t("🗑 weg")).clicked() {
+                                weg = Some(i);
+                            }
+                        });
+                        egui::Grid::new(("cfg-wh", i)).num_columns(2).show(ui, |ui| {
+                            veld(ui, "URL", t("https://… of http://node-red:1880/skirmtak"), &mut w.url);
+                            ui.label(t("geheim (HMAC)")).on_hover_text(t("Handtekening in X-Skirmtak-Signature: sha256=<hex>"));
+                            ui.add(egui::TextEdit::singleline(&mut w.secret).password(true).desired_width(320.0));
+                            ui.end_row();
+                            veld(ui, "events", t("chat, emergency, position, marker, drawing, delete, connected, disconnected, pmr, cot; leeg = alles"), &mut tx[0]);
+                            veld(ui, t("groepen"), t("Alleen events uit deze groepen; * = alles (ook privé)"), &mut tx[1]);
+                            ui.label(t("posities"));
+                            ui.add(egui::DragValue::new(&mut w.position_interval_s).range(0..=3600).prefix(t("max. 1 per speler per ")).suffix(" s"));
+                            ui.end_row();
+                        });
+                    });
+                }
+                if let Some(i) = weg {
+                    c.webhooks.remove(i);
+                    self.webhook_tekst.remove(i);
+                }
+                if ui.button(t("➕ webhook toevoegen")).clicked() {
+                    let w = Webhook { name: format!("webhook{}", c.webhooks.len() + 1), ..Default::default() };
+                    self.webhook_tekst.push([String::new(), w.groups.join(", ")]);
+                    c.webhooks.push(w);
+                }
+            });
+            ui.add_space(8.0);
+            opslaan = ui.button(RichText::new(t("💾 Opslaan")).strong()).clicked();
+        });
+        c.extra_names = groepen(self.config_tekst.get("extra_names").map(String::as_str).unwrap_or(""));
+        if let Some(t) = self.config_tekst.get("welkom") {
+            c.welkom = t.lines().filter_map(|r| r.split_once('=')).map(|(g, t)| (g.trim().to_string(), t.trim().to_string())).filter(|(g, t)| !g.is_empty() && !t.is_empty()).collect();
+        }
+        c.mumble.kanalen = self
+            .config_tekst
+            .get("mumble_kanalen")
+            .map(|t| t.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect())
+            .unwrap_or_default();
+        for (m, t) in c.meshtastic.iter_mut().zip(&self.mesh_cfg_tekst) {
+            m.groups = groepen(&t[0]);
+            m.names = t[1]
+                .lines()
+                .filter_map(|l| l.split_once('='))
+                .map(|(k, v)| (k.trim().to_lowercase(), v.trim().to_string()))
+                .filter(|(k, _)| k.starts_with('!'))
+                .collect();
+        }
+        for (w, t) in c.webhooks.iter_mut().zip(&self.webhook_tekst) {
+            w.events = groepen(&t[0]);
+            w.groups = groepen(&t[1]);
+        }
+        c.pmr.channels = self.config_tekst.get("channels").map(|t| t.split(',').filter_map(|x| x.trim().parse().ok()).filter(|c| (1..=16).contains(c)).collect()).unwrap_or_default();
+        if opslaan {
+            self.net.put("/api/config", c.clone(), Msg::ConfigSaved);
+        }
+        self.config = Some(c);
+    }
+
+    fn api_tab(&mut self, ui: &mut egui::Ui) {
+        ui.heading(t("API-tokens"));
+        ui.label(RichText::new(t("Voor koppelingen (Node-RED, scripts, FreeTAKServer-compatibele REST-API): header Authorization: Bearer <token>.")).small().weak());
+        let mut weg = None;
+        for t in &self.tokens {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(&t.name).strong());
+                ui.label(RichText::new(datum(&t.created)).weak());
+                if ui.small_button("🗑").clicked() {
+                    weg = Some(t.name.clone());
+                }
+            });
+        }
+        if let Some(n) = weg {
+            self.actie("DELETE", &format!("/api/tokens/{n}"), None, t("token verwijderd"), Some(Tab::Api));
+        }
+        ui.horizontal(|ui| {
+            ui.add(egui::TextEdit::singleline(&mut self.nieuw_token.0).hint_text(t("naam, bijv. node-red")).desired_width(200.0));
+            if ui.add_enabled(!self.nieuw_token.0.trim().is_empty(), egui::Button::new(t("➕ Token maken"))).clicked() {
+                self.net.post("/api/tokens", serde_json::json!({"name": self.nieuw_token.0.trim()}), Msg::NewToken);
+                self.nieuw_token.0.clear();
+            }
+        });
+        if let Some(tok) = self.nieuw_token.1.clone() {
+            ui.label(RichText::new(t("Nieuw token (alleen nu zichtbaar):")).color(Color32::from_rgb(240, 180, 60)));
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(&tok).monospace());
+                if ui.button("📋").clicked() {
+                    ui.ctx().copy_text(tok.clone());
+                }
+            });
+        }
+        ui.add_space(10.0);
+        ui.label(RichText::new(t("Voorbeelden")).strong());
+        let b = &self.net.basis;
+        ui.label(RichText::new(format!(
+            "curl -H 'Authorization: Bearer …' -d '{{\"message\":\"cease fire\"}}' {b}/ManageChat/postChatToAll\n\
+             curl -H 'Authorization: Bearer …' -d '{{\"to\":\"group\",\"group\":\"Blauw\",\"text\":\"naar het doel\"}}' {b}/api/chat\n\
+             curl -H 'Authorization: Bearer …' -d '{{\"name\":\"Vlag\",\"cot_type\":\"b-m-p-s-m\",\"lat\":52.53,\"lon\":5.53}}' {b}/api/marker"
+        )).monospace().small());
+    }
+
+    fn account_tab(&mut self, ui: &mut egui::Ui) {
+        let Some(me) = self.me().cloned() else { return };
+        ui.heading(format!("👤 {}", me.username));
+        ui.label(tf("rol {} · groepen {}", &[&me.role, &if me.groups.is_empty() { "__ANON__".into() } else { me.groups.join(", ") }]));
+        ui.add_space(8.0);
+        if !me.is_viewer() {
+            if ui
+                .button(RichText::new(t("📱 Telefoon koppelen (QR / link)")).strong())
+                .on_hover_text(t("QR-codes voor ATAK en iTAK, of een link om naar je telefoon te sturen"))
+                .clicked()
+            {
+                self.net.post("/api/koppel", serde_json::json!({}), Msg::Koppel);
+            }
+            ui.horizontal(|ui| {
+                if ui.button(t("📦 ATAK-pakket")).on_hover_text(t("Openen op je Android-telefoon in ATAK: Import → het zipbestand. Daarna ben je verbonden.")).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/me/package")));
+                }
+                if ui.button(t("📦 iTAK-pakket")).on_hover_text(t("Voor iPhone/iPad: delen naar iTAK, of iTAK → Settings → Network → Servers → + → Upload Server Package")).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/me/itak")));
+                }
+            });
+        }
+        ui.add_space(8.0);
+        ui.label(RichText::new(t("Wachtwoord wijzigen")).strong());
+        ui.add(egui::TextEdit::singleline(&mut self.wachtwoord.0).password(true).hint_text(t("huidig wachtwoord")));
+        ui.add(egui::TextEdit::singleline(&mut self.wachtwoord.1).password(true).hint_text(t("nieuw (min. 8 tekens)")));
+        if ui.add_enabled(self.wachtwoord.1.len() >= 8, egui::Button::new(t("Wijzigen"))).clicked() {
+            self.actie("POST", "/api/me/password", Some(serde_json::json!({"old": self.wachtwoord.0, "new": self.wachtwoord.1})), t("wachtwoord gewijzigd"), None);
+            self.wachtwoord = Default::default();
+        }
+        ui.add_space(12.0);
+        if ui.button(t("Uitloggen")).clicked() {
+            self.uitloggen();
+        }
+    }
+
+    /// Welkomstberichten met QR-code na aanmaken/wachtwoord resetten.
+    pub fn credentials_venster(&mut self, ctx: &egui::Context) {
+        if self.credentials.is_empty() {
+            return;
+        }
+        let mut open = true;
+        let mut sluit = false;
+        let basis = self.net.basis.clone();
+        let token = self.net.token.clone();
+        egui::Window::new(tf("🪪 Inloggegevens ({})", &[&self.credentials.len()])).open(&mut open).default_width(520.0).show(ctx, |ui| {
+            ui.label(RichText::new(t("Stuur dit via Signal/WhatsApp. Wachtwoorden zie je maar één keer.")).color(Color32::from_rgb(240, 180, 60)));
+            egui::ScrollArea::vertical().max_height(560.0).show(ui, |ui| {
+                for c in &self.credentials {
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        crate::qr::show(ui, &c.quick_connect, 150.0);
+                        ui.vertical(|ui| {
+                            ui.strong(&c.username);
+                            ui.label(RichText::new(tf("wachtwoord: {}", &[&c.password])).monospace());
+                            ui.label(RichText::new("QR: ATAK → Network Preferences → Quick Connect").small().weak());
+                            if ui.button(t("📋 Welkomstbericht kopiëren")).clicked() {
+                                ui.ctx().copy_text(c.welcome.clone());
+                            }
+                            if ui.button(t("📦 iTAK-pakket")).clicked() {
+                                let url = match &token {
+                                    Some(t) => format!("{basis}/api/users/{}/itak?token={t}", c.username),
+                                    None => format!("{basis}/api/users/{}/itak", c.username),
+                                };
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                            }
+                            if ui.button(t("📦 ATAK-pakket")).clicked() {
+                                let url = match &token {
+                                    Some(t) => format!("{basis}/api/users/{}/package?token={t}", c.username),
+                                    None => format!("{basis}/api/users/{}/package", c.username),
+                                };
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                            }
+                        });
+                    });
+                }
+            });
+            sluit = ui.button(t("Sluiten")).clicked();
+        });
+        if !open || sluit {
+            self.credentials.clear();
+        }
+    }
+
+    /// Telefoon koppelen: QR voor ATAK (tak://…enroll met koppelcode), QR voor iTAK, en een link om door te sturen.
+    fn koppel_venster(&mut self, ctx: &egui::Context) {
+        let Some((k, tab)) = &mut self.koppeling else { return };
+        let mut open = true;
+        let enc = |s: &str| -> String {
+            s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+        };
+        egui::Window::new(tf("📱 Telefoon koppelen: {}", &[&k.username])).open(&mut open).default_width(440.0).collapsible(false).show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.selectable_value(tab, 0, "🤖 ATAK (Android)");
+                ui.selectable_value(tab, 1, "🍏 iTAK (iPhone)");
+                ui.selectable_value(tab, 2, t("🔗 Doorsturen"));
+            });
+            ui.separator();
+            let waarschuwing = |ui: &mut egui::Ui| {
+                if !k.publiek_cert {
+                    ui.label(
+                        RichText::new(t("Geeft de telefoon een certificaatfout bij inschrijven via QR? Gebruik dan het pakket: dat werkt altijd."))
+                            .small()
+                            .color(Color32::from_rgb(240, 190, 60)),
+                    );
+                }
+            };
+            match *tab {
+                0 => {
+                    ui.horizontal(|ui| {
+                        crate::qr::show(ui, &k.atak_qr, 220.0);
+                        ui.vertical(|ui| {
+                            ui.label("ATAK → Settings → Network Preferences → Quick Connect (Scan QR).");
+                            ui.label(RichText::new(t("ATAK schrijft zich dan zelf in met deze koppelcode.")).small().weak());
+                            ui.add_space(6.0);
+                            if ui.button(t("📦 ATAK-pakket")).on_hover_text(t("Op de telefoon openen met ATAK: verbindt direct")).clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(format!("{}/atak.zip", k.link)));
+                            }
+                        });
+                    });
+                    waarschuwing(ui);
+                }
+                1 => {
+                    ui.horizontal(|ui| {
+                        crate::qr::show(ui, &k.itak_qr, 220.0);
+                        ui.vertical(|ui| {
+                            ui.label("iTAK → Settings → Network → Servers → + → Scan QR.");
+                            ui.label(t("Daarna vraagt iTAK om inloggegevens:"));
+                            egui::Grid::new("itak_login").show(ui, |ui| {
+                                ui.label(t("gebruiker"));
+                                ui.label(RichText::new(&k.username).monospace().strong());
+                                ui.end_row();
+                                ui.label(t("wachtwoord"));
+                                ui.label(RichText::new(&k.code).monospace().strong()).on_hover_text(t("koppelcode; je gewone wachtwoord werkt ook"));
+                                if ui.small_button("📋").clicked() {
+                                    ui.ctx().copy_text(k.code.clone());
+                                }
+                                ui.end_row();
+                            });
+                            ui.add_space(6.0);
+                            if ui.button(t("📦 iTAK-pakket")).on_hover_text(t("Bestanden → delen → iTAK, of Servers → + → Upload Server Package")).clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(format!("{}/itak.zip", k.link)));
+                            }
+                        });
+                    });
+                    waarschuwing(ui);
+                }
+                _ => {
+                    ui.horizontal(|ui| {
+                        crate::qr::show(ui, &k.link, 220.0);
+                        ui.vertical(|ui| {
+                            ui.label(t("Scan met de camera van de telefoon, of stuur de link door."));
+                            ui.label(RichText::new(t("Op die pagina staan de pakketten en QR-codes voor ATAK en iTAK.")).small().weak());
+                            ui.add_space(6.0);
+                            if ui.button(t("📋 Link kopiëren")).clicked() {
+                                ui.ctx().copy_text(k.link.clone());
+                            }
+                            let tekst = tf("SkirmTAK: koppel je telefoon via {} (geldig tot {}, niet doorsturen).", &[&k.link, &k.verloopt.get(..16).unwrap_or(&k.verloopt).replace('T', " ")]);
+                            if ui.button("💬 WhatsApp").clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(format!("https://wa.me/?text={}", enc(&tekst))));
+                            }
+                            if ui.button("✉ Mail").clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(format!("mailto:?subject={}&body={}", enc(t("SkirmTAK koppelen")), enc(&tekst))));
+                            }
+                            if ui.button(t("🔗 Openen")).clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(k.link.clone()));
+                            }
+                            if let Some(m) = &k.mumble {
+                                ui.add_space(6.0);
+                                ui.label(RichText::new(t("Spraak: op de koppelpagina staat ook een knop voor Mumla/Mumble.")).small().weak());
+                                if ui.small_button(t("🎧 mumble-link kopiëren")).clicked() {
+                                    ui.ctx().copy_text(m.clone());
+                                }
+                            }
+                        });
+                    });
+                }
+            }
+            ui.separator();
+            ui.label(
+                RichText::new(tf(
+                    "Server {}:{} (SSL). Koppelcode {} · geldig tot {} · nog {}× te gebruiken. Alleen voor {}.",
+                    &[&k.server, &k.poort, &k.code, &k.verloopt.get(..16).unwrap_or(&k.verloopt).replace('T', " "), &k.keer, &k.username],
+                ))
+                .small()
+                .weak(),
+            );
+        });
+        if !open {
+            self.koppeling = None;
+        }
+    }
+
+    fn bulk_venster(&mut self, ctx: &egui::Context) {
+        let Some(b) = &mut self.bulk else { return };
+        let mut open = true;
+        let mut verstuur = None;
+        egui::Window::new(t("➕ Meerdere spelers toevoegen")).open(&mut open).default_width(480.0).show(ctx, |ui| {
+            if let Some(list) = b.ui(ui, true) {
+                verstuur = Some(list);
+            }
+        });
+        if let Some(list) = verstuur {
+            self.net.post("/api/users/bulk", list, Msg::Bulk);
+        }
+        if !open {
+            self.bulk = None;
+        }
+    }
+
+    fn hernoem_venster(&mut self, ctx: &egui::Context) {
+        let Some((oud, nieuw)) = self.hernoem.as_mut() else { return };
+        let mut open = true;
+        let mut doen = false;
+        egui::Window::new(tf("{}: naam wijzigen", &[&oud])).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+            ui.label(t("Nieuwe gebruikersnaam (kleine letters, cijfers, - of _). Wachtwoord, telefoons en teamgegevens gaan mee; de speler logt daarna in met de nieuwe naam."));
+            let r = ui.add(egui::TextEdit::singleline(nieuw).desired_width(200.0));
+            let n = nieuw.trim().to_lowercase();
+            let geldig = !n.is_empty() && n != *oud && n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
+            ui.label(RichText::new(t("De callsign in ATAK/iTAK stelt de speler zelf in op de telefoon.")).small().weak());
+            doen = ui.add_enabled(geldig, egui::Button::new(t("✏ Wijzigen"))).clicked() || (geldig && r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+        });
+        if doen {
+            if let Some((oud, nieuw)) = self.hernoem.take() {
+                let n = nieuw.trim().to_lowercase();
+                self.actie("POST", &format!("/api/users/{oud}/rename"), Some(serde_json::json!({"nieuw": n})), &tf("{} heet nu {}", &[&oud, &n]), Some(Tab::Spelers));
+            }
+        } else if !open {
+            self.hernoem = None;
+        }
+    }
+
+    fn vraag_venster(&mut self, ctx: &egui::Context) {
+        let Some((titel, tekst, _)) = &self.vraag else { return };
+        let (titel, tekst) = (titel.clone(), tekst.clone());
+        let mut open = true;
+        let mut ja = false;
+        egui::Window::new(titel).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+            ui.label(tekst);
+            ja = ui.button(RichText::new(t("Ja, doen")).color(rood())).clicked();
+        });
+        if ja {
+            if let Some((_, _, f)) = self.vraag.take() {
+                f(self);
+            }
+        } else if !open {
+            self.vraag = None;
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        self.verwerk(&ctx);
+        ctx.request_repaint_after(std::time::Duration::from_secs(1));
+
+        if self.wizard.is_some() {
+            egui::CentralPanel::default().show(ui, |ui| crate::wizard::show(self, ui));
+            return;
+        }
+        let ingelogd = self.me().is_some();
+        egui::Panel::top("balk").show(ui, |ui| {
+            let past = ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(self.naam()).strong().color(Color32::from_rgb(120, 200, 120)));
+                if ingelogd {
+                    let tabs: &[Tab] = if self.admin() { &Tab::ADMIN } else { &Tab::USER };
+                    if self.v.tab == Tab::Commandopost {
+                        self.ongelezen = 0;
+                    }
+                    for &t in tabs {
+                        let naam = if t == Tab::Commandopost && self.ongelezen > 0 { format!("{} 💬{}", t.naam(), self.ongelezen) } else { t.naam().to_string() };
+                        if ui.selectable_value(&mut self.v.tab, t, naam).clicked() {
+                            self.ververs(t);
+                        }
+                    }
+                }
+                // te weinig ruimte over voor de status rechts: eronder, anders overlapt hij de tabbladen
+                let past = ui.max_rect().right() - ui.cursor().min.x >= 230.0;
+                if past {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.statusbalk(ui));
+                }
+                past
+            });
+            if !past.inner {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.statusbalk(ui));
+            }
+        });
+        if let Some((t, fout, tot)) = &self.melding {
+            if ctx.input(|i| i.time) > *tot {
+                self.melding = None;
+            } else {
+                let (t, fout) = (t.clone(), *fout);
+                egui::Panel::bottom("melding").show(ui, |ui| {
+                    ui.label(RichText::new(t).color(if fout { rood() } else { Color32::LIGHT_GREEN }));
+                });
+            }
+        }
+        egui::CentralPanel::default().show(ui, |ui| {
+            if !ingelogd {
+                self.login_scherm(ui);
+                return;
+            }
+            match self.v.tab {
+                Tab::Kaart => self.kaart_tab(ui),
+                Tab::Team => self.team_tab(ui),
+                Tab::Video => self.video_tab(ui),
+                Tab::Verbindingen => self.verbindingen_tab(ui),
+                Tab::Spelers => self.spelers_tab(ui),
+                Tab::Certificaten => self.certificaten_tab(ui),
+                Tab::Bestanden => self.bestanden_tab(ui),
+                Tab::Commandopost => self.commandopost_tab(ui),
+                Tab::Pmr => self.pmr_tab(ui),
+                Tab::Mesh => self.mesh_tab(ui),
+                Tab::Spraak => self.spraak_tab(ui),
+                Tab::Instellingen => self.instellingen_tab(ui),
+                Tab::Api => self.api_tab(ui),
+                Tab::Account => self.account_tab(ui),
+            }
+        });
+        self.nieuwe_marker(&ctx);
+        self.credentials_venster(&ctx);
+        self.koppel_venster(&ctx);
+        self.bulk_venster(&ctx);
+        self.vraag_venster(&ctx);
+        self.hernoem_venster(&ctx);
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, "voorkeur", &self.v);
+    }
+}

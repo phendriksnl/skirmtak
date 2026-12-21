@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<customMapSource>
+    <name>PDOK Luchtfoto actueel 25 cm</name>
+    <minZoom>6</minZoom>
+    <maxZoom>19</maxZoom>
+    <tileType>jpg</tileType>
+    <tileUpdate>None</tileUpdate>
+    <url>https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_ortho25/EPSG:3857/{$z}/{$x}/{$y}.jpeg</url>
+    <backgroundColor>#000000</backgroundColor>
+</customMapSource>

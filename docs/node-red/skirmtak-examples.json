@@ -1,0 +1,405 @@
+[
+ {
+  "id": "pp_tab",
+  "type": "tab",
+  "label": "SkirmTAK",
+  "info": "Voorbeelden bij docs/API.md. Vul bij de MQTT-broker-node host, gebruiker en API-token (als wachtwoord) in."
+ },
+ {
+  "id": "pp_broker",
+  "type": "mqtt-broker",
+  "name": "skirmtak",
+  "broker": "skirmtak.lan",
+  "port": "1883",
+  "clientid": "",
+  "autoConnect": true,
+  "usetls": false,
+  "protocolVersion": "4",
+  "keepalive": "60",
+  "cleansession": true,
+  "autoUnsubscribe": true,
+  "birthTopic": "",
+  "closeTopic": "",
+  "willTopic": ""
+ },
+ {
+  "id": "c1",
+  "type": "comment",
+  "z": "pp_tab",
+  "name": "1. Noodmelding → melding",
+  "info": "",
+  "x": 170,
+  "y": 40,
+  "wires": []
+ },
+ {
+  "id": "n1",
+  "type": "mqtt in",
+  "z": "pp_tab",
+  "name": "",
+  "topic": "skirmtak/emergency",
+  "qos": "0",
+  "datatype": "json",
+  "broker": "pp_broker",
+  "nl": false,
+  "rap": true,
+  "rh": 0,
+  "inputs": 0,
+  "x": 160,
+  "y": 80,
+  "wires": [
+   [
+    "n2"
+   ]
+  ]
+ },
+ {
+  "id": "n2",
+  "type": "function",
+  "z": "pp_tab",
+  "name": "leesbare tekst",
+  "func": "const e = msg.payload;\nconst wat = e.emergency.cancel ? \"✓ opgeheven\" : \"⚠ \" + e.emergency.kind;\nmsg.payload = `${wat}: ${e.callsign || \"?\"} ${e.remarks || \"\"}`.trim();\nmsg.locatie = `https://www.openstreetmap.org/?mlat=${e.lat}&mlon=${e.lon}#map=18/${e.lat}/${e.lon}`;\nreturn msg;",
+  "outputs": 1,
+  "timeout": 0,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "x": 420,
+  "y": 80,
+  "wires": [
+   [
+    "n3"
+   ]
+  ]
+ },
+ {
+  "id": "n3",
+  "type": "debug",
+  "z": "pp_tab",
+  "name": "vervang door Telegram/ntfy/Discord",
+  "active": true,
+  "tosidebar": true,
+  "console": false,
+  "tostatus": false,
+  "complete": "payload",
+  "targetType": "msg",
+  "statusVal": "",
+  "statusType": "auto",
+  "x": 680,
+  "y": 80,
+  "wires": []
+ },
+ {
+  "id": "c2",
+  "type": "comment",
+  "z": "pp_tab",
+  "name": "2. Zone-alarm (geofence)",
+  "info": "Pas de veelhoek (lat,lon) en het team aan.",
+  "x": 170,
+  "y": 150,
+  "wires": []
+ },
+ {
+  "id": "g1",
+  "type": "mqtt in",
+  "z": "pp_tab",
+  "name": "",
+  "topic": "skirmtak/position/+",
+  "qos": "0",
+  "datatype": "json",
+  "broker": "pp_broker",
+  "nl": false,
+  "rap": true,
+  "rh": 0,
+  "inputs": 0,
+  "x": 170,
+  "y": 190,
+  "wires": [
+   [
+    "g2"
+   ]
+  ]
+ },
+ {
+  "id": "g2",
+  "type": "function",
+  "z": "pp_tab",
+  "name": "zone binnengelopen?",
+  "func": "// veelhoek van de zone: [lat, lon], met de klok mee\nconst zone = [[52.1201,5.2101],[52.1210,5.2101],[52.1210,5.2120],[52.1201,5.2120]];\nconst eigenaar = \"Red\";   // team van wie de zone is\nconst p = msg.payload;\nif (!p || typeof p.lat !== \"number\") return null;   // gewist retained bericht\nconst binnen = (poly) => { let c = false;\n  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {\n    const [yi, xi] = poly[i], [yj, xj] = poly[j];\n    if (((yi > p.lat) != (yj > p.lat)) && (p.lon < (xj - xi) * (p.lat - yi) / (yj - yi) + xi)) c = !c;\n  } return c; };\nconst was = flow.get(\"in_zone\") || {};\nconst nu = binnen(zone);\nif (nu === !!was[p.uid]) return null;\nwas[p.uid] = nu; flow.set(\"in_zone\", was);\nif (!nu || p.team === eigenaar) return null;\nmsg.topic = \"skirmtak/cmd/chat\";\nmsg.payload = { text: `${p.callsign} is de basis van ${eigenaar} binnengedrongen!` };\nreturn msg;",
+  "outputs": 1,
+  "timeout": 0,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "x": 430,
+  "y": 190,
+  "wires": [
+   [
+    "g3"
+   ]
+  ]
+ },
+ {
+  "id": "g3",
+  "type": "mqtt out",
+  "z": "pp_tab",
+  "name": "naar skirmtak",
+  "topic": "",
+  "qos": "",
+  "retain": "",
+  "respTopic": "",
+  "contentType": "",
+  "userProps": "",
+  "correl": "",
+  "expiry": "",
+  "broker": "pp_broker",
+  "x": 700,
+  "y": 190,
+  "wires": []
+ },
+ {
+  "id": "c3",
+  "type": "comment",
+  "z": "pp_tab",
+  "name": "3. Aftellen",
+  "info": "",
+  "x": 150,
+  "y": 260,
+  "wires": []
+ },
+ {
+  "id": "t1",
+  "type": "inject",
+  "z": "pp_tab",
+  "name": "start ronde (30 min)",
+  "props": [
+   {
+    "p": "payload"
+   },
+   {
+    "p": "topic",
+    "vt": "str"
+   }
+  ],
+  "repeat": "",
+  "crontab": "",
+  "once": false,
+  "onceDelay": 0.1,
+  "topic": "start",
+  "payload": "30",
+  "payloadType": "num",
+  "x": 150,
+  "y": 300,
+  "wires": [
+   [
+    "t3"
+   ]
+  ]
+ },
+ {
+  "id": "t2",
+  "type": "inject",
+  "z": "pp_tab",
+  "name": "elke minuut",
+  "props": [
+   {
+    "p": "payload"
+   },
+   {
+    "p": "topic",
+    "vt": "str"
+   }
+  ],
+  "repeat": "60",
+  "crontab": "",
+  "once": false,
+  "onceDelay": 0.1,
+  "topic": "tik",
+  "payload": "",
+  "payloadType": "date",
+  "x": 150,
+  "y": 340,
+  "wires": [
+   [
+    "t3"
+   ]
+  ]
+ },
+ {
+  "id": "t3",
+  "type": "function",
+  "z": "pp_tab",
+  "name": "nog N minuten",
+  "func": "if (msg.topic === \"start\") {\n  flow.set(\"einde\", Date.now() + msg.payload * 60000);\n  msg.topic = \"skirmtak/cmd/chat\";\n  msg.payload = { text: `Ronde gestart: ${msg.payload} minuten. Succes!` };\n  return msg;\n}\nconst einde = flow.get(\"einde\");\nif (!einde) return null;\nconst n = Math.round((einde - Date.now()) / 60000);\nif (n <= 0) {\n  flow.set(\"einde\", null);\n  msg.topic = \"skirmtak/cmd/emergency\";\n  msg.payload = { kind: \"Ring The Bell\", text: \"Einde ronde, terug naar de safezone\", lat: 0, lon: 0 };\n  return msg;\n}\nif (![20, 10, 5, 2, 1].includes(n)) return null;\nmsg.topic = \"skirmtak/cmd/chat\";\nmsg.payload = { text: `Nog ${n} minu${n === 1 ? \"ut\" : \"ten\"}` };\nreturn msg;",
+  "outputs": 1,
+  "timeout": 0,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "x": 400,
+  "y": 320,
+  "wires": [
+   [
+    "t4"
+   ]
+  ]
+ },
+ {
+  "id": "t4",
+  "type": "mqtt out",
+  "z": "pp_tab",
+  "name": "naar skirmtak",
+  "topic": "",
+  "qos": "",
+  "retain": "",
+  "respTopic": "",
+  "contentType": "",
+  "userProps": "",
+  "correl": "",
+  "expiry": "",
+  "broker": "pp_broker",
+  "x": 660,
+  "y": 320,
+  "wires": []
+ },
+ {
+  "id": "c4",
+  "type": "comment",
+  "z": "pp_tab",
+  "name": "4. Bom-prop (ESP32 publiceert armed/defused/boem)",
+  "info": "",
+  "x": 160,
+  "y": 400,
+  "wires": []
+ },
+ {
+  "id": "b1",
+  "type": "mqtt in",
+  "z": "pp_tab",
+  "name": "",
+  "topic": "props/bom1/status",
+  "qos": "0",
+  "datatype": "utf8",
+  "broker": "pp_broker",
+  "nl": false,
+  "rap": true,
+  "rh": 0,
+  "inputs": 0,
+  "x": 170,
+  "y": 440,
+  "wires": [
+   [
+    "b2"
+   ]
+  ]
+ },
+ {
+  "id": "b2",
+  "type": "function",
+  "z": "pp_tab",
+  "name": "marker, alarm, chat",
+  "func": "const plek = { lat: 52.1205, lon: 5.2110 };   // waar de prop staat\nconst s = String(msg.payload).trim();\nconst uit = [];\nconst marker = (naam, type) => ({ topic: \"skirmtak/cmd/marker\",\n  payload: { uid: \"prop-bom1\", name: naam, cot_type: type, ...plek, stale_s: 7200 } });\nif (s === \"armed\") {\n  uit.push(marker(\"BOM (actief)\", \"a-h-G\"));\n  uit.push({ topic: \"skirmtak/cmd/emergency\", payload: { kind: \"Ring The Bell\", text: \"Bom geactiveerd!\", ...plek } });\n} else if (s === \"defused\") {\n  uit.push(marker(\"Bom (onschadelijk)\", \"a-f-G\"));\n  uit.push({ topic: \"skirmtak/cmd/emergency\", payload: { kind: \"Ring The Bell\", text: \"\", ...plek, cancel: true } });\n  uit.push({ topic: \"skirmtak/cmd/chat\", payload: { text: \"De bom is onschadelijk gemaakt\" } });\n} else if (s === \"boem\") {\n  uit.push({ topic: \"skirmtak/cmd/chat\", payload: { text: \"💥 BOEM — de bom is ontploft\" } });\n}\nreturn [uit];",
+  "outputs": 1,
+  "timeout": 0,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "x": 420,
+  "y": 440,
+  "wires": [
+   [
+    "b3"
+   ]
+  ]
+ },
+ {
+  "id": "b3",
+  "type": "mqtt out",
+  "z": "pp_tab",
+  "name": "naar skirmtak",
+  "topic": "",
+  "qos": "",
+  "retain": "",
+  "respTopic": "",
+  "contentType": "",
+  "userProps": "",
+  "correl": "",
+  "expiry": "",
+  "broker": "pp_broker",
+  "x": 660,
+  "y": 440,
+  "wires": []
+ },
+ {
+  "id": "c5",
+  "type": "comment",
+  "z": "pp_tab",
+  "name": "5. Chat-logboek (CSV)",
+  "info": "",
+  "x": 150,
+  "y": 510,
+  "wires": []
+ },
+ {
+  "id": "l1",
+  "type": "mqtt in",
+  "z": "pp_tab",
+  "name": "",
+  "topic": "skirmtak/chat",
+  "qos": "0",
+  "datatype": "json",
+  "broker": "pp_broker",
+  "nl": false,
+  "rap": true,
+  "rh": 0,
+  "inputs": 0,
+  "x": 150,
+  "y": 550,
+  "wires": [
+   [
+    "l2"
+   ]
+  ]
+ },
+ {
+  "id": "l2",
+  "type": "function",
+  "z": "pp_tab",
+  "name": "CSV-regel",
+  "func": "const c = msg.payload;\nconst q = s => '\"' + String(s ?? \"\").replace(/\"/g, '\"\"') + '\"';\nmsg.payload = [c.ts, c.chat, c.chat_sender, c.private ? \"privé\" : \"\", c.text].map(q).join(\",\");\nreturn msg;",
+  "outputs": 1,
+  "timeout": 0,
+  "noerr": 0,
+  "initialize": "",
+  "finalize": "",
+  "libs": [],
+  "x": 390,
+  "y": 550,
+  "wires": [
+   [
+    "l3"
+   ]
+  ]
+ },
+ {
+  "id": "l3",
+  "type": "file",
+  "z": "pp_tab",
+  "name": "chat.csv",
+  "filename": "skirmtak-chat.csv",
+  "filenameType": "str",
+  "appendNewline": true,
+  "createDir": true,
+  "overwriteFile": "false",
+  "encoding": "utf8",
+  "x": 620,
+  "y": 550,
+  "wires": [
+   []
+  ]
+ }
+]

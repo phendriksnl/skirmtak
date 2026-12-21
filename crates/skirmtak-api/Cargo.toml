@@ -1,0 +1,12 @@
+[package]
+name = "skirmtak-api"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+edition = "2021"
+description = "Shared types of the SkirmTAK server and web app: settings, JSON API, translations"
+repository = "https://github.com/phendriksnl/skirmtak"
+homepage = "https://skirmtak.com"
+publish = false
+
+[dependencies]
+serde = { workspace = true }

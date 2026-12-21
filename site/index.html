@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkirmTAK: a complete TAK server in one binary, built for airsoft</title>
+<meta name="description" content="SkirmTAK is an open-source TAK server for ATAK, iTAK and WinTAK in a single Rust binary, built with airsoft teams in mind: QR onboarding, team separation, offline field kits, LoRa, PMR446 radio, Mumble voice and game replay.">
+<meta name="theme-color" content="#12161a">
+<meta property="og:title" content="SkirmTAK: a complete TAK server in one binary">
+<meta property="og:description" content="Copy one file, open a browser, scan a QR code. A TAK server built with airsoft teams in mind.">
+<meta property="og:image" content="https://skirmtak.com/img/replay.webp">
+<meta property="og:url" content="https://skirmtak.com/">
+<meta property="og:type" content="website">
+<link rel="canonical" href="https://skirmtak.com/">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="nav"><div class="binnen">
+  <a class="logo" href="/">SKIRM<span>TAK</span></a>
+  <nav>
+    <a href="/" class="hier">Home</a><a href="/download/">Download</a><a href="/guide/">Guide</a>
+    <a href="/compare/">Compare</a><a href="#airsoft">Airsoft</a><a href="#features">Features</a>
+  </nav>
+  <a class="gh" href="https://github.com/phendriksnl/skirmtak">GitHub ↗</a>
+</div></header>
+
+<main>
+  <div class="held">
+    <h1>A complete TAK server<br>in <em>one binary</em>, built for airsoft</h1>
+    <p class="lead">SkirmTAK is an open-source server for ATAK, iTAK and WinTAK. Copy one file to a cheap VPS, a laptop
+      or a Raspberry Pi at the field, start it, and a setup wizard in the browser does the rest. Players join by
+      scanning a QR code. No Python, no message broker, no Docker, no database server.</p>
+    <div class="knoppen">
+      <a class="knop hoofd" href="/download/">⬇ Download</a>
+      <a class="knop" href="/guide/">📖 Guide</a>
+      <a class="knop" href="/compare/">⚖️ vs OpenTAKServer &amp; FreeTAKServer</a>
+      <a class="knop" href="https://github.com/phendriksnl/skirmtak">Source on GitHub</a>
+    </div>
+    <div class="cijfers">
+      <div class="cijfer"><b>1 file</b><span>static Linux binary for x86_64 and ARM64, web app built in</span></div>
+      <div class="cijfer"><b>~26 MB</b><span>including the web command post, field data and every module below</span></div>
+      <div class="cijfer"><b>~15 MB</b><span>of RAM when idle: a €4 VPS or a Raspberry Pi is plenty</span></div>
+      <div class="cijfer"><b>MIT / Apache-2.0</b><span>use it, fork it, lift parts into your own project</span></div>
+    </div>
+  </div>
+
+  <section id="start">
+    <h2>Up and running in minutes</h2>
+    <pre><code>curl -LO https://github.com/phendriksnl/skirmtak/releases/latest/download/skirmtak-x86_64
+chmod +x skirmtak-x86_64
+./skirmtak-x86_64 init --hostname tak.yourteam.org
+./skirmtak-x86_64 serve
+# → open http://tak.yourteam.org:8080 and follow the setup wizard</code></pre>
+    <p class="klein">Raspberry Pi 4/5 or another 64-bit ARM board? Use <code>skirmtak-aarch64</code>. Running it as a service,
+      HTTPS, ports and your first game: see the <a href="/download/">download page</a> and the <a href="/guide/">guide</a>.</p>
+  </section>
+
+  <section id="why">
+    <h2>Why another TAK server?</h2>
+    <div class="tekst">
+      <p>A handful of friends in a Dutch airsoft team started using <strong>ATAK</strong> during games: everyone on the map,
+        objectives and enemy contacts shared, the field offline on your phone. Instead of shouting "where are you?" into a
+        radio, you <em>see</em> your team.</p>
+      <p>Peer-to-peer ATAK only goes so far. Once you want a server (players on 4G/5G, a command post, chat history,
+        data packages, certificates), it gets heavy fast. The <a href="https://github.com/TAK-Product-Center/Server">official TAK Server</a>
+        is the reference, but it's a Java application with PostgreSQL and a lot of configuration.
+        <a href="https://github.com/brian7704/OpenTAKServer">OpenTAKServer</a> and
+        <a href="https://github.com/FreeTAKTeam/FreeTakServer">FreeTAKServer</a> made it much easier and have years of field use,
+        but you still run Python, a message broker, a web server and a database. That's a lot for a team whose
+        "IT department" is whoever owns a Raspberry Pi.</p>
+      <p>So the question became: <strong>what if the whole TAK server, plus the things an airsoft team needs around it, were a
+        single program?</strong> That program runs the team's games, and SkirmTAK is that program, split off as a general product
+        so other teams can use it.</p>
+    </div>
+  </section>
+
+  <section id="airsoft">
+    <h2>Made for game day</h2>
+    <div class="twee">
+      <div class="tekst">
+        <ul>
+          <li><strong>Onboarding in a car park.</strong> A new player scans a QR code and is connected, with team colour and
+            role already set by a device profile. One-time pairing codes; a pairing link you can send by WhatsApp.</li>
+          <li><strong>Teams that must not see each other.</strong> Blue and Red are separate groups; the game master's
+            command post sees everyone. Spectators get a <em>delayed</em> public view, so it can't be used to cheat.</li>
+          <li><strong>No signal in the woods.</strong> Offline field kits (aerial photo, field map overlay, spawns, objectives)
+            as data packages, and Meshtastic LoRa that takes over automatically when 5G drops.</li>
+          <li><strong>Radios are part of the game.</strong> One €30 SDR listens to all 16 PMR446 channels: the command post hears
+            them live and every transmission is recorded. A built-in Mumble server gives each team its own channel.</li>
+        </ul>
+      </div>
+      <div class="tekst">
+        <ul>
+          <li><strong>A cockpit for the game master.</strong> Broadcast chat, drop objectives with a right-click, point at a spot
+            on every phone at once, measure distance and bearing, ring the bell at the end of the game.</li>
+          <li><strong>Game props.</strong> A bomb prop or capture point with an ESP32 talks MQTT to the built-in broker and becomes
+            a marker or an alarm on every phone.</li>
+          <li><strong>The debrief.</strong> Replay the whole game on the map with a timeline and the chat at that moment, then
+            export everyone's tracks as GPX.</li>
+          <li><strong>Team life.</strong> A calendar of open games at local fields, a date poll and carpooling.</li>
+        </ul>
+      </div>
+    </div>
+    <figure>
+      <img src="img/replay.webp" alt="Replay of a game: blue and red players with their tracks on aerial imagery, a timeline slider with playback speeds, and chat messages from that moment" loading="lazy" width="1400" height="860">
+      <figcaption>Replaying a (test) game in the web command post: players and tracks at 14:19, playback speed, and the chat from that moment. Aerial imagery: Kadaster / PDOK (open data).</figcaption>
+    </figure>
+  </section>
+
+  <section id="features">
+    <h2>What's inside</h2>
+    <p class="lead">Everything below lives in the same binary and the same web app, and each part can be switched off. Two honest
+      exceptions: video runs through MediaMTX next to the binary, and the radio receiver talks to the SDR stick via
+      <code>rtl_tcp</code> or SoapySDR.</p>
+    <div class="raster">
+      <div class="kaart"><h3>🛰 TAK core</h3><ul>
+        <li>CoT streaming over TCP and TLS with client certificates</li>
+        <li>TAK Protocol v1 (protobuf) negotiation</li>
+        <li>Groups: teams apart, the command post sees all</li>
+        <li>Marti API: data packages, KML export, contacts</li>
+        <li>Built-in CA, enrollment for ATAK and iTAK, QR quick connect</li>
+        <li>Device profiles and an ATAK plugin update server</li>
+      </ul></div>
+      <div class="kaart"><h3>🗺 Web command post</h3><ul>
+        <li>Live map with players, tracks, markers and emergencies</li>
+        <li>Chat to everyone, a team or one player</li>
+        <li>Measure, digital pointer, follow a player, 2525-style frames</li>
+        <li>Replay with timeline; GPX export</li>
+        <li>English and Dutch; viewer role; delayed public view</li>
+      </ul></div>
+      <div class="kaart"><h3>🎙 Voice and 📻 radio</h3><ul>
+        <li>Built-in Mumble server, same accounts as TAK</li>
+        <li>Channels per team plus a command channel</li>
+        <li>PMR446: all 16 channels with one RTL-SDR</li>
+        <li>FM demodulation, squelch, CTCSS; live and recorded</li>
+      </ul></div>
+      <div class="kaart"><h3>📡 In the field</h3><ul>
+        <li>Meshtastic gateway (USB, TCP, MQTT; TAKPacketV2)</li>
+        <li>5G and LoRa as two paths to the same player</li>
+        <li>Field server ↔ central server with store-and-forward</li>
+        <li>Own GPS position via gpsd</li>
+      </ul></div>
+      <div class="kaart"><h3>🔗 Integrations</h3><ul>
+        <li>REST API with tokens, FreeTAKServer-compatible routes</li>
+        <li>Server-Sent Events, signed webhooks, built-in MQTT broker</li>
+        <li>Node-RED and Home Assistant examples</li>
+        <li>Prometheus metrics; video via MediaMTX</li>
+      </ul></div>
+      <div class="kaart"><h3>🧰 Admin</h3><ul>
+        <li>Setup wizard; players in bulk</li>
+        <li>Block a lost phone by device id; revoke certificates</li>
+        <li>Welcome message per group</li>
+        <li>All settings in the browser</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section id="compare">
+    <h2>How it compares</h2>
+    <div class="tekst">
+      <p>SkirmTAK isn't trying to replace the official TAK Server or the established open-source servers. It makes different
+        trade-offs for small teams in the field. In short:</p>
+    </div>
+    <div class="doc" style="padding-top:0">
+      <table>
+        <tr><th></th><th>SkirmTAK</th><th>OpenTAKServer</th><th>FreeTAKServer</th></tr>
+        <tr><td>Language / licence</td><td>Rust · MIT or Apache-2.0</td><td>Python · GPL-3.0</td><td>Python · EPL-2.0</td></tr>
+        <tr><td>What you run</td><td>one static binary (SQLite inside)</td><td>Flask app + RabbitMQ + nginx + database</td><td>Python services, optional web UI and Node-RED</td></tr>
+        <tr><td>Install</td><td>download, <code>init</code>, browser wizard</td><td>installer scripts, Docker</td><td>pip / scripts, Docker</td></tr>
+        <tr><td>Maturity</td><td>new (2026), one team in production</td><td>very active, large community</td><td>large community, no commits since Oct 2024</td></tr>
+        <tr><td>Certificate enrollment and QR for ATAK/iTAK</td><td>✅</td><td>✅</td><td>❌ no enrollment endpoint</td></tr>
+        <tr><td>Mission API / Data Sync</td><td>❌</td><td>⚠️ early stage</td><td>✅</td></tr>
+        <tr><td>Federation with official TAK Server</td><td>❌ (own field ↔ central link)</td><td>⚠️ initial, outbound</td><td>❌ (FTS-to-FTS only)</td></tr>
+        <tr><td>LDAP / two-factor login</td><td>❌</td><td>✅</td><td>? claimed, not found in code</td></tr>
+        <tr><td>Voice, LoRa, PMR radio, MQTT</td><td>✅ all four built in</td><td>Meshtastic; Mumble and MQTT via external servers</td><td>Mumble installed alongside</td></tr>
+        <tr><td>Game replay with chat, offline field kits</td><td>✅</td><td>?</td><td>?</td></tr>
+      </table>
+      <p class="klein">Simplified; every row has nuance and sources in the <a href="/compare/">full comparison</a>, researched from the
+        projects' code and docs in December 2026. If you need Mission API, LDAP or federation with an official TAK Server, OpenTAKServer
+        or the official server is the better choice today.</p>
+    </div>
+  </section>
+
+  <section id="status">
+    <h2>Status</h2>
+    <div class="tekst">
+      <div class="let"><strong>Honest status:</strong> SkirmTAK is young. The TAK core, web app, enrollment and data packages run a real
+        team's server. Many other parts have automated tests and were tested against the specifications and our own test clients,
+        but have had little or no time in a real game yet: protobuf streaming, device profiles, the Meshtastic gateway, federation
+        and the radio receiver. Bug reports and field experience are very welcome.</div>
+      <p><strong>Clean-room:</strong> SkirmTAK is an independent implementation of the publicly documented TAK protocols (CoT XML, the
+        TAK protocol description and its <code>.proto</code> messages, the Marti REST paths ATAK uses). We studied other servers for
+        ideas and behaviour but did not copy their code.</p>
+    </div>
+  </section>
+
+  <section id="credits">
+    <h2>Credits</h2>
+    <div class="tekst">
+      <ul>
+        <li><strong>TAK Product Center</strong> for ATAK-CIV, iTAK, WinTAK and the public protocol documentation.</li>
+        <li><strong>OpenTAKServer</strong>, <strong>FreeTAKServer</strong> and <strong>goatak</strong>: open-source TAK servers that showed
+          what's possible. Thank you.</li>
+        <li><strong>Meshtastic</strong>, <strong>Mumble</strong>, <strong>MediaMTX</strong>, <strong>rtl-sdr</strong>, and the Rust ecosystem:
+          tokio, axum, rustls, rusqlite, prost, egui and many more.</li>
+        <li>Map data: <strong>Kadaster / PDOK</strong> (open data) and <strong>OpenStreetMap</strong> contributors (ODbL).</li>
+      </ul>
+      <p>Questions, ideas, or trying it with your own team? Open an <a href="https://github.com/phendriksnl/skirmtak/issues">issue</a> or
+        start a <a href="https://github.com/phendriksnl/skirmtak/discussions">discussion</a>.</p>
+      <p class="klein">SkirmTAK is not affiliated with or endorsed by the TAK Product Center, the U.S. Department of Defense or any other
+        project mentioned here. ATAK, iTAK, WinTAK and TAK are names of the TAK Product Center, used here only to describe compatibility.</p>
+    </div>
+  </section>
+</main>
+
+<footer>SkirmTAK · open source, MIT or Apache-2.0 · <a href="https://github.com/phendriksnl/skirmtak">GitHub</a> ·
+  started by <a href="https://pewpatrol.nl/en/">PewPatrol</a>, an airsoft team from the Netherlands</footer>
+</body>
+</html>

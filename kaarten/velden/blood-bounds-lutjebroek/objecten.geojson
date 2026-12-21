@@ -1,0 +1,193 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.205235,
+     52.693897
+    ]
+   },
+   "properties": {
+    "naam": "Safe Zone (overdekt)",
+    "soort": "safezone"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.204631,
+     52.693541
+    ]
+   },
+   "properties": {
+    "naam": "Spawn rood",
+    "soort": "spawn-rood"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.206035,
+     52.693648
+    ]
+   },
+   "properties": {
+    "naam": "Spawn blauw",
+    "soort": "spawn-blauw"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.205394,
+     52.6935
+    ]
+   },
+   "properties": {
+    "naam": "Ingang veld",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.205395,
+     52.693602
+    ]
+   },
+   "properties": {
+    "naam": "Zeecontainer",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.205357,
+     52.69382
+    ]
+   },
+   "properties": {
+    "naam": "Legertruck noord",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.205011,
+     52.693565
+    ]
+   },
+   "properties": {
+    "naam": "Legertruck zuid",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.205834,
+     52.693773
+    ]
+   },
+   "properties": {
+    "naam": "Mortier",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.204769,
+     52.693686
+    ]
+   },
+   "properties": {
+    "naam": "Bunker west",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.205828,
+     52.693843
+    ]
+   },
+   "properties": {
+    "naam": "Bunker oost",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.205527,
+     52.693826
+    ]
+   },
+   "properties": {
+    "naam": "Vlagpost / heuvel",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       5.204378,
+       52.693879
+      ],
+      [
+       5.205988,
+       52.694024
+      ],
+      [
+       5.206171,
+       52.693603
+      ],
+      [
+       5.20456,
+       52.693458
+      ],
+      [
+       5.204378,
+       52.693879
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "naam": "Veld (ongeveer)",
+    "soort": "grens"
+   }
+  }
+ ]
+}

@@ -1,0 +1,257 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.268397,
+     52.409923
+    ]
+   },
+   "properties": {
+    "naam": "Speedball",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.26982,
+     52.410218
+    ]
+   },
+   "properties": {
+    "naam": "The Maze",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.270463,
+     52.409995
+    ]
+   },
+   "properties": {
+    "naam": "Little Oakland",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.269157,
+     52.409356
+    ]
+   },
+   "properties": {
+    "naam": "Woodland",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.270269,
+     52.409415
+    ]
+   },
+   "properties": {
+    "naam": "The Waste",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.271113,
+     52.408821
+    ]
+   },
+   "properties": {
+    "naam": "No man's land",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.270077,
+     52.408377
+    ]
+   },
+   "properties": {
+    "naam": "Point Blank",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.272284,
+     52.4094
+    ]
+   },
+   "properties": {
+    "naam": "Sudden Death",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.272693,
+     52.409204
+    ]
+   },
+   "properties": {
+    "naam": "Osama's Hide-out",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.273389,
+     52.409709
+    ]
+   },
+   "properties": {
+    "naam": "Outpost",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.274041,
+     52.410247
+    ]
+   },
+   "properties": {
+    "naam": "Frontier",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.274432,
+     52.409944
+    ]
+   },
+   "properties": {
+    "naam": "Ghost Town (westerndorp)",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.274536,
+     52.40966
+    ]
+   },
+   "properties": {
+    "naam": "Battlefield",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.275348,
+     52.410522
+    ]
+   },
+   "properties": {
+    "naam": "Airsoft Heaven",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.269056,
+     52.410259
+    ]
+   },
+   "properties": {
+    "naam": "Safety zone (ingang)",
+    "soort": "safezone"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.271603,
+     52.409138
+    ]
+   },
+   "properties": {
+    "naam": "Safety (midden)",
+    "soort": "safezone"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.273999,
+     52.40989
+    ]
+   },
+   "properties": {
+    "naam": "Safety zone Ghost Town",
+    "soort": "safezone"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.274503,
+     52.410422
+    ]
+   },
+   "properties": {
+    "naam": "Safety zone Frontier/Heaven",
+    "soort": "safezone"
+   }
+  }
+ ]
+}

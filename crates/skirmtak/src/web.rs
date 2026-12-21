@@ -1,0 +1,1413 @@
+//! Webpoort: de ingebakken webapp (egui/WebAssembly), de JSON-API voor beheer en commandopost,
+//! WebSockets voor live (en vertraagd openbaar) beeld, en een REST-API in FreeTAKServer-stijl.
+
+use crate::config::Paths;
+use crate::cot::{self, Event};
+use crate::hub::{shares, Envelope, ALL};
+use crate::App;
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{FromRequestParts, Multipart, Path, Query, RawQuery, State};
+use axum::http::request::Parts;
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use skirmtak_api::i18n::{vertaal, vertaalf};
+use skirmtak_api::*;
+use serde_json::json;
+use std::collections::HashMap;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+
+pub const HQ_UID: &str = "SKIRMTAK-HQ";
+const COOKIE: &str = "pp_sessie";
+
+#[derive(rust_embed::RustEmbed)]
+#[folder = "../skirmtak-ui/dist"]
+struct Assets;
+
+// ---------- authenticatie ----------
+
+/// Ingelogde gebruiker (sessiecookie, Bearer-sessie, API-token of vertrouwde proxyheader).
+pub struct Auth(pub User);
+/// Ingelogde beheerder.
+pub struct Admin(pub User);
+
+fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers.get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';')).find_map(|c| {
+        let (k, v) = c.trim().split_once('=')?;
+        (k == name).then(|| v.to_string())
+    })
+}
+
+fn user_from_headers(app: &App, headers: &HeaderMap) -> Option<User> {
+    if let Some(t) = cookie(headers, COOKIE) {
+        if let Some(u) = app.db.session_user(&t) {
+            return Some(u);
+        }
+    }
+    if let Some(b) = headers.get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).and_then(|v| v.strip_prefix("Bearer ")) {
+        let b = b.trim();
+        if let Some(u) = app.db.session_user(b) {
+            return Some(u);
+        }
+        if let Some(u) = api_user(app, b) {
+            return Some(u);
+        }
+    }
+    let h = &app.cfg.web.proxy_user_header;
+    if !h.is_empty() {
+        if let Some(name) = headers.get(h.as_str()).and_then(|v| v.to_str().ok()) {
+            return app.db.user(name).filter(|u| u.active);
+        }
+    }
+    None
+}
+
+/// `?token=` (sessie) voor WebSockets en downloadlinks, waar geen header mee kan.
+fn user_from_query(app: &App, query: Option<&str>) -> Option<User> {
+    let t = query?.split('&').find_map(|kv| kv.strip_prefix("token="))?;
+    app.db.session_user(t).or_else(|| api_user(app, t))
+}
+
+/// Gebruiker achter een API-token: beheerder, ziet alles.
+pub fn api_user(app: &App, token: &str) -> Option<User> {
+    let name = app.db.api_token_name(token)?;
+    Some(User { username: format!("api:{name}"), role: "admin".into(), groups: vec![ALL.into()], active: true, created: String::new() })
+}
+
+impl FromRequestParts<Arc<App>> for Auth {
+    type Rejection = Response;
+    async fn from_request_parts(parts: &mut Parts, app: &Arc<App>) -> Result<Self, Self::Rejection> {
+        let u = user_from_headers(app, &parts.headers)
+            .or_else(|| user_from_query(app, parts.uri.query()))
+            .ok_or_else(|| err(StatusCode::UNAUTHORIZED, "niet ingelogd"))?;
+        if u.is_viewer() && !viewer_allowed(&parts.method, parts.uri.path()) {
+            return Err(err(StatusCode::FORBIDDEN, "kijkmodus: alleen bekijken"));
+        }
+        Ok(Auth(u))
+    }
+}
+
+/// Kijkers mogen alleen lezen, en niets met sleutels of certificaten (pakketten, tokens, bestanden).
+fn viewer_allowed(method: &axum::http::Method, path: &str) -> bool {
+    if path == "/api/logout" {
+        return true;
+    }
+    method == axum::http::Method::GET
+        && !path.ends_with("/package")
+        && path != "/api/enrollment-package"
+        && !path.starts_with("/api/tokens")
+        && !path.starts_with("/api/files/")
+        && !path.ends_with("/pakket")
+        && !path.ends_with("/itak")
+}
+
+impl FromRequestParts<Arc<App>> for Admin {
+    type Rejection = Response;
+    async fn from_request_parts(parts: &mut Parts, app: &Arc<App>) -> Result<Self, Self::Rejection> {
+        let Auth(u) = Auth::from_request_parts(parts, app).await?;
+        if u.can_view() {
+            Ok(Admin(u))
+        } else {
+            Err(err(StatusCode::FORBIDDEN, "alleen voor beheerders"))
+        }
+    }
+}
+
+pub(crate) fn err(code: StatusCode, msg: impl Into<String>) -> Response {
+    (code, Json(json!({"error": msg.into()}))).into_response()
+}
+
+pub(crate) fn bad(e: impl std::fmt::Display) -> Response {
+    err(StatusCode::BAD_REQUEST, e.to_string())
+}
+
+pub(crate) fn ok() -> Response {
+    Json(json!({"ok": true})).into_response()
+}
+
+// ---------- router ----------
+
+pub fn router(app: Arc<App>) -> Router {
+    let mut r = Router::new()
+        .route("/api/status", get(status))
+        .route("/api/login", post(login))
+        .route("/api/logout", post(logout))
+        .route("/api/clients", get(clients))
+        .route("/api/clients/{id}/kick", post(kick))
+        .route("/api/euds", get(euds))
+        .route("/api/setup", get(setup_info).post(setup))
+        .route("/api/users", get(users).post(add_user))
+        .route("/api/users/bulk", post(bulk_users))
+        .route("/api/users/{u}", delete(delete_user).patch(update_user))
+        .route("/api/users/{u}/password", post(reset_password))
+        .route("/api/users/{u}/rename", post(rename_user))
+        .route("/api/users/{u}/package", get(user_package))
+        .route("/api/users/{u}/itak", get(user_itak))
+        .route("/api/me/itak", get(my_itak))
+        .route("/api/me/package", get(my_package))
+        .route("/api/me/password", post(my_password))
+        .route("/api/enrollment-package", get(enrollment_package))
+        .route("/api/koppel", post(koppel_nieuw))
+        .route("/koppel/{code}", get(koppel_pagina))
+        .route("/koppel/{code}/atak.zip", get(koppel_atak))
+        .route("/koppel/{code}/itak.zip", get(koppel_itak))
+        .route("/api/certs", get(certs))
+        .route("/api/certs/{serial}/revoke", post(revoke))
+        .route("/api/files", get(files).post(upload))
+        .route("/api/files/{hash}", get(file_content).delete(delete_file))
+        .route("/api/chat", post(chat))
+        .route("/api/marker", post(marker))
+        .route("/api/emergency", post(emergency))
+        .route("/api/delete", post(delete_item))
+        .route("/api/track/{uid}", get(track))
+        .route("/api/config", get(get_config).put(put_config))
+        .route("/api/restart", post(restart))
+        .route("/api/tokens", get(tokens).post(new_token))
+        .route("/api/tokens/{name}", delete(delete_token))
+        .route("/api/live", get(live))
+        .route("/api/kaartpakketten", get(kaart_lijst))
+        .route("/api/kaartpakketten/{slug}/luchtfoto", post(kaart_luchtfoto))
+        .route("/api/kaartpakketten/{slug}/pakket", get(kaart_pakket))
+        .route("/api/kaartpakketten/{slug}/objecten", get(kaart_objecten))
+        .route("/api/kaartpakketten/{slug}/publiceer", post(kaart_publiceer))
+        .route("/api/mesh", get(mesh_status))
+        .route("/api/mumble", get(mumble_status))
+        .route("/api/mesh/send", post(mesh_send))
+        .route("/api/pmr/status", get(pmr_status))
+        .route("/api/pmr/recordings", get(pmr_recordings))
+        .route("/api/pmr/recordings/{name}", get(pmr_recording).delete(pmr_delete))
+        .route("/api/pmr/listen", get(pmr_listen))
+        .route("/api/public/live", get(public_live))
+        // FreeTAKServer-compatibele REST-API (Bearer API-token)
+        .route("/ManageChat/postChatToAll", post(fts_chat))
+        .route("/ManageGeoObject/postGeoObject", post(fts_geo))
+        .route("/ManageEmergency/postEmergency", post(fts_emergency))
+        .route("/ManageEmergency/deleteEmergency", delete(fts_delete_emergency))
+        .route("/ManageEmergency/getEmergency", get(fts_get_emergency))
+        .route("/ManagePresence/postPresence", post(fts_presence))
+        .merge(crate::team::routes())
+        .merge(crate::prik::routes())
+        .merge(crate::video::routes())
+        .merge(crate::federatie::routes())
+        .merge(crate::plugins::routes())
+        .merge(crate::ideeen::routes())
+        .merge(crate::events::routes())
+        .merge(crate::mqtt::routes())
+        .merge(crate::profiel::routes())
+        .merge(crate::terug::routes())
+        .merge(crate::blok::routes())
+        .merge(crate::metrics::routes())
+        .route("/api/cot", post(raw_cot))
+        .fallback(get(asset))
+        .with_state(app.clone());
+    if app.cfg.web.marti_anonymous {
+        r = r.merge(crate::marti::marti_router(app));
+    }
+    r
+}
+
+async fn asset(uri: axum::http::Uri) -> Response {
+    let path = uri.path().trim_start_matches('/');
+    let path = if path.is_empty() { "index.html" } else { path };
+    match Assets::get(path).or_else(|| (!path.contains('.')).then(|| Assets::get("index.html")).flatten()) {
+        Some(f) => ([(header::CONTENT_TYPE, f.metadata.mimetype().to_string())], f.data).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+// ---------- status en login ----------
+
+async fn status(State(app): State<Arc<App>>, headers: HeaderMap) -> Json<Status> {
+    Json(Status {
+        version: env!("CARGO_PKG_VERSION").into(),
+        hostname: app.cfg.hostname.clone(),
+        started: app.started.clone(),
+        clients: app.hub.clients().len(),
+        users: app.db.users().len(),
+        files: app.db.files(None, false).len(),
+        me: user_from_headers(&app, &headers),
+        ports: app.cfg.listen.clone(),
+        fields: app.cfg.web.fields.clone(),
+        restart_needed: app.restart_needed.load(Ordering::Relaxed),
+        login_hint: app.cfg.web.login_hint.clone(),
+        naam: app.cfg.web.naam.clone(),
+    })
+}
+
+async fn login(State(app): State<Arc<App>>, Json(req): Json<LoginRequest>) -> Response {
+    let Some(u) = app.db.verify(&req.username, &req.password) else {
+        tracing::warn!("web login {} rejected", req.username);
+        return err(StatusCode::UNAUTHORIZED, "onbekende gebruiker of fout wachtwoord");
+    };
+    let token = app.db.new_session(&u.username, 24 * 7);
+    let c = format!("{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}", 7 * 86400);
+    ([(header::SET_COOKIE, c)], Json(json!({"user": u, "token": token}))).into_response()
+}
+
+async fn logout(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    if let Some(t) = cookie(&headers, COOKIE) {
+        app.db.end_session(&t);
+    }
+    ([(header::SET_COOKIE, format!("{COOKIE}=; Path=/; Max-Age=0"))], ok()).into_response()
+}
+
+// ---------- verbindingen en apparaten ----------
+
+async fn clients(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<Vec<ClientInfo>> {
+    Json(app.hub.clients())
+}
+
+async fn kick(State(app): State<Arc<App>>, Admin(a): Admin, Path(id): Path<u64>) -> Response {
+    tracing::info!("{} closes connection {id}", a.username);
+    app.hub.kick(id);
+    ok()
+}
+
+async fn euds(State(app): State<Arc<App>>, Auth(_): Auth) -> Json<Vec<Eud>> {
+    Json(app.db.euds())
+}
+
+// ---------- gebruikers ----------
+
+fn random_password() -> String {
+    use rand::Rng;
+    const W: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
+    let mut r = rand::thread_rng();
+    (0..12).map(|i| if i % 4 == 3 && i < 11 { '-' } else { W[r.gen_range(0..W.len())] as char }).collect()
+}
+
+fn credentials(app: &App, username: &str, password: String) -> Credentials {
+    let quick = crate::package::quick_connect(app, username, &password);
+    let welcome = format!(
+        "Welkom bij SkirmTAK!\n\nATAK/iTAK: server {host}, poort {port}, SSL, \"enroll for client certificate\".\nGebruikersnaam: {username}\nWachtwoord: {password}\n\nOf scan de QR-code in ATAK (Network Preferences → Quick Connect).\nCallsign = gebruikersnaam in kleine letters.",
+        host = app.cfg.hostname,
+        port = app.cfg.listen.cot_tls.rsplit(':').next().unwrap_or("8089")
+    );
+    Credentials { username: username.into(), password, quick_connect: quick, itak_qr: crate::package::itak_qr(app), welcome }
+}
+
+async fn users(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<Vec<User>> {
+    Json(app.db.users())
+}
+
+async fn add_user(State(app): State<Arc<App>>, Admin(a): Admin, Json(n): Json<NewUser>) -> Response {
+    let pw = if n.password.is_empty() { random_password() } else { n.password.clone() };
+    if let Err(e) = app.db.add_user(&n.username, &pw, &n.role, &n.groups) {
+        return bad(e);
+    }
+    tracing::info!("{} creates user {} ({})", a.username, n.username, n.role);
+    Json(credentials(&app, &n.username, pw)).into_response()
+}
+
+async fn update_user(State(app): State<Arc<App>>, Admin(a): Admin, Path(u): Path<String>, Json(up): Json<UpdateUser>) -> Response {
+    if app.db.user(&u).is_none() {
+        return err(StatusCode::NOT_FOUND, "onbekende gebruiker");
+    }
+    if a.username == u && (up.active == Some(false) || up.role.as_deref() == Some("user")) {
+        return bad("je kunt jezelf niet uitzetten of je beheerrechten afnemen");
+    }
+    if let Err(e) = app.db.update_user(&u, up.role.as_deref(), up.groups.as_deref(), up.active) {
+        return bad(e);
+    }
+    // nieuwe groepen of uitgezet: opnieuw laten verbinden
+    if up.groups.is_some() || up.active == Some(false) {
+        app.hub.kick_user(&u);
+    }
+    ok()
+}
+
+async fn delete_user(State(app): State<Arc<App>>, Admin(a): Admin, Path(u): Path<String>) -> Response {
+    if a.username == u {
+        return bad("je kunt jezelf niet verwijderen");
+    }
+    if let Err(e) = app.db.delete_user(&u) {
+        return bad(e);
+    }
+    let n = app.hub.kick_user(&u);
+    tracing::info!("{} deletes user {u} (certificates revoked, {n} connections closed)", a.username);
+    ok()
+}
+
+#[derive(serde::Deserialize)]
+struct Hernoem {
+    nieuw: String,
+}
+
+/// Gebruikersnaam wijzigen; open verbindingen worden verbroken en komen terug onder de nieuwe naam.
+async fn rename_user(State(app): State<Arc<App>>, Admin(a): Admin, Path(u): Path<String>, Json(h): Json<Hernoem>) -> Response {
+    let nieuw = h.nieuw.trim().to_lowercase();
+    if let Err(e) = app.db.rename_user(&u, &nieuw) {
+        return bad(e);
+    }
+    let n = app.hub.kick_user(&u);
+    tracing::info!("{} renames user {u} → {nieuw} ({n} connections reset)", a.username);
+    ok()
+}
+
+async fn reset_password(State(app): State<Arc<App>>, Admin(_): Admin, Path(u): Path<String>) -> Response {
+    let pw = random_password();
+    match app.db.set_password(&u, &pw) {
+        Ok(()) => Json(credentials(&app, &u, pw)).into_response(),
+        Err(e) => bad(e),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct PasswordChange {
+    old: String,
+    new: String,
+}
+
+async fn my_password(State(app): State<Arc<App>>, Auth(u): Auth, Json(p): Json<PasswordChange>) -> Response {
+    if p.new.len() < 8 {
+        return bad("nieuw wachtwoord: minstens 8 tekens");
+    }
+    if app.db.verify(&u.username, &p.old).is_none() {
+        return err(StatusCode::FORBIDDEN, "huidig wachtwoord klopt niet");
+    }
+    match app.db.set_password(&u.username, &p.new) {
+        Ok(()) => ok(),
+        Err(e) => bad(e),
+    }
+}
+
+fn zip_response(name: &str, data: Vec<u8>) -> Response {
+    (
+        [(header::CONTENT_TYPE, "application/zip".to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\""))],
+        data,
+    )
+        .into_response()
+}
+
+async fn user_package(State(app): State<Arc<App>>, Admin(a): Admin, Path(u): Path<String>) -> Response {
+    if app.db.user(&u).is_none() {
+        return err(StatusCode::NOT_FOUND, "onbekende gebruiker");
+    }
+    tracing::info!("{} creates connection package for {u}", a.username);
+    match crate::package::connection_package(&app, &u) {
+        Ok(z) => zip_response(&format!("skirmtak-{u}.zip"), z),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn my_package(State(app): State<Arc<App>>, Auth(u): Auth) -> Response {
+    if u.username.starts_with("api:") {
+        return bad("niet voor API-tokens");
+    }
+    match crate::package::connection_package(&app, &u.username) {
+        Ok(z) => zip_response(&format!("skirmtak-{}.zip", u.username), z),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn user_itak(State(app): State<Arc<App>>, Admin(a): Admin, Path(u): Path<String>) -> Response {
+    if a.is_viewer() {
+        return err(StatusCode::FORBIDDEN, "kijkers kunnen geen pakketten maken");
+    }
+    if app.db.user(&u).is_none() {
+        return err(StatusCode::NOT_FOUND, "onbekende gebruiker");
+    }
+    tracing::info!("{} creates iTAK package for {u}", a.username);
+    match crate::package::itak_package(&app, &u) {
+        Ok(z) => zip_response(&format!("skirmtak-{u}-itak.zip"), z),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn my_itak(State(app): State<Arc<App>>, Auth(u): Auth) -> Response {
+    if u.username.starts_with("api:") || u.is_viewer() {
+        return bad("niet voor API-tokens of kijkers");
+    }
+    match crate::package::itak_package(&app, &u.username) {
+        Ok(z) => zip_response(&format!("skirmtak-{}-itak.zip", u.username), z),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+// ---------- telefoon koppelen (QR, link) ----------
+
+/// Basis-URL zoals de browser de server ziet (achter Caddy: X-Forwarded-Proto).
+pub(crate) fn web_basis(app: &App, headers: &HeaderMap) -> String {
+    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).map(str::to_string).unwrap_or_else(|| app.cfg.hostname.clone());
+    let proto = headers.get("x-forwarded-proto").and_then(|h| h.to_str().ok()).unwrap_or(if host.contains(':') { "http" } else { "https" });
+    format!("{proto}://{host}")
+}
+
+fn koppeling(app: &App, headers: &HeaderMap, username: &str, code: &str, exp: i64, keer: i64) -> Koppeling {
+    let enc = |s: &str| -> String {
+        s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+    };
+    Koppeling {
+        username: username.into(),
+        code: code.into(),
+        verloopt: chrono::DateTime::from_timestamp(exp, 0)
+            .unwrap_or_default()
+            .with_timezone(&chrono::Local)
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        keer,
+        server: app.cfg.hostname.clone(),
+        poort: crate::package::tls_poort(app),
+        atak_qr: format!("tak://com.atakmap.app/enroll?host={}&username={}&token={}", enc(&app.cfg.hostname), enc(username), enc(code)),
+        itak_qr: crate::package::itak_qr(app),
+        link: format!("{}/koppel/{code}", web_basis(app, headers)),
+        publiek_cert: app.cfg.ca.public_cert.is_some(),
+        mumble: mumble_link(app, username),
+    }
+}
+
+async fn koppel_nieuw(State(app): State<Arc<App>>, headers: HeaderMap, Auth(u): Auth, Json(v): Json<KoppelVraag>) -> Response {
+    if u.is_viewer() || u.username.starts_with("api:") && v.username.is_empty() {
+        return err(StatusCode::FORBIDDEN, "kijkers kunnen geen telefoon koppelen");
+    }
+    let wie = if v.username.is_empty() { u.username.clone() } else { v.username.to_lowercase() };
+    if wie != u.username && !u.is_admin() {
+        return err(StatusCode::FORBIDDEN, "alleen beheerders kunnen een ander koppelen");
+    }
+    match app.db.user(&wie) {
+        Some(t) if t.active && !t.is_viewer() => {}
+        Some(_) => return bad("dit account is uitgezet of een kijker"),
+        None => return err(StatusCode::NOT_FOUND, "onbekende gebruiker"),
+    }
+    let uren = v.uren.unwrap_or(24).clamp(1, 24 * 14);
+    let keer = v.keer.unwrap_or(3).clamp(1, 20);
+    match app.db.new_koppelcode(&wie, uren, keer) {
+        Ok((code, exp)) => {
+            tracing::info!("{} creates pairing code for {wie} ({uren} h, {keer}×)", u.username);
+            Json(koppeling(&app, &headers, &wie, &code, exp, keer)).into_response()
+        }
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+/// Taal van een pagina voor de browser: `?lang=en|nl` gaat voor, anders `Accept-Language`.
+pub(crate) fn taal_engels(headers: &HeaderMap, query: Option<&str>) -> bool {
+    for (k, v) in query.unwrap_or("").split('&').filter_map(|d| d.split_once('=')) {
+        if k == "lang" {
+            if v.starts_with("en") {
+                return true;
+            }
+            if v.starts_with("nl") {
+                return false;
+            }
+        }
+    }
+    skirmtak_api::i18n::accept_engels(headers.get(header::ACCEPT_LANGUAGE).and_then(|h| h.to_str().ok()).unwrap_or(""))
+}
+
+fn koppel_fout(en: bool) -> Response {
+    let inhoud = format!(
+        "<h1>{}</h1><p>{}</p>",
+        vertaal(en, "Deze koppellink werkt niet meer"),
+        vertaal(en, "Hij is verlopen of al te vaak gebruikt. Vraag een nieuwe aan de beheerder, of maak er zelf een in de webapp: <b>Mijn account → 📱 Telefoon koppelen</b>.")
+    );
+    let html = pagina(en, vertaal(en, "Link verlopen"), &inhoud);
+    (StatusCode::NOT_FOUND, [(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response()
+}
+
+async fn koppel_pakket(app: Arc<App>, en: bool, code: String, itak: bool) -> Response {
+    let Some(u) = app.db.koppelcode_user(&code) else { return koppel_fout(en) };
+    let r = if itak { crate::package::itak_package(&app, &u.username) } else { crate::package::connection_package(&app, &u.username) };
+    match r {
+        Ok(z) => {
+            app.db.use_koppelcode(&code);
+            tracing::info!("pairing link: {} package for {}", if itak { "iTAK" } else { "ATAK" }, u.username);
+            let naam = if itak { format!("skirmtak-{}-itak.zip", u.username) } else { format!("skirmtak-{}.zip", u.username) };
+            let mut r = zip_response(&naam, z);
+            r.headers_mut().insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+            r
+        }
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn koppel_atak(State(app): State<Arc<App>>, headers: HeaderMap, RawQuery(q): RawQuery, Path(code): Path<String>) -> Response {
+    koppel_pakket(app, taal_engels(&headers, q.as_deref()), code, false).await
+}
+
+async fn koppel_itak(State(app): State<Arc<App>>, headers: HeaderMap, RawQuery(q): RawQuery, Path(code): Path<String>) -> Response {
+    koppel_pakket(app, taal_engels(&headers, q.as_deref()), code, true).await
+}
+
+/// QR-code als inline SVG.
+fn qr_svg(tekst: &str) -> String {
+    let Ok(code) = qrcode::QrCode::new(tekst.as_bytes()) else { return String::new() };
+    let w = code.width();
+    let kleuren = code.to_colors();
+    let mut pad = String::new();
+    for y in 0..w {
+        for x in 0..w {
+            if kleuren[y * w + x] == qrcode::Color::Dark {
+                pad.push_str(&format!("M{} {}h1v1h-1z", x + 4, y + 4));
+            }
+        }
+    }
+    let n = w + 8;
+    format!(r##"<svg class="qr" viewBox="0 0 {n} {n}" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges"><rect width="{n}" height="{n}" fill="#fff"/><path d="{pad}" fill="#000"/></svg>"##)
+}
+
+fn pagina(en: bool, titel: &str, inhoud: &str) -> String {
+    format!(
+        r#"<!doctype html><html lang="{taal}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>{titel} · SkirmTAK</title><style>
+body{{font-family:system-ui,-apple-system,sans-serif;background:#16181c;color:#e6e6e6;margin:0;padding:16px;max-width:760px;margin:auto;line-height:1.45}}
+h1{{font-size:1.4em}} h2{{font-size:1.15em;margin-top:0}} a{{color:#7fb4ff}}
+.kaart{{background:#22252b;border-radius:10px;padding:14px 16px;margin:14px 0}}
+.knop{{display:inline-block;background:#2f6fde;color:#fff;text-decoration:none;padding:11px 16px;border-radius:8px;margin:4px 6px 4px 0;font-weight:600}}
+.knop.grijs{{background:#3a3e46}} .qr{{width:210px;height:210px;border-radius:6px}} .rij{{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}}
+code{{background:#30343b;padding:2px 6px;border-radius:4px;font-size:1.05em;user-select:all}} small,.zwak{{color:#9aa0a8}} .let{{color:#f0be3c}}
+ol{{padding-left:20px}} li{{margin:4px 0}}
+</style></head><body>{inhoud}</body></html>"#,
+        taal = if en { "en" } else { "nl" },
+        titel = crate::cot::esc(titel)
+    )
+}
+
+async fn koppel_pagina(State(app): State<Arc<App>>, headers: HeaderMap, RawQuery(q): RawQuery, Path(code): Path<String>) -> Response {
+    let en = taal_engels(&headers, q.as_deref());
+    let Some(u) = app.db.koppelcode_user(&code) else { return koppel_fout(en) };
+    let (_, exp, keer) = app.db.koppelcode_info(&code).unwrap_or_default();
+    let k = koppeling(&app, &headers, &u.username, &code.trim().to_lowercase(), exp, keer);
+    let mut r = ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], koppel_html(&app, &k, en, exp)).into_response();
+    r.headers_mut().insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    r.headers_mut().insert("referrer-policy", "no-referrer".parse().unwrap());
+    r
+}
+
+/// De koppelpagina (Nederlands of Engels).
+fn koppel_html(app: &App, k: &Koppeling, en: bool, exp: i64) -> String {
+    let e = crate::cot::esc;
+    let verloopt = chrono::DateTime::from_timestamp(exp, 0)
+        .map(|d| d.with_timezone(&chrono::Local).format("%d-%m-%Y %H:%M").to_string())
+        .unwrap_or_default();
+    let user = e(&k.username);
+    let server = e(&k.server);
+    let code = e(&k.code);
+    let c = |s: &str| format!("<code>{s}</code>");
+    let qr_waarschuwing = if k.publiek_cert {
+        String::new()
+    } else {
+        format!("<p class=let>{}</p>", vertaal(en, "Lukt inschrijven via QR niet (certificaatfout)? Gebruik dan het pakket hierboven: dat werkt altijd."))
+    };
+    let spraak = match &k.mumble {
+        Some(m) => format!(
+            r#"<div class=kaart><h2>{kop}</h2>
+<p>{installeer}</p>
+<p><a class=knop href="{m}">{openen}</a></p>
+<p class=zwak>{hand}
+{accepteer}</p></div>"#,
+            kop = vertaal(en, "🎧 Spraak (Mumble)"),
+            installeer = vertaal(en, "Installeer <b>Mumla</b> (Android, F-Droid/Play Store) of <b>Mumble</b> (iPhone, App Store) en tik op:"),
+            m = e(m),
+            openen = vertaal(en, "🎧 Openen in Mumla/Mumble"),
+            hand = vertaalf(
+                en,
+                "Of met de hand: server {}, poort {}, gebruikersnaam {}, wachtwoord: je SkirmTAK-wachtwoord.",
+                &[&c(&server), &c(&e(app.cfg.mumble.listen.rsplit(':').next().unwrap_or("64738"))), &c(&user)]
+            ),
+            accepteer = vertaal(en, "Accepteer het certificaat als de app erom vraagt. Kanalen per team; onder <b>PMR446</b> hoor je de portofoons live mee. Zet push-to-talk aan."),
+        ),
+        None => String::new(),
+    };
+    let inhoud = format!(
+        r#"<h1>{titel}</h1>
+<p>{voor}</p>
+
+<div class=kaart><h2>🤖 Android – ATAK</h2>
+<p><a class=knop href="atak.zip">{atak_pakket}</a></p>
+<ol><li>{atak_1}</li>
+<li>{atak_2}</li></ol>
+<p class=zwak>{atak_zelf}</p>
+<div class=rij>{atak_svg}</div>{qr_waarschuwing}</div>
+
+<div class=kaart><h2>🍏 iPhone/iPad – iTAK</h2>
+<p><a class=knop href="itak.zip">{itak_pakket}</a></p>
+<ol><li>{itak_1}</li>
+<li>{itak_2}</li>
+<li>{itak_3}</li></ol>
+<p class=zwak>{itak_qr}</p>
+<div class=rij>{itak_svg}</div>{qr_waarschuwing}</div>
+
+{spraak}
+<div class=kaart><h2>{hand_kop}</h2>
+<p>{hand_1}<br>
+{hand_2}</p></div>
+
+<div class=kaart><h2>{door_kop}</h2>
+<p>{door}</p><div class=rij>{link_svg}</div>
+<p><small>{link}</small></p></div>
+<p class=zwak><small>{voet}</small></p>"#,
+        titel = vertaal(en, "📱 Telefoon koppelen"),
+        voor = vertaalf(
+            en,
+            "Voor <b>{}</b> op <b>{}</b>. Deze link werkt tot {} en nog {}×. Stuur hem alleen naar {} zelf.",
+            &[&user, &server, &verloopt, &k.keer, &user]
+        ),
+        atak_pakket = vertaal(en, "📦 Verbindingspakket downloaden"),
+        atak_1 = vertaal(en, "Tik op de download en kies <b>Openen met ATAK</b> (of ATAK → ☰ → Import Manager → Local SD → het bestand)."),
+        atak_2 = vertaal(en, "ATAK verbindt meteen; het groene bolletje rechtsonder betekent verbonden."),
+        atak_zelf = vertaalf(
+            en,
+            "Of laat ATAK zichzelf inschrijven: {} of scan de QR in ATAK → Settings → Network → Quick Connect / Scan QR.",
+            &[&format!(r#"<a class="knop grijs" href="{}">{}</a>"#, e(&k.atak_qr), vertaal(en, "Openen in ATAK"))]
+        ),
+        atak_svg = qr_svg(&k.atak_qr),
+        itak_pakket = vertaal(en, "📦 iTAK-pakket downloaden"),
+        itak_1 = vertaal(en, "Tik op de download; Safari zet hem in <b>Bestanden → Downloads</b>."),
+        itak_2 = vertaal(
+            en,
+            "Houd het bestand ingedrukt → <b>Deel</b> → <b>iTAK</b>. Of in iTAK: Settings → Network → Servers → <b>+</b> → <b>Upload Server Package</b> → kies het bestand."
+        ),
+        itak_3 = vertaalf(en, "Wachtwoord van de certificaten (als iTAK erom vraagt): {}", &[&c(&e(&app.cfg.ca.p12_password))]),
+        itak_qr = vertaalf(
+            en,
+            "Of met QR: iTAK → Settings → Network → Servers → <b>+</b> → <b>Scan QR</b>, scan deze code en vul bij de vraag om inloggegevens gebruikersnaam {} en als wachtwoord de koppelcode {} in.",
+            &[&c(&user), &c(&code)]
+        ),
+        itak_svg = qr_svg(&k.itak_qr),
+        hand_kop = vertaal(en, "⌨ Met de hand (ATAK, iTAK, WinTAK)"),
+        hand_1 = vertaalf(
+            en,
+            "Server {} · poort {} · protocol <b>SSL/TLS</b> · <i>Enroll for client certificate</i> / <i>Use authentication</i> aan",
+            &[&c(&server), &c(&e(&k.poort))]
+        ),
+        hand_2 = vertaalf(en, "Gebruikersnaam {} · wachtwoord: je SkirmTAK-wachtwoord of koppelcode {}", &[&c(&user), &c(&code)]),
+        door_kop = vertaal(en, "🔗 Doorsturen naar je telefoon"),
+        door = vertaal(en, "Open deze pagina op de telefoon: scan deze code met de camera."),
+        link_svg = qr_svg(&k.link),
+        link = e(&k.link),
+        voet = vertaal(en, "SkirmTAK · na gebruik kan de beheerder de link intrekken door het certificaat in te trekken."),
+    );
+    pagina(en, vertaal(en, "Telefoon koppelen"), &inhoud)
+}
+
+async fn enrollment_package(State(app): State<Arc<App>>, Auth(_): Auth) -> Response {
+    match crate::package::enrollment_package(&app) {
+        Ok(z) => zip_response("skirmtak-inschrijven.zip", z),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+// ---------- certificaten ----------
+
+async fn certs(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<Vec<CertRow>> {
+    Json(app.db.certs(None))
+}
+
+async fn revoke(State(app): State<Arc<App>>, Admin(a): Admin, Path(serial): Path<String>) -> Response {
+    let user = app.db.certs(None).into_iter().find(|c| c.serial == serial).map(|c| c.username);
+    match app.db.revoke_cert(&serial) {
+        Ok(true) => {
+            // verbindingen van die gebruiker verbreken; met een ander geldig certificaat kunnen ze terug
+            if let Some(u) = &user {
+                app.hub.kick_user(u);
+            }
+            tracing::info!("{} revokes certificate {serial} ({user:?})", a.username);
+            ok()
+        }
+        Ok(false) => err(StatusCode::NOT_FOUND, "onbekend of al ingetrokken"),
+        Err(e) => bad(e),
+    }
+}
+
+// ---------- bestanden ----------
+
+async fn files(State(app): State<Arc<App>>, Auth(_): Auth) -> Json<Vec<FileRow>> {
+    Json(app.db.files(None, false))
+}
+
+async fn file_content(State(app): State<Arc<App>>, Auth(_): Auth, Path(hash): Path<String>) -> Response {
+    let q = Query(HashMap::from([("hash".to_string(), hash)]));
+    crate::marti::content(State(app), q).await
+}
+
+async fn delete_file(State(app): State<Arc<App>>, Admin(_): Admin, Path(hash): Path<String>) -> Response {
+    if app.db.delete_file(&hash) {
+        let _ = std::fs::remove_file(app.cfg.files_dir().join(&hash));
+        ok()
+    } else {
+        err(StatusCode::NOT_FOUND, "onbekend bestand")
+    }
+}
+
+async fn upload(State(app): State<Arc<App>>, Admin(a): Admin, mut mp: Multipart) -> Response {
+    let mut stored = vec![];
+    while let Ok(Some(f)) = mp.next_field().await {
+        let name = f.file_name().unwrap_or("bestand").to_string();
+        let mime = f.content_type().unwrap_or("application/octet-stream").to_string();
+        let Ok(data) = f.bytes().await else { return bad("upload afgebroken") };
+        match crate::marti::store_file(&app, &data, &name, &mime, Some(&a.username), Some(HQ_UID), "web") {
+            Ok(h) => stored.push(h),
+            Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+        }
+    }
+    Json(stored).into_response()
+}
+
+// ---------- commandopost: berichten naar de telefoons ----------
+
+/// Bericht van de server de bus op, naar iedereen, een groep of één callsign.
+pub fn send(app: &App, xml: String, target: &Target, sender: &str) {
+    let (xml, groups) = match target {
+        Target::All => (xml, vec![ALL.to_string()]),
+        Target::Group { group } => (xml, vec![group.clone()]),
+        Target::Callsign { callsign } => (cot::with_dest(&xml, callsign), vec![ALL.to_string()]),
+    };
+    let Some(event) = Event::parse(&xml) else {
+        tracing::error!("generated CoT is invalid: {xml}");
+        return;
+    };
+    app.hub.publish(Envelope { from: None, sender: Some(sender.to_string()), groups, event, xml: xml.into() });
+}
+
+fn hq_callsign(req: Option<&str>) -> String {
+    req.filter(|s| !s.trim().is_empty()).unwrap_or("HQ").to_string()
+}
+
+pub fn do_chat(app: &App, req: &ChatRequest, by: &str) {
+    let cs = hq_callsign(req.sender.as_deref());
+    let (room, room_id) = match &req.target {
+        Target::All => ("All Chat Rooms".to_string(), "All Chat Rooms".to_string()),
+        Target::Group { group } => (group.clone(), group.clone()),
+        Target::Callsign { callsign } => {
+            let uid = app.db.euds().into_iter().find(|e| e.callsign.as_deref() == Some(callsign)).map(|e| e.uid).unwrap_or_else(|| callsign.clone());
+            (callsign.clone(), uid)
+        }
+    };
+    send(app, cot::chat(HQ_UID, &cs, &room, &room_id, &req.text), &req.target, by);
+}
+
+async fn chat(State(app): State<Arc<App>>, Admin(a): Admin, Json(req): Json<ChatRequest>) -> Response {
+    tracing::info!("{} chat to {:?}: {}", a.username, req.target, req.text);
+    do_chat(&app, &req, &a.username);
+    ok()
+}
+
+async fn marker(State(app): State<Arc<App>>, Admin(a): Admin, Json(m): Json<MarkerRequest>) -> Response {
+    let uid = do_marker(&app, &m, &a.username);
+    Json(json!({"uid": uid})).into_response()
+}
+
+async fn emergency(State(app): State<Arc<App>>, Admin(a): Admin, Json(e): Json<EmergencyRequest>) -> Response {
+    tracing::info!("{} broadcast {} {}: {}", a.username, e.kind, if e.cancel { "off" } else { "on" }, e.text);
+    do_emergency(&app, &e, &a.username);
+    ok()
+}
+
+/// `POST /api/cot`: ruw CoT-XML de bus op (naar iedereen, of `?group=`/`?callsign=`).
+async fn raw_cot(State(app): State<Arc<App>>, Admin(a): Admin, Query(q): Query<HashMap<String, String>>, body: String) -> Response {
+    if a.is_viewer() {
+        return err(StatusCode::FORBIDDEN, "kijkmodus");
+    }
+    match publish_cot(&app, &body, q.get("group").map(String::as_str), q.get("callsign").map(String::as_str), &a.username) {
+        Ok(uid) => Json(json!({ "uid": uid })).into_response(),
+        Err(e) => bad(e),
+    }
+}
+
+/// Ruw CoT van een koppeling (REST of MQTT) publiceren.
+pub fn publish_cot(app: &App, xml: &str, group: Option<&str>, callsign: Option<&str>, by: &str) -> Result<String, String> {
+    let xml = xml.trim();
+    let e = Event::parse(xml).ok_or("geen geldig CoT-event")?;
+    if e.uid.is_empty() || e.cot_type.is_empty() {
+        return Err("uid en type zijn verplicht".into());
+    }
+    let target = match (group, callsign) {
+        (_, Some(c)) if !c.is_empty() => Target::Callsign { callsign: c.to_string() },
+        (Some(g), _) if !g.is_empty() => Target::Group { group: g.to_string() },
+        _ => Target::All,
+    };
+    send(app, xml.to_string(), &target, by);
+    Ok(e.uid)
+}
+
+pub fn do_marker(app: &App, m: &MarkerRequest, by: &str) -> String {
+    let uid = m.uid.clone().filter(|u| !u.is_empty()).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let xml = cot::marker(&uid, &m.cot_type, &m.name, m.lat, m.lon, &m.remarks, m.stale_s.unwrap_or(86400));
+    send(app, xml, &m.target, by);
+    uid
+}
+
+pub fn do_emergency(app: &App, e: &EmergencyRequest, by: &str) {
+    let xml = cot::emergency(HQ_UID, "HQ", &e.kind, e.lat, e.lon, &e.text, e.cancel);
+    send(app, xml, &Target::All, by);
+}
+
+pub fn do_delete(app: &App, uid: &str, by: &str) {
+    send(app, cot::delete(HQ_UID, uid), &Target::All, by);
+    app.hub.forget(uid);
+}
+
+async fn delete_item(State(app): State<Arc<App>>, Admin(a): Admin, Json(d): Json<DeleteRequest>) -> Response {
+    do_delete(&app, &d.uid, &a.username);
+    ok()
+}
+
+#[derive(serde::Deserialize)]
+struct TrackQuery {
+    since: Option<String>,
+    until: Option<String>,
+    format: Option<String>,
+}
+
+async fn track(State(app): State<Arc<App>>, Auth(_): Auth, Path(uid): Path<String>, Query(q): Query<TrackQuery>) -> Response {
+    let pts = app.db.track(&uid, q.since.as_deref(), q.until.as_deref());
+    if q.format.as_deref() == Some("gpx") {
+        let rijen: Vec<TerugRij> = pts
+            .iter()
+            .filter_map(|(t, la, lo)| Some(TerugRij { t: chrono::DateTime::parse_from_rfc3339(t).ok()?.timestamp_millis(), uid: uid.clone(), cot_type: "a-".into(), lat: *la, lon: *lo, ..Default::default() }))
+            .collect();
+        return ([(header::CONTENT_TYPE, "application/gpx+xml")], crate::terug::naar_gpx(&rijen, &uid)).into_response();
+    }
+    if q.format.as_deref() == Some("kml") {
+        return ([(header::CONTENT_TYPE, "application/vnd.google-earth.kml+xml")], crate::marti::track_kml(&uid, &pts)).into_response();
+    }
+    Json(pts).into_response()
+}
+
+// ---------- instellingen ----------
+
+async fn get_config(State(app): State<Arc<App>>, Admin(a): Admin) -> Response {
+    // actuele inhoud van het bestand (kan al gewijzigd zijn, maar nog niet actief)
+    let mut cfg = crate::config::load(&app.cfg_path).unwrap_or_else(|_| app.cfg.clone());
+    if a.is_viewer() {
+        cfg.ca.p12_password = "••••".into();
+    }
+    Json(cfg).into_response()
+}
+
+async fn put_config(State(app): State<Arc<App>>, Admin(a): Admin, Json(new): Json<Config>) -> Response {
+    if new.hostname.trim().is_empty() {
+        return bad("hostname mag niet leeg zijn");
+    }
+    for addr in [&new.listen.cot_tcp, &new.listen.cot_tls, &new.listen.marti, &new.listen.enroll, &new.listen.web] {
+        if let Some(a) = crate::config::enabled(addr) {
+            if a.parse::<std::net::SocketAddr>().is_err() {
+                return bad(format!("ongeldig adres: {a} (verwacht ip:poort)"));
+            }
+        }
+    }
+    if let Err(e) = crate::config::save(&app.cfg_path, &new) {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+    }
+    // alles wordt pas actief na een herstart; meld of dat nodig is t.o.v. wat nu draait
+    let restart = new != app.cfg;
+    app.restart_needed.store(restart, Ordering::Relaxed);
+    tracing::info!("{} saves settings (restart needed: {restart})", a.username);
+    let message = if restart { "Opgeslagen. Herstart de server om de wijzigingen te laten werken." } else { "Opgeslagen, geen wijzigingen." };
+    Json(ConfigSaved { restart_needed: restart, message: message.into() }).into_response()
+}
+
+async fn restart(State(app): State<Arc<App>>, Admin(a): Admin) -> Response {
+    tracing::warn!("{} restarts the server", a.username);
+    app.restart.notify_one();
+    ok()
+}
+
+// ---------- API-tokens ----------
+
+async fn tokens(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<Vec<ApiToken>> {
+    Json(app.db.api_tokens().into_iter().map(|(name, created)| ApiToken { name, created }).collect())
+}
+
+#[derive(serde::Deserialize)]
+struct NewToken {
+    name: String,
+}
+
+async fn new_token(State(app): State<Arc<App>>, Admin(_): Admin, Json(t): Json<NewToken>) -> Response {
+    match app.db.new_api_token(&t.name) {
+        Ok(token) => Json(json!({"name": t.name, "token": token})).into_response(),
+        Err(e) => bad(e),
+    }
+}
+
+async fn delete_token(State(app): State<Arc<App>>, Admin(_): Admin, Path(name): Path<String>) -> Response {
+    if app.db.delete_api_token(&name) {
+        ok()
+    } else {
+        err(StatusCode::NOT_FOUND, "onbekend token")
+    }
+}
+
+// ---------- live ----------
+
+async fn live(State(app): State<Arc<App>>, Auth(u): Auth, ws: WebSocketUpgrade) -> Response {
+    let groups = if u.is_admin() { vec![ALL.to_string()] } else { crate::hub::effective_groups(&u.groups) };
+    ws.on_upgrade(move |s| live_socket(app, s, groups, 0))
+}
+
+async fn public_live(State(app): State<Arc<App>>, ws: WebSocketUpgrade) -> Response {
+    if !app.cfg.web.public_view {
+        return err(StatusCode::NOT_FOUND, "openbaar meekijken staat uit");
+    }
+    let delay = app.cfg.web.public_delay_s;
+    ws.on_upgrade(move |s| live_socket(app, s, vec![ALL.to_string()], delay))
+}
+
+/// Openbaar: alleen posities, markers en tekeningen; geen chat, privé of noodmeldingen.
+fn public_ok(n: &Notice) -> bool {
+    match n {
+        Notice::Cot(c) => !c.private && c.chat.is_none() && c.emergency.is_none() && !c.cot_type.starts_with("b-t-f") && !c.cot_type.starts_with("t-x-c"),
+        _ => false,
+    }
+}
+
+async fn live_socket(app: Arc<App>, mut ws: WebSocket, groups: Vec<String>, delay_s: u64) {
+    let public = delay_s > 0;
+    let mut rx = app.hub.notices();
+    // eerst de huidige stand (openbaar: pas na de vertraging, via de stroom hieronder)
+    if !public {
+        for c in app.hub.snapshot(&groups).into_iter().chain(app.hub.recent_chats(&groups)) {
+            let txt = serde_json::to_string(&Notice::Cot(c)).unwrap_or_default();
+            if ws.send(Message::Text(txt.into())).await.is_err() {
+                return;
+            }
+        }
+        for c in app.hub.clients() {
+            let txt = serde_json::to_string(&Notice::Connected { client: c }).unwrap_or_default();
+            let _ = ws.send(Message::Text(txt.into())).await;
+        }
+    }
+    let (tx, mut out) = tokio::sync::mpsc::channel::<String>(1024);
+    let feeder = tokio::spawn(async move {
+        loop {
+            let n = match rx.recv().await {
+                Ok(n) => n,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(k)) => {
+                    tracing::debug!("websocket lagging {k} messages behind");
+                    continue;
+                }
+                Err(_) => break,
+            };
+            let visible = match &*n {
+                Notice::Cot(c) => {
+                    if public {
+                        public_ok(&n)
+                    } else {
+                        // privéberichten alleen voor de commandopost (groep *)
+                        shares(&c.groups, &groups) && (!c.private || groups.iter().any(|g| g == ALL))
+                    }
+                }
+                _ => !public,
+            };
+            if !visible {
+                continue;
+            }
+            let txt = serde_json::to_string(&*n).unwrap_or_default();
+            if public {
+                let tx = tx.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_secs(delay_s)).await;
+                    let _ = tx.send(txt).await;
+                });
+            } else if tx.send(txt).await.is_err() {
+                break;
+            }
+        }
+    });
+    loop {
+        tokio::select! {
+            m = out.recv() => {
+                let Some(m) = m else { break };
+                if ws.send(Message::Text(m.into())).await.is_err() { break; }
+            }
+            r = ws.recv() => {
+                match r { Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break, _ => {} }
+            }
+        }
+    }
+    feeder.abort();
+}
+
+// ---------- FreeTAKServer-compatibel ----------
+
+#[derive(serde::Deserialize)]
+struct FtsChat {
+    message: String,
+    #[serde(default)]
+    sender: Option<String>,
+}
+
+async fn fts_chat(State(app): State<Arc<App>>, Admin(a): Admin, Json(c): Json<FtsChat>) -> Response {
+    do_chat(&app, &ChatRequest { target: Target::All, text: c.message, sender: c.sender }, &a.username);
+    ok()
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FtsGeo {
+    #[serde(default)]
+    attitude: String,
+    #[serde(default)]
+    geo_object: String,
+    latitude: f64,
+    longitude: f64,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    timeout: Option<i64>,
+    #[serde(default)]
+    uid: Option<String>,
+}
+
+/// FTS: attitude (friendly/hostile/neutral/unknown/...) + omschrijving → CoT-type.
+fn fts_type(attitude: &str, geo: &str) -> String {
+    let a = match attitude.to_lowercase().as_str() {
+        "friend" | "friendly" => "f",
+        "hostile" | "enemy" => "h",
+        "neutral" => "n",
+        "suspect" => "s",
+        "assumed friend" => "a",
+        _ => "u",
+    };
+    let g = geo.to_lowercase();
+    let rest = if g.contains("infantry") || g.contains("combat") {
+        "G-U-C-I"
+    } else if g.contains("vehicle") || g.contains("armor") {
+        "G-E-V"
+    } else if g.contains("air") || g.contains("drone") || g.contains("uav") {
+        "A"
+    } else {
+        "G"
+    };
+    format!("a-{a}-{rest}")
+}
+
+async fn fts_geo(State(app): State<Arc<App>>, Admin(a): Admin, Json(g): Json<FtsGeo>) -> Response {
+    let uid = g.uid.clone().unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let name = if g.name.is_empty() { g.geo_object.clone() } else { g.name.clone() };
+    let xml = cot::marker(&uid, &fts_type(&g.attitude, &g.geo_object), &name, g.latitude, g.longitude, "", g.timeout.unwrap_or(600));
+    send(&app, xml, &Target::All, &a.username);
+    Json(json!({"uid": uid})).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct FtsEmergency {
+    #[serde(default)]
+    name: String,
+    #[serde(rename = "type", default)]
+    kind: String,
+    latitude: f64,
+    longitude: f64,
+}
+
+async fn fts_emergency(State(app): State<Arc<App>>, Admin(a): Admin, Json(e): Json<FtsEmergency>) -> Response {
+    let kind = if e.kind.is_empty() { "911 Alert".to_string() } else { e.kind };
+    let uid = format!("api-{}", uuid::Uuid::new_v4());
+    let name = if e.name.is_empty() { "HQ".to_string() } else { e.name };
+    send(&app, cot::emergency(&uid, &name, &kind, e.latitude, e.longitude, "", false), &Target::All, &a.username);
+    Json(json!({"uid": format!("{uid}-9-1-1")})).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct FtsUid {
+    uid: String,
+}
+
+async fn fts_delete_emergency(State(app): State<Arc<App>>, Admin(a): Admin, Json(d): Json<FtsUid>) -> Response {
+    send(&app, cot::delete(HQ_UID, &d.uid), &Target::All, &a.username);
+    app.hub.forget(&d.uid);
+    ok()
+}
+
+async fn fts_get_emergency(State(app): State<Arc<App>>, Admin(_): Admin) -> Response {
+    let list: Vec<_> = app.hub.snapshot(&[ALL.into()]).into_iter().filter(|c| c.emergency.as_ref().is_some_and(|e| !e.1)).collect();
+    Json(json!({"json_list": list})).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct FtsPresence {
+    #[serde(default)]
+    uid: Option<String>,
+    #[serde(default)]
+    how: Option<String>,
+    name: String,
+    latitude: f64,
+    longitude: f64,
+    #[serde(default)]
+    role: Option<String>,
+    #[serde(default)]
+    team: Option<String>,
+}
+
+async fn fts_presence(State(app): State<Arc<App>>, Admin(a): Admin, Json(p): Json<FtsPresence>) -> Response {
+    let uid = p.uid.clone().unwrap_or_else(|| format!("api-{}", uuid::Uuid::new_v4()));
+    let d = format!(
+        r#"<contact callsign="{}"/><__group name="{}" role="{}"/><takv platform="SkirmTAK-API" version="{}" device="api" os="rust"/>"#,
+        cot::esc(&p.name),
+        cot::esc(p.team.as_deref().unwrap_or("White")),
+        cot::esc(p.role.as_deref().unwrap_or("Team Member")),
+        env!("CARGO_PKG_VERSION")
+    );
+    let xml = cot::event(&uid, "a-f-G-U-C", p.how.as_deref().unwrap_or("h-e"), p.latitude, p.longitude, 300, &d);
+    send(&app, xml, &Target::All, &a.username);
+    Json(json!({"uid": uid})).into_response()
+}
+
+// ---------- installatiewizard ----------
+
+fn admin_exists(app: &App) -> bool {
+    app.db.users().iter().any(|u| u.is_admin())
+}
+
+async fn setup_info(State(app): State<Arc<App>>) -> Json<SetupInfo> {
+    let cfg = crate::config::load(&app.cfg_path).unwrap_or_else(|_| app.cfg.clone());
+    Json(SetupInfo { needed: !admin_exists(&app), hostname: cfg.hostname, organization: cfg.ca.organization, fields: cfg.web.fields })
+}
+
+fn create_users(app: &App, list: &[NewUser]) -> BulkResult {
+    let mut r = BulkResult::default();
+    for n in list {
+        let name = n.username.trim().to_lowercase();
+        if name.is_empty() {
+            continue;
+        }
+        let pw = if n.password.is_empty() { random_password() } else { n.password.clone() };
+        let role = if n.role.is_empty() { "user" } else { n.role.as_str() };
+        match app.db.add_user(&name, &pw, role, &n.groups) {
+            Ok(()) => r.created.push(credentials(app, &name, pw)),
+            Err(e) => r.errors.push(format!("{name}: {e}")),
+        }
+    }
+    r
+}
+
+async fn setup(State(app): State<Arc<App>>, Json(req): Json<SetupRequest>) -> Response {
+    if admin_exists(&app) {
+        return err(StatusCode::CONFLICT, "de installatie is al gedaan");
+    }
+    if app.setup_code.is_empty() || req.code.trim() != app.setup_code {
+        tracing::warn!("setup attempted with wrong code");
+        return err(StatusCode::FORBIDDEN, "installatiecode klopt niet (zie het serverlog of data/installatiecode)");
+    }
+    if req.admin_password.len() < 8 {
+        return bad("beheerderswachtwoord: minstens 8 tekens");
+    }
+    if req.hostname.trim().is_empty() {
+        return bad("vul de servernaam in");
+    }
+    if let Err(e) = app.db.add_user(&req.admin_username.trim().to_lowercase(), &req.admin_password, "admin", &[ALL.to_string()]) {
+        return bad(e);
+    }
+    let mut cfg = crate::config::load(&app.cfg_path).unwrap_or_else(|_| app.cfg.clone());
+    cfg.hostname = req.hostname.trim().to_string();
+    if !req.organization.trim().is_empty() {
+        cfg.ca.organization = req.organization.trim().to_string();
+    }
+    cfg.web.public_view = req.public_view;
+    cfg.web.public_delay_s = req.public_delay_s;
+    cfg.pmr.enabled = req.pmr_enabled;
+    if !req.pmr_source.trim().is_empty() {
+        cfg.pmr.source = req.pmr_source.trim().to_string();
+    }
+    if !req.fields.is_empty() {
+        cfg.web.fields = req.fields.clone();
+    }
+    if let Err(e) = crate::config::save(&app.cfg_path, &cfg) {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+    }
+    let restart = cfg != app.cfg;
+    app.restart_needed.store(restart, Ordering::Relaxed);
+    let _ = std::fs::remove_file(app.cfg.data_dir.join("installatiecode"));
+    let players = create_users(&app, &req.players);
+    let admin = req.admin_username.trim().to_lowercase();
+    tracing::info!("setup complete: admin {admin}, {} players", players.created.len());
+    let token = app.db.new_session(&admin, 24 * 7);
+    let c = format!("{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}", 7 * 86400);
+    ([(header::SET_COOKIE, c)], Json(SetupDone { token, players, restart_needed: restart })).into_response()
+}
+
+async fn bulk_users(State(app): State<Arc<App>>, Admin(a): Admin, Json(list): Json<Vec<NewUser>>) -> Json<BulkResult> {
+    let r = create_users(&app, &list);
+    tracing::info!("{} adds {} players ({} errors)", a.username, r.created.len(), r.errors.len());
+    Json(r)
+}
+
+// ---------- PMR446 ----------
+
+async fn pmr_status(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<PmrStatus> {
+    Json(app.pmr.status.read().unwrap().clone())
+}
+
+async fn pmr_recordings(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<Vec<PmrRecording>> {
+    Json(app.pmr.recordings())
+}
+
+fn safe_recording(name: &str) -> bool {
+    name.ends_with(".wav") && !name.contains('/') && !name.contains("..")
+}
+
+async fn pmr_recording(State(app): State<Arc<App>>, Admin(_): Admin, Path(name): Path<String>) -> Response {
+    if !safe_recording(&name) {
+        return bad("ongeldige naam");
+    }
+    match tokio::fs::read(app.pmr.dir.join(&name)).await {
+        Ok(d) => ([(header::CONTENT_TYPE, "audio/wav")], d).into_response(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn pmr_delete(State(app): State<Arc<App>>, Admin(_): Admin, Path(name): Path<String>) -> Response {
+    if !safe_recording(&name) {
+        return bad("ongeldige naam");
+    }
+    match std::fs::remove_file(app.pmr.dir.join(&name)) {
+        Ok(()) => ok(),
+        Err(_) => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct ListenQuery {
+    /// Kanalen, komma-gescheiden; leeg = alle.
+    #[serde(default)]
+    ch: String,
+}
+
+/// Live meeluisteren: binaire berichten = [kanaal (1 byte)] + 8 kHz mono PCM16 little-endian.
+async fn pmr_listen(State(app): State<Arc<App>>, Admin(_): Admin, Query(q): Query<ListenQuery>, ws: WebSocketUpgrade) -> Response {
+    let chans: Vec<u8> = q.ch.split(',').filter_map(|c| c.trim().parse().ok()).collect();
+    let mut rx = app.pmr.audio.subscribe();
+    ws.on_upgrade(move |mut ws| async move {
+        loop {
+            tokio::select! {
+                a = rx.recv() => {
+                    let (ch, pcm) = match a {
+                        Ok(a) => a,
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(_) => break,
+                    };
+                    if !chans.is_empty() && !chans.contains(&ch) { continue; }
+                    let mut b = Vec::with_capacity(1 + pcm.len() * 2);
+                    b.push(ch);
+                    b.extend(pcm.iter().flat_map(|s| s.to_le_bytes()));
+                    if ws.send(Message::Binary(b.into())).await.is_err() { break; }
+                }
+                r = ws.recv() => {
+                    match r { Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break, _ => {} }
+                }
+            }
+        }
+    })
+}
+
+// ---------- Meshtastic ----------
+
+/// Spraakserver: kanalen en wie er in zit (iedereen die is ingelogd, ook kijkers).
+async fn mumble_status(State(app): State<Arc<App>>, Auth(_): Auth) -> Json<MumbleStatus> {
+    let poort = app.cfg.mumble.listen.rsplit(':').next().unwrap_or("64738").to_string();
+    Json(match &app.mumble {
+        Some(m) => MumbleStatus { host: app.cfg.hostname.clone(), port: poort, ..m.status() },
+        None => MumbleStatus { enabled: false, listen: app.cfg.mumble.listen.clone(), host: app.cfg.hostname.clone(), port: poort, kanalen: vec![] },
+    })
+}
+
+/// `mumble://naam@server:poort/?title=…`: Mumla (Android) en Mumble (iOS/desktop) openen dit als nieuwe server.
+pub fn mumble_link(app: &App, username: &str) -> Option<String> {
+    app.mumble.as_ref()?;
+    let poort = app.cfg.mumble.listen.rsplit(':').next().unwrap_or("64738");
+    Some(format!("mumble://{username}@{}:{poort}/?title=SkirmTAK&version=1.2.0", app.cfg.hostname))
+}
+
+async fn mesh_status(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<Vec<skirmtak_api::MeshStatus>> {
+    Json(app.mesh.status())
+}
+
+async fn mesh_send(State(app): State<Arc<App>>, Admin(a): Admin, Json(req): Json<skirmtak_api::MeshSend>) -> Response {
+    let text = req.text.trim();
+    if text.is_empty() {
+        return bad("lege tekst");
+    }
+    let gws: Vec<_> = app.mesh.gateways.iter().filter(|g| req.gateway.as_ref().is_none_or(|n| *n == g.cfg.name)).collect();
+    if gws.is_empty() {
+        return err(StatusCode::NOT_FOUND, "geen Meshtastic-gateway actief");
+    }
+    tracing::info!("{} to mesh: {text}", a.username);
+    for g in gws {
+        g.send_text(text);
+    }
+    ok()
+}
+
+// ---------- kaartpakketten ----------
+
+fn gepubliceerd(app: &App) -> impl Fn(&str) -> Option<String> {
+    let files = app.db.files(Some("kaartpakket"), false);
+    move |naam: &str| files.iter().filter(|f| f.name == naam).max_by(|a, b| a.created.cmp(&b.created)).map(|f| f.hash.clone())
+}
+
+async fn kaart_lijst(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<Vec<skirmtak_api::KaartKit>> {
+    Json(app.kaarten.overzicht(gepubliceerd(&app)))
+}
+
+async fn kaart_luchtfoto(State(app): State<Arc<App>>, Admin(a): Admin, Path(slug): Path<String>) -> Response {
+    match app.kaarten.start_luchtfoto(&slug) {
+        Ok(true) => {
+            tracing::info!("{} downloads aerial imagery for {slug}", a.username);
+            ok()
+        }
+        Ok(false) => bad("wordt al opgehaald"),
+        Err(e) => err(StatusCode::NOT_FOUND, e.to_string()),
+    }
+}
+
+async fn kaart_pakket(State(app): State<Arc<App>>, Admin(_): Admin, Path(slug): Path<String>) -> Response {
+    let k = app.kaarten.clone();
+    match tokio::task::spawn_blocking(move || k.pakket(&slug)).await {
+        Ok(Ok((naam, zip))) => (
+            [(header::CONTENT_TYPE, "application/zip".to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{naam}\""))],
+            zip,
+        )
+            .into_response(),
+        Ok(Err(e)) => err(StatusCode::NOT_FOUND, e.to_string()),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
+async fn kaart_objecten(State(app): State<Arc<App>>, Auth(_): Auth, Path(slug): Path<String>) -> Response {
+    match app.kaarten.objecten(&slug) {
+        Some(g) => Json(g).into_response(),
+        None => err(StatusCode::NOT_FOUND, "onbekend veld"),
+    }
+}
+
+/// Pakket op de server zetten (ATAK: Data Packages → server) en eventueel naar alle telefoons sturen.
+async fn kaart_publiceer(State(app): State<Arc<App>>, Admin(a): Admin, Path(slug): Path<String>, Json(p): Json<skirmtak_api::Publiceer>) -> Response {
+    let k = app.kaarten.clone();
+    let s = slug.clone();
+    let (naam, zip) = match tokio::task::spawn_blocking(move || k.pakket(&s)).await {
+        Ok(Ok(v)) => v,
+        Ok(Err(e)) => return err(StatusCode::NOT_FOUND, e.to_string()),
+        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+    let hash = match crate::marti::store_file(&app, &zip, &naam, "application/x-zip-compressed", Some(&a.username), Some(HQ_UID), "kaartpakket") {
+        Ok(h) => h,
+        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    };
+    if p.push {
+        let port = app.cfg.listen.marti.rsplit(':').next().unwrap_or("8443");
+        let url = format!("https://{}:{port}/Marti/sync/content?hash={hash}", app.cfg.hostname);
+        send(&app, cot::fileshare(HQ_UID, "HQ", &naam, &url, &hash, zip.len()), &Target::All, &a.username);
+        tracing::info!("{} sends {naam} to all devices", a.username);
+    }
+    Json(json!({"ok": true, "hash": hash, "size": zip.len()})).into_response()
+}
+
+#[cfg(test)]
+mod taal_tests {
+    use super::*;
+
+    #[test]
+    fn taal_kiezen_en_koppelfout() {
+        let mut h = HeaderMap::new();
+        assert!(!taal_engels(&h, None));
+        h.insert(header::ACCEPT_LANGUAGE, "en-GB,en;q=0.9".parse().unwrap());
+        assert!(taal_engels(&h, None));
+        assert!(!taal_engels(&h, Some("x=1&lang=nl")));
+        assert!(taal_engels(&HeaderMap::new(), Some("lang=en")));
+        let p = pagina(true, vertaal(true, "Link verlopen"), "");
+        assert!(p.contains(r#"<html lang="en">"#) && p.contains("<title>Link expired · SkirmTAK</title>"));
+        assert!(pagina(false, "x", "").contains(r#"<html lang="nl">"#));
+    }
+}

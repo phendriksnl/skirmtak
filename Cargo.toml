@@ -1,0 +1,19 @@
+# SkirmTAK: a complete TAK server in one Rust binary. See README.md.
+[workspace]
+members = ["crates/skirmtak", "crates/skirmtak-api", "crates/skirmtak-ui"]
+resolver = "2"
+
+[workspace.dependencies]
+skirmtak-api = { path = "crates/skirmtak-api" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+codegen-units = 4
+
+# wasm klein houden
+[profile.release.package.skirmtak-ui]
+opt-level = "s"

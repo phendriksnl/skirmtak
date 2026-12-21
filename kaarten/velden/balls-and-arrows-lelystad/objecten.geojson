@@ -1,0 +1,797 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.531446,
+     52.530439
+    ]
+   },
+   "properties": {
+    "naam": "Spawn blauw 1 (NO-hoek)",
+    "soort": "spawn-blauw"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.531503,
+     52.528936
+    ]
+   },
+   "properties": {
+    "naam": "Spawn blauw 2",
+    "soort": "spawn-blauw"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.531636,
+     52.525928
+    ]
+   },
+   "properties": {
+    "naam": "Spawn blauw 3 (ZO-punt)",
+    "soort": "spawn-blauw"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.525985,
+     52.530306
+    ]
+   },
+   "properties": {
+    "naam": "Spawn blauw 4 (NW)",
+    "soort": "spawn-blauw"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.530278,
+     52.528866
+    ]
+   },
+   "properties": {
+    "naam": "Spawn rood 1",
+    "soort": "spawn-rood"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.530536,
+     52.526405
+    ]
+   },
+   "properties": {
+    "naam": "Spawn rood 2 (ZO)",
+    "soort": "spawn-rood"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.529608,
+     52.529211
+    ]
+   },
+   "properties": {
+    "naam": "Spawn rood 3",
+    "soort": "spawn-rood"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.525453,
+     52.52905
+    ]
+   },
+   "properties": {
+    "naam": "Spawn rood 4 (ZW)",
+    "soort": "spawn-rood"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.531203,
+     52.529918
+    ]
+   },
+   "properties": {
+    "naam": "FOB",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.530886,
+     52.529799
+    ]
+   },
+   "properties": {
+    "naam": "HQ Silo",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.530856,
+     52.529398
+    ]
+   },
+   "properties": {
+    "naam": "Patriot System",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.530495,
+     52.529788
+    ]
+   },
+   "properties": {
+    "naam": "SAM Site",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.530231,
+     52.529645
+    ]
+   },
+   "properties": {
+    "naam": "Caravan",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.530444,
+     52.530311
+    ]
+   },
+   "properties": {
+    "naam": "Artillery Base",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.529853,
+     52.530241
+    ]
+   },
+   "properties": {
+    "naam": "Howitzer",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.529416,
+     52.530225
+    ]
+   },
+   "properties": {
+    "naam": "Kasteel",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.529542,
+     52.529925
+    ]
+   },
+   "properties": {
+    "naam": "Van",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.52926,
+     52.529899
+    ]
+   },
+   "properties": {
+    "naam": "Hospital",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.529241,
+     52.529437
+    ]
+   },
+   "properties": {
+    "naam": "Mine Field",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.529037,
+     52.530303
+    ]
+   },
+   "properties": {
+    "naam": "Jail",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.528659,
+     52.530193
+    ]
+   },
+   "properties": {
+    "naam": "Church",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.528334,
+     52.53021
+    ]
+   },
+   "properties": {
+    "naam": "Deathzone",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.528446,
+     52.529503
+    ]
+   },
+   "properties": {
+    "naam": "Safe zone (midden)",
+    "soort": "safezone"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.528695,
+     52.529229
+    ]
+   },
+   "properties": {
+    "naam": "FPS/Joule (chrono)",
+    "soort": "safezone"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.529008,
+     52.529689
+    ]
+   },
+   "properties": {
+    "naam": "Safe-zone poort N/O-kant",
+    "soort": "safezone"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.527856,
+     52.529765
+    ]
+   },
+   "properties": {
+    "naam": "Safe-zone poort W-kant",
+    "soort": "safezone"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.527564,
+     52.530451
+    ]
+   },
+   "properties": {
+    "naam": "Nooduitgang/ingang (N-rand)",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.527238,
+     52.530317
+    ]
+   },
+   "properties": {
+    "naam": "Ammo Dump",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.527198,
+     52.529679
+    ]
+   },
+   "properties": {
+    "naam": "Air Defense",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.526739,
+     52.529509
+    ]
+   },
+   "properties": {
+    "naam": "Fuel Dump",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.52659,
+     52.529889
+    ]
+   },
+   "properties": {
+    "naam": "HQ Base",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.526138,
+     52.53
+    ]
+   },
+   "properties": {
+    "naam": "Plane",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.526098,
+     52.529386
+    ]
+   },
+   "properties": {
+    "naam": "Saw Mill",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.525618,
+     52.529965
+    ]
+   },
+   "properties": {
+    "naam": "Radio Outpost",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.531376,
+     52.528297
+    ]
+   },
+   "properties": {
+    "naam": "Power Plant",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.531434,
+     52.527681
+    ]
+   },
+   "properties": {
+    "naam": "War Factory",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.531521,
+     52.527137
+    ]
+   },
+   "properties": {
+    "naam": "Helipad",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.531096,
+     52.52816
+    ]
+   },
+   "properties": {
+    "naam": "Politiebureau",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.531119,
+     52.527892
+    ]
+   },
+   "properties": {
+    "naam": "Brandweer",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.531066,
+     52.527383
+    ]
+   },
+   "properties": {
+    "naam": "Drone Control Centre",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.530813,
+     52.52815
+    ]
+   },
+   "properties": {
+    "naam": "Winkels",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.530794,
+     52.528442
+    ]
+   },
+   "properties": {
+    "naam": "Nieuwe Kerk",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.530847,
+     52.527842
+    ]
+   },
+   "properties": {
+    "naam": "Oil Drill Tower",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.531,
+     52.526581
+    ]
+   },
+   "properties": {
+    "naam": "Lab/onderzoekscentrum (kolf-icoon)",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.530598,
+     52.52807
+    ]
+   },
+   "properties": {
+    "naam": "Bank",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.530542,
+     52.528254
+    ]
+   },
+   "properties": {
+    "naam": "Ziekenhuis",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.530439,
+     52.527106
+    ]
+   },
+   "properties": {
+    "naam": "Airstrip",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.530281,
+     52.528179
+    ]
+   },
+   "properties": {
+    "naam": "Silver Mine",
+    "soort": "object"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       5.5254377,
+       52.5303985
+      ],
+      [
+       5.5316108,
+       52.5305592
+      ],
+      [
+       5.5316994,
+       52.5291886
+      ],
+      [
+       5.5316424,
+       52.5291849
+      ],
+      [
+       5.5318301,
+       52.5258112
+      ],
+      [
+       5.5303086,
+       52.5257365
+      ],
+      [
+       5.5298701,
+       52.5289577
+      ],
+      [
+       5.5298567,
+       52.5291042
+      ],
+      [
+       5.5293512,
+       52.5290817
+      ],
+      [
+       5.5277697,
+       52.5290113
+      ],
+      [
+       5.5251593,
+       52.5288952
+      ],
+      [
+       5.5254377,
+       52.5303985
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "naam": "Veldgrens Balls & Arrows",
+    "soort": "grens"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       5.5280435,
+       52.5300167
+      ],
+      [
+       5.5279661,
+       52.5297541
+      ],
+      [
+       5.5278261,
+       52.5292789
+      ],
+      [
+       5.5277697,
+       52.5290113
+      ],
+      [
+       5.5293512,
+       52.5290817
+      ],
+      [
+       5.5292062,
+       52.529355
+      ],
+      [
+       5.5287972,
+       52.5294211
+      ],
+      [
+       5.528828,
+       52.5295954
+      ],
+      [
+       5.5288964,
+       52.5299832
+      ],
+      [
+       5.5280802,
+       52.5300153
+      ],
+      [
+       5.5280435,
+       52.5300167
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "naam": "Safe zone (hek)",
+    "soort": "safezone-vlak"
+   }
+  }
+ ]
+}

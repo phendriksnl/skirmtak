@@ -1,0 +1,24 @@
+# Veldkit: alles om dit veld als ATAK-data package te maken (skirmtak: Bestanden → Kaartpakketten).
+naam = "Balls & Arrows Lelystad"
+plaats = "Lelystad, De Serpeling 210"
+# vaste uid: een nieuwe versie van het pakket vervangt de oude in ATAK
+uid = "pewpatrol-veld-ba-lelystad"
+# id in kaarten/velden.geojson (de basiskit daarvan vervalt)
+id = "ba_lelystad"
+# gebied voor de offline luchtfoto (west, zuid, oost, noord)
+bbox = [5.5240, 52.5252, 5.5325, 52.5310]
+min_zoom = 14
+max_zoom = 20
+info = """Open skirm: briefing 10:00, pauze 12:15-13:00, einde 16:00. Teams: Rood = NAF, Blauw = LAW.
+Joule (0,30 g): 1,2 J standaard, DMR 1,7 J (semi), bolt 2,3 J. Bril altijd op, hit roepen, binnen 5 m PANG."""
+
+[overlay]
+bestand = "veldkaart.png"
+naam = "B&A veldkaart (geprint)"
+# hoeken van het beeld (lon, lat): linksonder, rechtsonder, rechtsboven, linksboven; noord ligt op de kaart links
+quad = [[5.524870, 52.530546], [5.525004, 52.525648], [5.531909, 52.525747], [5.531776, 52.530644]]
+bron = "Veldkaart Balls & Arrows (via airsoftmap.nl/fieldmaps/67.webp). Alleen voor eigen gebruik van de groep; niet verder verspreiden zonder toestemming van B&A."
+
+[objecten]
+bestand = "objecten.geojson"
+bron = "Posities geschat uit de veldkaart (affien op OSM-veldgrens way 945845813, ±10-25 m); veldgrens en safe-zonehek © OpenStreetMap-bijdragers (ODbL)."

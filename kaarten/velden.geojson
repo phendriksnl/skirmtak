@@ -1,0 +1,1869 @@
+{
+ "type": "FeatureCollection",
+ "name": "skirmtak_airsoftvelden_nl",
+ "metadata": {
+  "gemaakt": "2026-12-20",
+  "toelichting": "Zie VELDEN.md. Punten: PDOK Locatieserver/NABV/OSM; polygonen: OSM (ODbL)."
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.528613,
+     52.529839
+    ]
+   },
+   "properties": {
+    "id": "ba_lelystad",
+    "naam": "Balls and Arrows Lelystad",
+    "plaats": "Lelystad",
+    "adres": "De Serpeling 210, 8219PZ",
+    "type": "outdoor woodland (bos, ~15 ha, forten/huisjes)",
+    "status": "actief",
+    "website": "https://ballsandarrows.nl/",
+    "kaart_urls": "https://airsoftmap.nl/fieldmaps/67.webp",
+    "kaart_online": "ja",
+    "spelvormen": "Open skirm (bijna wekelijks), 2 teams, wisselende missies (niet alleen TDM), max 210 spelers; objecten o.a. raketsilo, fuel dump, SAM-site",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.758693,
+     52.794226
+    ]
+   },
+   "properties": {
+    "id": "ba_emmeloord",
+    "naam": "Balls and Arrows Emmeloord",
+    "plaats": "Bant (Kuinderbos)",
+    "adres": "Schoterpad 9a, 8314RA",
+    "type": "outdoor woodland (~10 ha bos, loopgraven, bunkers, fort, helipad)",
+    "status": "actief",
+    "website": "https://ballsandarrows.nl/",
+    "kaart_urls": "https://airsoftmap.nl/fieldmaps/15231.jpg",
+    "kaart_online": "ja",
+    "spelvormen": "Niet gevonden",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.270675,
+     52.410666
+    ]
+   },
+   "properties": {
+    "id": "gladiator",
+    "naam": "Gladiator Sports (Airsoft Heaven / Ghost Town)",
+    "plaats": "Almere",
+    "adres": "Hugo de Vriesweg 23b, 1331AG",
+    "type": "outdoor woodland + western-dorp (~10 ha, 14 velden)",
+    "status": "actief",
+    "website": "https://www.gladiator.nl/open-skirm",
+    "kaart_urls": "https://www.gladiator.nl/userfiles/gladiator.nl/images/Plattegrond%20airsoft%20velden%20open%20skirm.png | https://www.gladiator.nl/userfiles/gladiator.nl/images/Gladiator%20Sports%20combat%20par%2015%20velden.png | https://www.gladiator.nl/userfiles/gladiator.nl/images/Gladiator-open-airsoft-skirm-missie-1.png",
+    "kaart_online": "ja",
+    "spelvormen": "Missieketen: ochtendmissie (verkenning/intel), lunchgames, middagmissie 1 en 2 bouwen voort op resultaat; teamcommandanten, puntentelling, portofoons aangeraden",
+    "coord_bron": "PDOK Locatieserver (adres) (nr. 23)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     6.257805,
+     53.32229
+    ]
+   },
+   "properties": {
+    "id": "acs",
+    "naam": "ACS Compound (Airsoft Combat Support)",
+    "plaats": "Munnekezijl",
+    "adres": "Willem van der Ploegweg 1, 9853TH",
+    "type": "outdoor urban/woodland (voormalige kruitfabriek, 15-18 ha, 13 gebouwen)",
+    "status": "stopt: laatste events jan 2027 (volgens airsoftmap.nl)",
+    "website": "https://www.airsoftcombatsupport.nl/",
+    "kaart_urls": "https://airsoftmap.nl/fieldmaps/900001.jpg",
+    "kaart_online": "ja",
+    "spelvormen": "Open events (korte gametypes), kwartaal-TacSim (laatste 23-01-2027), Tactical Operations-concept (single shot, beperkte munitie, PMR verplicht)",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     6.535558,
+     52.419627
+    ]
+   },
+   "properties": {
+    "id": "bunkerhill",
+    "naam": "Bunker Hill (3Division)",
+    "plaats": "Daarle",
+    "adres": "Bruineveldweg 7b, 7688PJ",
+    "type": "outdoor militair terrein (14,5 ha, 9 Koude-Oorlogbunkers, loopgraven)",
+    "status": "onzeker: \"laatste event\" 28-29 nov 2026",
+    "website": "https://3division.eu/",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "Storyline-milsim (facties, base commanders, medics, nachtmissies); Final Stand 7, Operation Final Stand 8, Operation ENDEX",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.984668,
+     52.235795
+    ]
+   },
+   "properties": {
+    "id": "facility",
+    "naam": "The Facility (3Division)",
+    "plaats": "Apeldoorn",
+    "adres": "Schorpioenstraat 19, 7323AZ",
+    "type": "indoor CQB (ex-koelopslag, 3.000 m²)",
+    "status": "actief",
+    "website": "https://3division.eu/locaties/the-facility",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "CQB-speldagen (event 16-17 jan 2027); geen speedsoft-gameplay",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     6.540225,
+     52.96924
+    ]
+   },
+   "properties": {
+    "id": "copperhead",
+    "naam": "Copperhead Tactical",
+    "plaats": "Assen",
+    "adres": "De Haar 1, 9405TE",
+    "type": "outdoor urban (ex-verkeerspark 8 ha: straten, huizen, station, haven)",
+    "status": "actief",
+    "website": "https://copperheadtactical.eu/het-terrein/",
+    "kaart_urls": "https://copperheadtactical.eu/wp-content/uploads/IK-dec-2026-achterkant-map.jpeg | https://copperheadtactical.eu/wp-content/uploads/Nieuwe-militaire-kaart-2022.png | https://airsoftmap.nl/fieldmaps/65.webp",
+    "kaart_online": "ja",
+    "spelvormen": "Open skirms (o.a. themaskirms); spelvormen niet online gevonden",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.797078,
+     51.837987
+    ]
+   },
+   "properties": {
+    "id": "area24",
+    "naam": "Area 24",
+    "plaats": "Nijmegen",
+    "adres": "de Meeuwse Acker 2030, 6546DZ",
+    "type": "outdoor woodland/open/gebouwen (20.250-35.000 m²)",
+    "status": "actief",
+    "website": "https://area-24.nl/",
+    "kaart_urls": "https://app.area-24.nl/assets/img/site/v2/veldkaart-3d-1600.webp | https://airsoftmap.nl/fieldmaps/42677.webp",
+    "kaart_online": "ja",
+    "spelvormen": "Team Deathmatch met 4 vlaggenmasten als te veroveren spawnpunten, kill-count-variant, Search and Destroy; TacSim-events; semi-only",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.6844283,
+     51.5100905
+    ]
+   },
+   "properties": {
+    "id": "hitairsoft",
+    "naam": "HitAirsoft",
+    "plaats": "Aarle-Rixtel",
+    "adres": "Zandpad tussen Bakelseweg 25 en Asdonkseweg 6, 5735SP",
+    "type": "outdoor woodland (bos + open stukken, voertuigen, muren)",
+    "status": "actief",
+    "website": "https://www.hitairsoft.nl/",
+    "kaart_urls": "https://airsoftmap.nl/fieldmaps/58558.jpg",
+    "kaart_online": "ja",
+    "spelvormen": "Raket (veroveren/beschermen/activeren), replica-bom (plant/defuse), Search and Destroy, Domination",
+    "coord_bron": "OSM-polygoon (zwaartepunt), adres Asdonkseweg 6 ligt ~2 km W",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.380367,
+     51.385798
+    ]
+   },
+   "properties": {
+    "id": "atcx",
+    "naam": "ATCX Veldhoven",
+    "plaats": "Veldhoven",
+    "adres": "Turfweg 9, 5504RL",
+    "type": "outdoor woodland (1,5 ha, forten, uitkijktorens, loopgraven, dorp)",
+    "status": "actief",
+    "website": "https://atcx.info/",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "Urban Warfare, scenario (forten/torens veroveren), Team Deathmatch (loopgraven), objective-missies (pakket bezorgen, positie verdedigen), Zombie Apocalypse",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     6.079693,
+     51.438299
+    ]
+   },
+   "properties": {
+    "id": "airsoftbrothers",
+    "naam": "Airsoft Brothers",
+    "plaats": "Horst",
+    "adres": "Dijkerheideweg 4, 5961NC",
+    "type": "outdoor (3 velden à ~4.000 m²: Shipment-replica, CQB, bos)",
+    "status": "actief",
+    "website": "https://airsoftbrothers.nl/",
+    "kaart_urls": "https://airsoftmap.nl/fieldmaps/48241.jpg",
+    "kaart_online": "ja",
+    "spelvormen": "Missies in teamverband (details niet online)",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.968862,
+     51.385218
+    ]
+   },
+   "properties": {
+    "id": "adventureparadise",
+    "naam": "Adventure Paradise",
+    "plaats": "Sevenum",
+    "adres": "Midden Peelweg 5, 5975MZ",
+    "type": "outdoor woodland (paintballpark 5,5 ha, aparte bosvelden)",
+    "status": "actief",
+    "website": "https://www.adventureparadise.eu/",
+    "kaart_urls": "https://airsoftmap.nl/fieldmaps/43332.jpg",
+    "kaart_online": "ja",
+    "spelvormen": "Skirms, speedsoft pick-up",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.197098,
+     52.692255
+    ]
+   },
+   "properties": {
+    "id": "bloodbounds",
+    "naam": "Blood Bounds Adventures",
+    "plaats": "Lutjebroek",
+    "adres": "Wijzend 1-7, 1614MD",
+    "type": "outdoor (7.000 m², legertrucks, loopgraven, containers)",
+    "status": "actief",
+    "website": "https://www.bloodboundsadventures.nl/",
+    "kaart_urls": "https://airsoftmap.nl/fieldmaps/55035.webp",
+    "kaart_online": "ja",
+    "spelvormen": "Open skirms, clubavonden met miniskirms; semi-only, max 1,2 J",
+    "coord_bron": "PDOK Locatieserver (adres) (nr. 1a)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     4.337705,
+     51.922029
+    ]
+   },
+   "properties": {
+    "id": "basis010",
+    "naam": "De Basis 010 (Outdoor Delft)",
+    "plaats": "Vlaardingen",
+    "adres": "Watersportweg 11, 3138HD",
+    "type": "outdoor (5.000 m², heuvels, vliegtuigwrak, tunnels)",
+    "status": "actief",
+    "website": "",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "Niet gevonden",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     4.378951,
+     51.981843
+    ]
+   },
+   "properties": {
+    "id": "outdoordelft",
+    "naam": "Outdoor Delft",
+    "plaats": "Delft",
+    "adres": "Rotterdamseweg (tegenover 418 / nr. 193), 2629HH",
+    "type": "outdoor CQB in avonturenpark (veld 180 x 50 m)",
+    "status": "actief",
+    "website": "",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "Niet gevonden",
+    "coord_bron": "PDOK Locatieserver (adres) (nr. 418; veld ligt \"hiertegenover\" - onzeker)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     4.2347964,
+     51.8721241
+    ]
+   },
+   "properties": {
+    "id": "brielle",
+    "naam": "Outdoor Brielle",
+    "plaats": "Zwartewaal",
+    "adres": "Kanaaldijk West 2, 3238LM",
+    "type": "outdoor woodland (bosrijk evenementenpark)",
+    "status": "actief",
+    "website": "",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "Niet gevonden",
+    "coord_bron": "NABV-locatiekaart (marker; niet adres-exact) - onzeker",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     4.692482,
+     52.453604
+    ]
+   },
+   "properties": {
+    "id": "assendelft",
+    "naam": "Realistic Sports & Leisure - Outdoor Assendelft",
+    "plaats": "Assendelft",
+    "adres": "Kagerweg (voorbij nr 1), 1566NC",
+    "type": "outdoor + CQB",
+    "status": "onbekend",
+    "website": "",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "Niet gevonden",
+    "coord_bron": "PDOK Locatieserver (adres) (nr. 1; veld ligt \"voorbij\")",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.771335,
+     53.197665
+    ]
+   },
+   "properties": {
+    "id": "letsairsoft",
+    "naam": "Let's Airsoft",
+    "plaats": "Leeuwarden",
+    "adres": "Snekertrekweg 87, 8912AB",
+    "type": "indoor CQB (Warhawk-achtig) + outdoor Favela",
+    "status": "actief",
+    "website": "https://www.letspaintball.nl/over-ons/indoor-outdoor/",
+    "kaart_urls": "https://airsoftmap.nl/fieldmaps/76.jpg",
+    "kaart_online": "ja",
+    "spelvormen": "Niet gevonden (licht-/mist-/onweereffecten)",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     4.51979,
+     52.163676
+    ]
+   },
+   "properties": {
+    "id": "combatcity",
+    "naam": "Combat City Leiderdorp",
+    "plaats": "Leiderdorp",
+    "adres": "Kabelbaan 12a, 2352BL",
+    "type": "indoor CQB / MOUT (2.200 m²) + SpeedArena",
+    "status": "actief",
+    "website": "https://www.combatcity.nl/",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "Open skirms; speedsoft",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     4.531142,
+     52.137569
+    ]
+   },
+   "properties": {
+    "id": "rtt",
+    "naam": "Running the Target",
+    "plaats": "Zoeterwoude",
+    "adres": "Burgemeester Smeetsweg 8, 2382PJ",
+    "type": "indoor CQB (modulaire hal) + schietbaan",
+    "status": "actief",
+    "website": "",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "Tactical Tuesday-trainingen",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.054556,
+     51.680589
+    ]
+   },
+   "properties": {
+    "id": "delta",
+    "naam": "Delta Airsoft Events",
+    "plaats": "Waalwijk",
+    "adres": "Zanddonkweg 5, 5144NX",
+    "type": "indoor CQB (themahallen, >4.000 m²)",
+    "status": "actief",
+    "website": "https://www.deltaairsoft.nl/",
+    "kaart_urls": "https://impro.usercontent.one/appid/oneComWsb/domain/deltaairsoft.nl/media/deltaairsoft.nl/onewebmedia/map.png | https://airsoftmap.nl/fieldmaps/52118.png",
+    "kaart_online": "ja",
+    "spelvormen": "Niet gevonden",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.302736,
+     51.881516
+    ]
+   },
+   "properties": {
+    "id": "nac",
+    "naam": "Nationaal Airsoft Centrum (NABV)",
+    "plaats": "Geldermalsen",
+    "adres": "Tielerweg 9, 4191NE",
+    "type": "indoor trainingshal (2.400 m², 60 m-baan, speedsoftarena, Tactical Training House)",
+    "status": "actief",
+    "website": "https://www.nabv.nl/nationaal-airsoft-centrum/",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "Open trainingen; NABV CQB-toernooi #1 (14-03-2027): Last Man Standing 4v4, rondes max 3 min; Dutch Speed League",
+    "coord_bron": "PDOK Locatieserver (adres) (nr. 9b)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.889252,
+     51.392325
+    ]
+   },
+   "properties": {
+    "id": "rush",
+    "naam": "Rush Battle Arena",
+    "plaats": "Helenaveen",
+    "adres": "Oude Peelstraat 95, 5759PB",
+    "type": "indoor CQB (3.000 m², ex-mobilisatiecomplex)",
+    "status": "actief",
+    "website": "https://rushbattlearena.nl/",
+    "kaart_urls": "https://airsoftmap.nl/fieldmaps/81.webp",
+    "kaart_online": "ja",
+    "spelvormen": "Elektronische modi met NFC-tags: Domination, Rush, Conquest, King of the Hill, Headquarters, Coin Collector, Data Uplink; Hostage",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.889252,
+     51.392325
+    ]
+   },
+   "properties": {
+    "id": "realstrike",
+    "naam": "Realstrike Arena / NSL SpeedQB Arena",
+    "plaats": "Helenaveen",
+    "adres": "Oude Peelstraat 95, 5759PB",
+    "type": "indoor speedsoft (kunstgras)",
+    "status": "actief",
+    "website": "",
+    "kaart_urls": "https://airsoftmap.nl/fieldmaps/85.jpg | http://www.2dpaintball.com/map/2884/Realstrike-Arena-Helenaveen-SpeedQB",
+    "kaart_online": "ja",
+    "spelvormen": "Speedsoft (NSL-competitie), pick-updagen",
+    "coord_bron": "PDOK Locatieserver (adres) (zelfde pand als Rush)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     6.117867,
+     51.351543
+    ]
+   },
+   "properties": {
+    "id": "area077",
+    "naam": "Area 077",
+    "plaats": "Venlo",
+    "adres": "Baarlosestraat 325, 5926PM",
+    "type": "indoor + outdoor (4.400 m², ondergrondse bunker/gangen)",
+    "status": "actief",
+    "website": "",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "Open skirms, \"friendly fire gameplay\"-events",
+    "coord_bron": "PDOK Locatieserver (adres) (postcode NABV 5925PM wijkt af)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     6.120488,
+     51.943177
+    ]
+   },
+   "properties": {
+    "id": "blackout",
+    "naam": "Blackout Airsoft",
+    "plaats": "Didam",
+    "adres": "Vincwijcweg 1a, 6941RG",
+    "type": "indoor jungle (2.400 m²) + CQB + outdoor 3.500 m²",
+    "status": "stopt per 1 jan 2027 (eigen site, via airsoftbazaar.com)",
+    "website": "https://www.blackoutairsoft.com/",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "Prive-skirms; weer-/nachteffecten",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.879516,
+     50.923999
+    ]
+   },
+   "properties": {
+    "id": "unit13",
+    "naam": "Unit 13 Outdoor Adventures",
+    "plaats": "Nuth",
+    "adres": "Thermiekstraat 12, 6361HB",
+    "type": "indoor CQB-stad (The City, Downtown, Lost City)",
+    "status": "actief",
+    "website": "https://unit13.eu/nl/indoor-airsoft-en-lasertag-arena/",
+    "kaart_urls": "https://unit13.eu/wp-content/uploads/2019/10/2019-04-23-Tactische-kaart.jpg | https://airsoftmap.nl/fieldmaps/39861.webp",
+    "kaart_online": "ja",
+    "spelvormen": "Missies in stad; killhouse-scenario met acteurs (op aanvraag)",
+    "coord_bron": "PDOK Locatieserver (adres) (nr. 12a)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     4.753089,
+     52.269652
+    ]
+   },
+   "properties": {
+    "id": "eventstudios",
+    "naam": "Event Studio's Aalsmeer",
+    "plaats": "Aalsmeer",
+    "adres": "van Cleeffkade 15, 1431BA",
+    "type": "indoor (paintball/airsoft/lasergame)",
+    "status": "onbekend",
+    "website": "https://www.paintball-airsoft.nl",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "Niet gevonden",
+    "coord_bron": "PDOK Locatieserver (adres) (nr. 15A)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     6.901042,
+     52.204643
+    ]
+   },
+   "properties": {
+    "id": "starworld",
+    "naam": "Starworld (Paintball Twente)",
+    "plaats": "Enschede",
+    "adres": "J.J. van Deinselaan 28, 7541BR",
+    "type": "indoor",
+    "status": "onbekend",
+    "website": "",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "Niet gevonden",
+    "coord_bron": "PDOK Locatieserver (adres) (nr. 28A)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     4.24229,
+     52.042518
+    ]
+   },
+   "properties": {
+    "id": "sclbw",
+    "naam": "Schietclub Loosduinsche Burgerwacht (QPS)",
+    "plaats": "Den Haag",
+    "adres": "De Werf 60, 2544EK",
+    "type": "schietbaan (QPS/IAPS-parcours)",
+    "status": "actief",
+    "website": "https://sclbw.nl/index.php/airsoft/",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "QPS/IAPS-pistoolparcours (vrijdagavond)",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     6.713025,
+     52.372852
+    ]
+   },
+   "properties": {
+    "id": "sdvv",
+    "naam": "Schietvereniging SDVV Almelo",
+    "plaats": "Almelo",
+    "adres": "Robbenhaarsweg 29, 7603NT",
+    "type": "schietbaan (overdekt)",
+    "status": "actief",
+    "website": "",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "Airsofttraining 3e zaterdag van de maand",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     6.707151,
+     51.983307
+    ]
+   },
+   "properties": {
+    "id": "jaspers",
+    "naam": "Schietbaan Jaspers Winterswijk",
+    "plaats": "Winterswijk",
+    "adres": "Jaspersweg 7, 7103AV",
+    "type": "schietbaan (QPS)",
+    "status": "onbekend",
+    "website": "",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "QPS",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.458526,
+     52.17
+    ]
+   },
+   "properties": {
+    "id": "franstromp",
+    "naam": "sv Frans Tromp",
+    "plaats": "Hoevelaken",
+    "adres": "Stoutenburgerlaan 29a, 3871JA",
+    "type": "schietbaan (QPS)",
+    "status": "onbekend",
+    "website": "",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "QPS",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     6.578752,
+     53.011665
+    ]
+   },
+   "properties": {
+    "id": "targetpoint",
+    "naam": "Target Point Assen",
+    "plaats": "Assen",
+    "adres": "Zeilmakerstraat 26a, 9403VA",
+    "type": "schietbaan (QPS/kaartschieten)",
+    "status": "onbekend",
+    "website": "",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "QPS",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     4.950576,
+     52.901294
+    ]
+   },
+   "properties": {
+    "id": "chapterfour",
+    "naam": "Chapter Four Airsoft",
+    "plaats": "Hippolytushoef",
+    "adres": "Molenveld 5",
+    "type": "indoor CQB",
+    "status": "onbekend (niet in NABV-lijst)",
+    "website": "http://www.chapterfour.nl/ (niet gecontroleerd)",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "Niet gevonden",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     6.890266,
+     52.302495
+    ]
+   },
+   "properties": {
+    "id": "warriors",
+    "naam": "Airsoft Warriors (Battle Lake / Forest Outpost)",
+    "plaats": "Oldenzaal",
+    "adres": "Bornsedijk 105, 7576PG",
+    "type": "outdoor woodland (23.000 m² + 7.500 m²)",
+    "status": "gesloten voor airsoft sinds 2024 (nu paintball)",
+    "website": "https://www.paintballwarriors.nl/airsoft-warriors/",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "(historisch)",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     4.794602,
+     52.487116
+    ]
+   },
+   "properties": {
+    "id": "jungle",
+    "naam": "Airsoft Jungle (Paintball Jungle)",
+    "plaats": "Wormerveer",
+    "adres": "Wandelweg 12A, 1521AG",
+    "type": "outdoor (8 ha, 11 velden)",
+    "status": "gesloten voor airsoft (volgens airsoft.bio; onzeker)",
+    "website": "https://airsoftjungle.nl/",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "(historisch)",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     5.715482,
+     52.356357
+    ]
+   },
+   "properties": {
+    "id": "veluwe",
+    "naam": "Veluwe Airsoft",
+    "plaats": "Hulshorst",
+    "adres": "Harderwijkerweg 497A, 8077RJ",
+    "type": "outdoor",
+    "status": "gesloten (nieuw terrein in Elst in procedure)",
+    "website": "",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "(historisch)",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     6.772594,
+     52.975127
+    ]
+   },
+   "properties": {
+    "id": "od19",
+    "naam": "Outpost Delta 19 (ACS)",
+    "plaats": "Gasselte",
+    "adres": "Bosweg 2, 9462TA",
+    "type": "outdoor bungalowpark/woodland",
+    "status": "gesloten sinds dec 2018",
+    "website": "",
+    "kaart_urls": "",
+    "kaart_online": "nee",
+    "spelvormen": "(historisch)",
+    "coord_bron": "PDOK Locatieserver (adres)",
+    "bron": "NABV-locatielijst (nabv.nl/locaties), airsoftmap.nl, site van het veld; zie VELDEN.md",
+    "licentie": "Punt: adrescoördinaat PDOK Locatieserver (BAG, CC0) tenzij coord_bron anders zegt; tekst eigen samenvatting"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       5.5254377,
+       52.5303985
+      ],
+      [
+       5.5316108,
+       52.5305592
+      ],
+      [
+       5.5316994,
+       52.5291886
+      ],
+      [
+       5.5316424,
+       52.5291849
+      ],
+      [
+       5.5318301,
+       52.5258112
+      ],
+      [
+       5.5303086,
+       52.5257365
+      ],
+      [
+       5.5298701,
+       52.5289577
+      ],
+      [
+       5.5298567,
+       52.5291042
+      ],
+      [
+       5.5293512,
+       52.5290817
+      ],
+      [
+       5.5277697,
+       52.5290113
+      ],
+      [
+       5.5251593,
+       52.5288952
+      ],
+      [
+       5.5254377,
+       52.5303985
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "id": "ba_lelystad_osm_945845813",
+    "naam": "Balls & Arrows (OSM sport=airsoft)",
+    "veld": "Balls and Arrows Lelystad",
+    "plaats": "Lelystad",
+    "type": "veldgrens (OSM)",
+    "status": "actief",
+    "website": "https://ballsandarrows.nl/",
+    "osm": "https://www.openstreetmap.org/way/945845813",
+    "osm_tags": "{\"addr:city\": \"Lelystad\", \"addr:housenumber\": \"210\", \"addr:postcode\": \"8219PZ\", \"addr:street\": \"De Serpeling\", \"contact:email\": \"info@ballsandarrows.nl\", \"contact:facebook\": \"https://facebook.com/ballsandarrows\", \"contact:phone\": \"+31 6 40185781\", \"contact:website\": \"https://ballsandarrows.nl\", \"fee\": \"yes\", \"leisure\": \"sports_centre\", \"name\": \"Balls & Arrows\", \"sport\": \"airsoft\"}",
+    "zekerheid": "zeker (naam + adres in OSM)",
+    "bron": "OpenStreetMap way 945845813 (Overpass, stand 2026-12-20T05:05:20Z)",
+    "licentie": "Geometrie © OpenStreetMap-bijdragers, ODbL 1.0 (https://www.openstreetmap.org/copyright)"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       5.6837243,
+       51.509664
+      ],
+      [
+       5.6847435,
+       51.5095438
+      ],
+      [
+       5.6851324,
+       51.510552
+      ],
+      [
+       5.6844833,
+       51.5106372
+      ],
+      [
+       5.6839791,
+       51.5103451
+      ],
+      [
+       5.6837243,
+       51.509664
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "id": "hitairsoft_osm_1552898258",
+    "naam": "Hit Airsoft (OSM)",
+    "veld": "HitAirsoft",
+    "plaats": "Aarle-Rixtel",
+    "type": "veldgrens (OSM)",
+    "status": "actief",
+    "website": "https://www.hitairsoft.nl/",
+    "osm": "https://www.openstreetmap.org/way/1552898258",
+    "osm_tags": "{\"leisure\": \"pitch\", \"name\": \"Hit Airsoft\", \"sport\": \"shooting\", \"website\": \"https://www.hitairsoft.nl/\"}",
+    "zekerheid": "zeker (naam in OSM)",
+    "bron": "OpenStreetMap way 1552898258 (Overpass, stand 2026-12-20T05:05:20Z)",
+    "licentie": "Geometrie © OpenStreetMap-bijdragers, ODbL 1.0 (https://www.openstreetmap.org/copyright)"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       5.7911371,
+       51.8381188
+      ],
+      [
+       5.7911434,
+       51.8381805
+      ],
+      [
+       5.7911996,
+       51.838265
+      ],
+      [
+       5.7912684,
+       51.8383184
+      ],
+      [
+       5.7913128,
+       51.8383473
+      ],
+      [
+       5.7913877,
+       51.8384089
+      ],
+      [
+       5.7915086,
+       51.8384541
+      ],
+      [
+       5.7917297,
+       51.8385426
+      ],
+      [
+       5.7918922,
+       51.8386016
+      ],
+      [
+       5.7919707,
+       51.8386228
+      ],
+      [
+       5.7919799,
+       51.8386249
+      ],
+      [
+       5.7920214,
+       51.8387539
+      ],
+      [
+       5.7920241,
+       51.8387592
+      ],
+      [
+       5.792041,
+       51.8388116
+      ],
+      [
+       5.792069,
+       51.8388971
+      ],
+      [
+       5.7920745,
+       51.838908
+      ],
+      [
+       5.7920874,
+       51.8389448
+      ],
+      [
+       5.7921124,
+       51.8390162
+      ],
+      [
+       5.7921846,
+       51.8390076
+      ],
+      [
+       5.7922328,
+       51.8391038
+      ],
+      [
+       5.791257,
+       51.8392498
+      ],
+      [
+       5.7899312,
+       51.8394693
+      ],
+      [
+       5.7891783,
+       51.8392319
+      ],
+      [
+       5.7891764,
+       51.839021
+      ],
+      [
+       5.7892188,
+       51.838895
+      ],
+      [
+       5.7895293,
+       51.8387987
+      ],
+      [
+       5.7897135,
+       51.8387433
+      ],
+      [
+       5.7898033,
+       51.8387245
+      ],
+      [
+       5.7899871,
+       51.8386893
+      ],
+      [
+       5.7902523,
+       51.8386513
+      ],
+      [
+       5.790379,
+       51.8386281
+      ],
+      [
+       5.7904348,
+       51.8386069
+      ],
+      [
+       5.7905354,
+       51.8385464
+      ],
+      [
+       5.790612,
+       51.8384928
+      ],
+      [
+       5.7907683,
+       51.8383788
+      ],
+      [
+       5.7910461,
+       51.8381831
+      ],
+      [
+       5.7911371,
+       51.8381188
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "id": "area24_osm_1197753514",
+    "naam": "Airsoftpitch Nijmegen (OSM sport=airsoft, zonder naam)",
+    "veld": "Area 24",
+    "plaats": "Nijmegen",
+    "type": "veldgrens (OSM)",
+    "status": "actief",
+    "website": "https://area-24.nl/",
+    "osm": "https://www.openstreetmap.org/way/1197753514",
+    "osm_tags": "{\"description\": \"Pitch bevat 2 velden; veld aan de zuidkant van het hek wordt alleen gebruikt bij veel spelers.\", \"leisure\": \"pitch\", \"sport\": \"airsoft\"}",
+    "zekerheid": "waarschijnlijk Area 24 (ligt ~450 m W van adres; 2 velden volgens OSM-description)",
+    "bron": "OpenStreetMap way 1197753514 (Overpass, stand 2026-12-20T05:05:20Z)",
+    "licentie": "Geometrie © OpenStreetMap-bijdragers, ODbL 1.0 (https://www.openstreetmap.org/copyright)"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       5.7930255,
+       51.8385067
+      ],
+      [
+       5.7932858,
+       51.8385254
+      ],
+      [
+       5.793485,
+       51.8385544
+      ],
+      [
+       5.7934953,
+       51.8385913
+      ],
+      [
+       5.793501,
+       51.8386164
+      ],
+      [
+       5.793554,
+       51.8387736
+      ],
+      [
+       5.7931953,
+       51.8388262
+      ],
+      [
+       5.7928863,
+       51.838868
+      ],
+      [
+       5.7927219,
+       51.8388752
+      ],
+      [
+       5.7921483,
+       51.838898
+      ],
+      [
+       5.7921119,
+       51.8388002
+      ],
+      [
+       5.792096,
+       51.8387456
+      ],
+      [
+       5.7920756,
+       51.8386752
+      ],
+      [
+       5.7920631,
+       51.8386323
+      ],
+      [
+       5.7921762,
+       51.8386339
+      ],
+      [
+       5.7928551,
+       51.8385376
+      ],
+      [
+       5.7930255,
+       51.8385067
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "id": "area24_osm_1102167791",
+    "naam": "Paintballpitch naast airsoftpitch (OSM)",
+    "veld": "Area 24",
+    "plaats": "Nijmegen",
+    "type": "veldgrens (OSM)",
+    "status": "actief",
+    "website": "https://area-24.nl/",
+    "osm": "https://www.openstreetmap.org/way/1102167791",
+    "osm_tags": "{\"leisure\": \"pitch\", \"sport\": \"paintball\"}",
+    "zekerheid": "alleen paintball volgens OSM",
+    "bron": "OpenStreetMap way 1102167791 (Overpass, stand 2026-12-20T05:05:20Z)",
+    "licentie": "Geometrie © OpenStreetMap-bijdragers, ODbL 1.0 (https://www.openstreetmap.org/copyright)"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       5.7920406,
+       51.8385964
+      ],
+      [
+       5.7919995,
+       51.8385858
+      ],
+      [
+       5.7918671,
+       51.8385517
+      ],
+      [
+       5.7916639,
+       51.8384745
+      ],
+      [
+       5.7915017,
+       51.8384023
+      ],
+      [
+       5.7914047,
+       51.8383425
+      ],
+      [
+       5.7912833,
+       51.8382775
+      ],
+      [
+       5.7912296,
+       51.8382213
+      ],
+      [
+       5.7912133,
+       51.8381643
+      ],
+      [
+       5.7912205,
+       51.8381248
+      ],
+      [
+       5.791386,
+       51.8380053
+      ],
+      [
+       5.7915241,
+       51.8379081
+      ],
+      [
+       5.7916455,
+       51.837854
+      ],
+      [
+       5.791764,
+       51.8378304
+      ],
+      [
+       5.7919221,
+       51.837832
+      ],
+      [
+       5.7920266,
+       51.8378483
+      ],
+      [
+       5.7922802,
+       51.8379504
+      ],
+      [
+       5.7928547,
+       51.838196
+      ],
+      [
+       5.7929155,
+       51.8382452
+      ],
+      [
+       5.7929635,
+       51.8383081
+      ],
+      [
+       5.792966,
+       51.838372
+      ],
+      [
+       5.7929267,
+       51.8384436
+      ],
+      [
+       5.7928329,
+       51.8384958
+      ],
+      [
+       5.7927018,
+       51.8385235
+      ],
+      [
+       5.7924465,
+       51.8385616
+      ],
+      [
+       5.7921971,
+       51.8385946
+      ],
+      [
+       5.7921111,
+       51.8385988
+      ],
+      [
+       5.7920406,
+       51.8385964
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "id": "area24_osm_1188639959",
+    "naam": "Paintballpitch naast airsoftpitch (OSM)",
+    "veld": "Area 24",
+    "plaats": "Nijmegen",
+    "type": "veldgrens (OSM)",
+    "status": "actief",
+    "website": "https://area-24.nl/",
+    "osm": "https://www.openstreetmap.org/way/1188639959",
+    "osm_tags": "{\"leisure\": \"pitch\", \"sport\": \"paintball\", \"surface\": \"grass\"}",
+    "zekerheid": "alleen paintball volgens OSM",
+    "bron": "OpenStreetMap way 1188639959 (Overpass, stand 2026-12-20T05:05:20Z)",
+    "licentie": "Geometrie © OpenStreetMap-bijdragers, ODbL 1.0 (https://www.openstreetmap.org/copyright)"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       4.3342967,
+       51.9217362
+      ],
+      [
+       4.3351536,
+       51.9216757
+      ],
+      [
+       4.3353685,
+       51.9217232
+      ],
+      [
+       4.3355016,
+       51.9217506
+      ],
+      [
+       4.3355529,
+       51.9217607
+      ],
+      [
+       4.335595,
+       51.9217362
+      ],
+      [
+       4.3357467,
+       51.9214179
+      ],
+      [
+       4.3353591,
+       51.9213416
+      ],
+      [
+       4.3353708,
+       51.9213042
+      ],
+      [
+       4.3348524,
+       51.9212077
+      ],
+      [
+       4.3342967,
+       51.9217362
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "id": "basis010_osm_523685492",
+    "naam": "Paintball 010 (OSM sport=lasergame;paintball)",
+    "veld": "De Basis 010 (Outdoor Delft)",
+    "plaats": "Vlaardingen",
+    "type": "veldgrens (OSM)",
+    "status": "actief",
+    "website": "",
+    "osm": "https://www.openstreetmap.org/way/523685492",
+    "osm_tags": "{\"description\": \"Paintball 010\", \"leisure\": \"pitch\", \"sport\": \"lasergame;paintball\", \"surface\": \"ground\"}",
+    "zekerheid": "gedeeld terrein; airsoftveld niet bevestigd",
+    "bron": "OpenStreetMap way 523685492 (Overpass, stand 2026-12-20T05:05:20Z)",
+    "licentie": "Geometrie © OpenStreetMap-bijdragers, ODbL 1.0 (https://www.openstreetmap.org/copyright)"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       5.7708508,
+       53.1967257
+      ],
+      [
+       5.7709208,
+       53.1970312
+      ],
+      [
+       5.7709702,
+       53.1972468
+      ],
+      [
+       5.7713398,
+       53.1972163
+      ],
+      [
+       5.7712219,
+       53.196698
+      ],
+      [
+       5.7709078,
+       53.1967212
+      ],
+      [
+       5.7708508,
+       53.1967257
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "id": "letsairsoft_osm_830826325",
+    "naam": "Outdoor paintballveld Let's (OSM)",
+    "veld": "Let's Airsoft",
+    "plaats": "Leeuwarden",
+    "type": "veldgrens (OSM)",
+    "status": "actief",
+    "website": "https://www.letspaintball.nl/over-ons/indoor-outdoor/",
+    "osm": "https://www.openstreetmap.org/way/830826325",
+    "osm_tags": "{\"leisure\": \"pitch\", \"sport\": \"paintball\"}",
+    "zekerheid": "waarschijnlijk de Favela; airsoft niet bevestigd",
+    "bron": "OpenStreetMap way 830826325 (Overpass, stand 2026-12-20T05:05:20Z)",
+    "licentie": "Geometrie © OpenStreetMap-bijdragers, ODbL 1.0 (https://www.openstreetmap.org/copyright)"
+   }
+  },
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       4.7949918,
+       52.4873712
+      ],
+      [
+       4.7951003,
+       52.4873233
+      ],
+      [
+       4.7952179,
+       52.4872155
+      ],
+      [
+       4.7952185,
+       52.4871638
+      ],
+      [
+       4.795164,
+       52.4870755
+      ],
+      [
+       4.7950479,
+       52.486865
+      ],
+      [
+       4.794955,
+       52.4867553
+      ],
+      [
+       4.7948832,
+       52.4866979
+      ],
+      [
+       4.794754,
+       52.4865962
+      ],
+      [
+       4.7944272,
+       52.4862296
+      ],
+      [
+       4.7938643,
+       52.4855485
+      ],
+      [
+       4.7933888,
+       52.4848993
+      ],
+      [
+       4.7933593,
+       52.4848664
+      ],
+      [
+       4.7933273,
+       52.4848508
+      ],
+      [
+       4.7932722,
+       52.4848397
+      ],
+      [
+       4.7932361,
+       52.4848425
+      ],
+      [
+       4.7931699,
+       52.4848657
+      ],
+      [
+       4.7931027,
+       52.4849174
+      ],
+      [
+       4.7931178,
+       52.4849815
+      ],
+      [
+       4.7931221,
+       52.4850182
+      ],
+      [
+       4.7931259,
+       52.4850783
+      ],
+      [
+       4.793115,
+       52.4851312
+      ],
+      [
+       4.7930639,
+       52.4851774
+      ],
+      [
+       4.7930049,
+       52.4851986
+      ],
+      [
+       4.7928602,
+       52.4852394
+      ],
+      [
+       4.7925735,
+       52.4854076
+      ],
+      [
+       4.7923399,
+       52.4855252
+      ],
+      [
+       4.792139,
+       52.4856378
+      ],
+      [
+       4.792,
+       52.4857446
+      ],
+      [
+       4.7919885,
+       52.4858543
+      ],
+      [
+       4.7920431,
+       52.4859178
+      ],
+      [
+       4.7923412,
+       52.4862434
+      ],
+      [
+       4.7926789,
+       52.4866958
+      ],
+      [
+       4.7929175,
+       52.4870544
+      ],
+      [
+       4.7933007,
+       52.4875627
+      ],
+      [
+       4.7933155,
+       52.4876232
+      ],
+      [
+       4.7933195,
+       52.4876395
+      ],
+      [
+       4.7934081,
+       52.4877524
+      ],
+      [
+       4.7939041,
+       52.488381
+      ],
+      [
+       4.7939913,
+       52.4884659
+      ],
+      [
+       4.7940275,
+       52.4884757
+      ],
+      [
+       4.7940476,
+       52.4884733
+      ],
+      [
+       4.7941536,
+       52.4884692
+      ],
+      [
+       4.7943467,
+       52.488439
+      ],
+      [
+       4.7945452,
+       52.4883843
+      ],
+      [
+       4.7947691,
+       52.4883206
+      ],
+      [
+       4.7950387,
+       52.4882495
+      ],
+      [
+       4.7952452,
+       52.4882022
+      ],
+      [
+       4.7953277,
+       52.4881826
+      ],
+      [
+       4.7952962,
+       52.4881259
+      ],
+      [
+       4.7954017,
+       52.4880944
+      ],
+      [
+       4.7950952,
+       52.487689
+      ],
+      [
+       4.7949161,
+       52.4874204
+      ],
+      [
+       4.794974,
+       52.4873828
+      ],
+      [
+       4.7949918,
+       52.4873712
+      ]
+     ]
+    ]
+   },
+   "properties": {
+    "id": "jungle_osm_107024439",
+    "naam": "Paintball Jungle (OSM)",
+    "veld": "Airsoft Jungle (Paintball Jungle)",
+    "plaats": "Wormerveer",
+    "type": "veldgrens (OSM)",
+    "status": "gesloten voor airsoft (volgens airsoft.bio; onzeker)",
+    "website": "https://airsoftjungle.nl/",
+    "osm": "https://www.openstreetmap.org/way/107024439",
+    "osm_tags": "{\"leisure\": \"sports_centre\", \"name\": \"Paintball Jungle\", \"source\": \"3dShapes\", \"sport\": \"paintball\", \"website\": \"https://www.paintballjungle.nl\", \"wikidata\": \"Q130550225\"}",
+    "zekerheid": "airsoft gesloten",
+    "bron": "OpenStreetMap way 107024439 (Overpass, stand 2026-12-20T05:05:20Z)",
+    "licentie": "Geometrie © OpenStreetMap-bijdragers, ODbL 1.0 (https://www.openstreetmap.org/copyright)"
+   }
+  }
+ ]
+}

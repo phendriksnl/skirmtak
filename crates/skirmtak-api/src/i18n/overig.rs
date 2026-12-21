@@ -1,0 +1,41 @@
+//! Engelse vertalingen (zie ../mod.rs): ("Nederlands", "English").
+
+pub const T: &[(&str, &str)] = &[
+    // app/terug.rs
+    ("⏪ Terugkijken", "⏪ Replay"),
+    ("{} ({} spelers/markers)", "{} ({} players/markers)"),
+    ("kies een dag…", "choose a day…"),
+    ("{}  ·  {} berichten  ·  {}–{}", "{}  ·  {} messages  ·  {}–{}"),
+    ("Sporen van alle spelers (Google Earth, QGIS, Strava)", "Tracks of all players (Google Earth, QGIS, Strava)"),
+    ("Nog geen opgeslagen geschiedenis.", "No recorded history yet."),
+    ("Kies een dag.", "Choose a day."),
+    ("✓ opgeheven {}", "✓ cancelled {}"),
+    // app/video.rs
+    ("🎥 Video", "🎥 Video"),
+    ("laden…", "loading…"),
+    ("Video staat uit. Zet hem aan in skirmtak.toml onder [video] (MediaMTX nodig).", "Video is off. Enable it in skirmtak.toml under [video] (requires MediaMTX)."),
+    ("Er is nu geen stream. Zodra een drone of camera streamt, verschijnt hij hier.", "No stream right now. As soon as a drone or camera streams, it appears here."),
+    ("stream", "stream"),
+    ("beeld/geluid", "video/audio"),
+    ("kijkers", "viewers"),
+    ("veld", "field"),
+    ("Van een veldserver: wordt opgehaald zodra je kijkt", "From a field server: fetched as soon as you watch"),
+    ("wacht", "waiting"),
+    ("▶ bekijken", "▶ watch"),
+    ("Zelf streamen", "Stream yourself"),
+    ("Met een kijkaccount kun je alleen kijken.", "A viewer account can only watch."),
+    ("Kies een naam voor je stream (kleine letters, bijv. drone of cam-1) en gebruik je eigen SkirmTAK-naam en -wachtwoord.", "Choose a name for your stream (lowercase, e.g. drone or cam-1) and use your own SkirmTAK username and password."),
+    ("RTMP: DJI Fly / DJI RC (Live streamen → RTMP), OBS, Larix Broadcaster", "RTMP: DJI Fly / DJI RC (Live streaming → RTMP), OBS, Larix Broadcaster"),
+    ("RTSP: camera's, ffmpeg, IP Camera-apps", "RTSP: cameras, ffmpeg, IP camera apps"),
+    ("Vervang {wachtwoord} door je eigen wachtwoord. Tip: 720p en 2-3 Mbit/s is genoeg via 4G.", "Replace {wachtwoord} with your own password. Tip: 720p at 2-3 Mbit/s is enough over 4G."),
+    ("Kijken in ATAK", "Watching in ATAK"),
+    ("Kopieer bij een stream het RTSP-adres en voeg het toe in ATAK onder Video Player → + (Add Stream). Het adres bevat het kijktoken van het team: deel het alleen binnen het team.", "Copy a stream's RTSP address and add it in ATAK under Video Player → + (Add Stream). The address contains the team's viewing token: only share it within the team."),
+    ("🔄 nieuw kijktoken", "🔄 new viewing token"),
+    ("Oude kijklinks en RTSP-adressen in ATAK werken daarna niet meer", "Old viewing links and RTSP addresses in ATAK will stop working"),
+    ("nieuw kijktoken: deel de RTSP-adressen opnieuw", "new viewing token: share the RTSP addresses again"),
+    ("RTSP-adres gekopieerd: in ATAK → Video Player → + → plakken", "RTSP address copied: in ATAK → Video Player → + → paste"),
+    // net.rs, qr.rs, main.rs
+    ("antwoord onleesbaar: {}", "unreadable response: {}"),
+    ("QR-code te lang", "QR code too long"),
+    ("Starten mislukt: {}", "Failed to start: {}"),
+];
