@@ -190,6 +190,8 @@ pub enum Msg {
     GastCode(Res<serde_json::Value>),
     /// Antwoord van `POST /api/scripts/run` (Rhai).
     ScriptOut(Res<serde_json::Value>),
+    /// Objecten voor de geopende Kaartpakket-viewer modal.
+    KitViewerObjs(Res<serde_json::Value>),
 }
 
 enum Live {
@@ -353,6 +355,10 @@ pub struct App {
     script_out: String,
     /// Drag-and-drop team-/kantenbord in Spelers.
     team_bord_open: bool,
+    /// Open viewers voor Kaartpakketten en Data Packages / bestanden.
+    kit_viewer: Option<KaartKit>,
+    kit_viewer_objs: Vec<kaart::VeldObject>,
+    bestand_viewer: Option<FileRow>,
 }
 
 fn web_basis() -> String {
@@ -562,6 +568,9 @@ impl App {
             script_code: "set_var(\"status\", \"Spel actief\");\nlog(\"status = \" + get_var(\"status\"));".into(),
             script_out: String::new(),
             team_bord_open: false,
+            kit_viewer: None,
+            kit_viewer_objs: vec![],
+            bestand_viewer: None,
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -986,6 +995,10 @@ impl App {
                 Msg::ScriptOut(Err(e)) => {
                     self.script_out = format!("Fout: {e}");
                 }
+                Msg::KitViewerObjs(Ok(g)) => {
+                    self.kit_viewer_objs = kaart::veld_objecten(&g);
+                }
+                Msg::KitViewerObjs(Err(_)) => {}
                 Msg::Team(r) => match r {
                     Ok(t) => self.team = Some(t),
                     Err(e) => self.melden(format!("team: {e}"), true, ctx),
@@ -1920,6 +1933,11 @@ impl App {
             self.actie("POST", &format!("/api/kaartpakketten/{}/luchtfoto", k.slug), None, t("luchtfoto wordt opgehaald"), Some(Tab::Bestanden));
         }
         ui.horizontal(|ui| {
+            if ui.small_button(format!("{} Bekijk", egui_phosphor::regular::EYE)).on_hover_text(t("Bekijk objecten, lagen en details van dit kaartpakket")).clicked() {
+                self.kit_viewer = Some(k.clone());
+                self.kit_viewer_objs.clear();
+                self.net.get(&format!("/api/kaartpakketten/{}/objecten", k.slug), Msg::KitViewerObjs);
+            }
             if ui.small_button("📦 .zip").on_hover_text(t("Downloaden en in ATAK openen (Import Manager)")).clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/kaartpakketten/{}/pakket", k.slug))));
             }
@@ -2008,6 +2026,9 @@ impl App {
                         ui.label(datum(&f.created));
                         ui.label(&f.tool);
                         ui.horizontal(|ui| {
+                            if ui.small_button(egui_phosphor::regular::EYE).on_hover_text(t("Details bekijken")).clicked() {
+                                self.bestand_viewer = Some(f.clone());
+                            }
                             if ui.small_button("⬇").clicked() {
                                 ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/files/{}", f.hash))));
                             }
@@ -3665,6 +3686,109 @@ impl eframe::App for App {
         self.bulk_venster(&ctx);
         self.vraag_venster(&ctx);
         self.hernoem_venster(&ctx);
+        // Kaartpakket-viewer modal
+        if let Some(k) = self.kit_viewer.clone() {
+            let mut sluit = false;
+            let mut naar_kaart = false;
+            let modal = egui::Modal::new(egui::Id::unique("kit-viewer-modal")).show(&ctx, |ui| {
+                ui.set_max_width(480.0);
+                ui.heading(format!("{} {}", egui_phosphor::regular::MAP_TRIFOLD, k.naam));
+                ui.label(RichText::new(format!("{} · {:.5}, {:.5} · z{}-{}", k.plaats, k.lat, k.lon, k.min_zoom, k.max_zoom)).small().color(p.zacht));
+                ui.add_space(6.0);
+                crate::stijl::kaartje(ui, Some(if k.luchtfoto.aanwezig { p.groen } else { p.accent }), |ui| {
+                    let st = if k.luchtfoto.aanwezig {
+                        format!("Offline luchtfoto aanwezig ({:.1} MB, /tegels/veld/{}/{{z}}/{{x}}/{{y}})", k.luchtfoto.bytes as f64 / 1_048_576.0, k.slug)
+                    } else {
+                        "Nog geen offline luchtfoto op de server gedownload.".into()
+                    };
+                    ui.label(RichText::new(st).small());
+                });
+                ui.add_space(6.0);
+                ui.strong(format!("Objecten in veldkit ({})", self.kit_viewer_objs.len()));
+                egui::ScrollArea::vertical().id_salt("kit-objs").max_height(240.0).show(ui, |ui| {
+                    if self.kit_viewer_objs.is_empty() {
+                        ui.label(RichText::new("Geen objecten geladen (of grens-kit).").color(p.zacht));
+                    } else {
+                        for o in &self.kit_viewer_objs {
+                            let kleur = match o.soort.as_str() {
+                                "spawn-blauw" => p.blauw,
+                                "spawn-rood" => p.rood,
+                                "safezone" | "safezone-vlak" => p.groen,
+                                _ => p.accent,
+                            };
+                            ui.horizontal(|ui| {
+                                crate::stijl::stip(ui, kleur, 3.5);
+                                ui.label(RichText::new(&o.naam).strong());
+                                ui.label(RichText::new(&o.soort).small().color(p.zacht));
+                            });
+                        }
+                    }
+                });
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui.button(format!("{} Op kaart openen", egui_phosphor::regular::MAP_PIN)).clicked() {
+                        naar_kaart = true;
+                    }
+                    if ui.button("📦 .zip").clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/kaartpakketten/{}/pakket", k.slug))));
+                    }
+                    if ui.button(t("Sluiten")).clicked() {
+                        sluit = true;
+                    }
+                });
+            });
+            if naar_kaart {
+                self.kaart.center_at(kaart::positie(k.lat, k.lon));
+                let _ = self.kaart.set_zoom(17.0);
+                self.v.tab = Tab::Kaart;
+                self.kit_viewer = None;
+            } else if sluit || modal.should_close() {
+                self.kit_viewer = None;
+            }
+        }
+        // Data Package / bestand-viewer modal
+        if let Some(f) = self.bestand_viewer.clone() {
+            let mut sluit = false;
+            let modal = egui::Modal::new(egui::Id::unique("bestand-viewer-modal")).show(&ctx, |ui| {
+                ui.set_max_width(440.0);
+                ui.heading(format!("{} {}", egui_phosphor::regular::PACKAGE, f.name));
+                ui.add_space(4.0);
+                egui::Grid::new("bv-grid").num_columns(2).show(ui, |ui| {
+                    ui.label("Grootte");
+                    ui.label(format!("{:.1} kB", f.size as f64 / 1024.0));
+                    ui.end_row();
+                    ui.label("Uploader");
+                    ui.label(f.uploader.as_deref().unwrap_or("–"));
+                    ui.end_row();
+                    ui.label("Wanneer");
+                    ui.label(datum(&f.created));
+                    ui.end_row();
+                    ui.label("Zichtbaarheid");
+                    ui.label(&f.tool);
+                    ui.end_row();
+                    ui.label("SHA-256");
+                    ui.label(RichText::new(&f.hash[..16.min(f.hash.len())]).monospace().small());
+                    ui.end_row();
+                });
+                ui.add_space(8.0);
+                let url = format!("{}/api/files/{}", self.net.basis, f.hash);
+                ui.horizontal(|ui| {
+                    if ui.button("⬇ Download").clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/files/{}", f.hash))));
+                    }
+                    if ui.button(t("📋 Link kopiëren")).clicked() {
+                        ui.ctx().copy_text(url);
+                        self.melden(t("link gekopieerd"), false, ui.ctx());
+                    }
+                    if ui.button(t("Sluiten")).clicked() {
+                        sluit = true;
+                    }
+                });
+            });
+            if sluit || modal.should_close() {
+                self.bestand_viewer = None;
+            }
+        }
         // Gast-QR modal (F8)
         if let Some((groep, pad)) = self.gast_modal.clone() {
             let mut sluit = false;
