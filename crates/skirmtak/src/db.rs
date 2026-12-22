@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS sos_taken (
 );
 CREATE INDEX IF NOT EXISTS sos_bron ON sos_taken(bron,id);
 CREATE INDEX IF NOT EXISTS sos_open ON sos_taken(id) WHERE annulering=0 AND afgerond IS NULL;
+CREATE TABLE IF NOT EXISTS wallboard_projecten (
+    id   INTEGER PRIMARY KEY CHECK (id = 1),
+    data TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS users (
     username   TEXT PRIMARY KEY,
     password   TEXT NOT NULL,
@@ -959,8 +963,46 @@ pub fn valid_username(u: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+impl Db {
+    pub fn wallboards_load(&self) -> Vec<skirmtak_api::WallboardProject> {
+        let raw: Option<String> = self
+            .c()
+            .query_row("SELECT data FROM wallboard_projecten WHERE id = 1", [], |r| r.get(0))
+            .optional()
+            .ok()
+            .flatten();
+        raw.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    }
+
+    pub fn wallboards_save(&self, projecten: &[skirmtak_api::WallboardProject]) -> anyhow::Result<()> {
+        let s = serde_json::to_string(projecten)?;
+        self.c().execute(
+            "INSERT INTO wallboard_projecten(id, data) VALUES(1, ?1) ON CONFLICT(id) DO UPDATE SET data = excluded.data",
+            params![s],
+        )?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn wallboards_opslaan_en_laden() {
+        let db = super::Db::memory();
+        assert!(db.wallboards_load().is_empty());
+        let projecten = vec![skirmtak_api::WallboardProject {
+            naam: "Speeldag TV".into(),
+            schermen: vec!["Kantine-TV".into()],
+            dias: vec![skirmtak_api::WallboardDia {
+                titel: "Welkom".into(),
+                soort: skirmtak_api::WallboardSoort::Tekst,
+                tekst: "Hallo!".into(),
+                seconden: 15.0,
+            }],
+        }];
+        db.wallboards_save(&projecten).unwrap();
+        assert_eq!(db.wallboards_load(), projecten);
+    }
     #[test]
     fn hernoemen() {
         let db = Db::memory();

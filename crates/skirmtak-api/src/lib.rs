@@ -20,6 +20,41 @@ impl User {
     }
 }
 
+/// Type van een Wallboard-dia (vertoon-stijl).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum WallboardSoort {
+    KaartChat,
+    Stand,
+    #[default]
+    Tekst,
+}
+
+/// Eén dia binnen een Wallboard-project.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WallboardDia {
+    pub titel: String,
+    pub soort: WallboardSoort,
+    #[serde(default)]
+    pub tekst: String,
+    #[serde(default = "default_dia_s")]
+    pub seconden: f64,
+}
+
+fn default_dia_s() -> f64 {
+    12.0
+}
+
+/// Een Wallboard-project met toegewezen schermen (kiosk-URL `/wallboard/{scherm}`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WallboardProject {
+    pub naam: String,
+    #[serde(default)]
+    pub schermen: Vec<String>,
+    #[serde(default)]
+    pub dias: Vec<WallboardDia>,
+}
+
 // ======================= instellingen =======================
 
 /// `skirmtak.toml`. Alles heeft een standaardwaarde; een leeg bestand werkt ook.

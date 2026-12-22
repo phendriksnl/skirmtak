@@ -173,6 +173,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/aanvragen/{id}/afwijzen", post(aanvraag_afwijzen))
         .route("/api/rollen", get(rollen_lijst))
         .route("/api/rollen/{rol}", axum::routing::put(rollen_opslaan))
+        .route("/api/wallboards", get(wallboards_get).put(wallboards_put))
+        .route("/wallboard", get(wallboard_kiosk_default))
+        .route("/wallboard/{scherm}", get(wallboard_kiosk_html))
         .route("/api/enrollment-package", get(enrollment_package))
         .route("/api/koppel", post(koppel_nieuw))
         .route("/koppel/{code}", get(koppel_pagina))
@@ -1586,6 +1589,90 @@ async fn rollen_opslaan(State(app): State<Arc<App>>, Admin(a): Admin, Path(rol):
         }
         Err(e) => bad(e.to_string()),
     }
+}
+
+async fn wallboards_get(State(app): State<Arc<App>>, Auth(_u): Auth) -> Response {
+    Json(app.db.wallboards_load()).into_response()
+}
+
+async fn wallboards_put(State(app): State<Arc<App>>, Admin(_a): Admin, Json(body): Json<Vec<skirmtak_api::WallboardProject>>) -> Response {
+    if body.len() > 32 {
+        return bad("maximaal 32 wallboard-projecten");
+    }
+    match app.db.wallboards_save(&body) {
+        Ok(()) => Json(json!({ "ok": true, "aantal": body.len() })).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+    }
+}
+
+async fn wallboard_kiosk_default(State(app): State<Arc<App>>) -> Response {
+    wallboard_kiosk_render(&app, "")
+}
+
+async fn wallboard_kiosk_html(State(app): State<Arc<App>>, Path(scherm): Path<String>) -> Response {
+    wallboard_kiosk_render(&app, &scherm)
+}
+
+fn wallboard_kiosk_render(app: &App, scherm: &str) -> Response {
+    let projecten = app.db.wallboards_load();
+    let gekozen = if scherm.trim().is_empty() {
+        projecten.first()
+    } else {
+        projecten
+            .iter()
+            .find(|p| p.schermen.iter().any(|s| s.eq_ignore_ascii_case(scherm)))
+            .or_else(|| projecten.iter().find(|p| p.naam.eq_ignore_ascii_case(scherm)))
+            .or_else(|| projecten.first())
+    };
+    let srv = esc(&app.cfg.hostname);
+    let titel = gekozen.map(|p| p.naam.as_str()).unwrap_or("Wallboard");
+    let dias_json = gekozen
+        .map(|p| serde_json::to_string(&p.dias).unwrap_or_else(|_| "[]".into()))
+        .unwrap_or_else(|| "[]".into())
+        .replace('<', "\\u003c");
+    let scherm_lbl = if scherm.trim().is_empty() { "standaard" } else { scherm };
+    let online = app.hub.clients().len();
+    let html = format!(
+        r#"<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{titel_esc} · {srv}</title>
+<style>
+body{{margin:0;min-height:100vh;background:#12161a;color:#e3e7ea;font-family:system-ui,-apple-system,sans-serif;display:flex;flex-direction:column}}
+header{{background:#161c21;border-bottom:1px solid #2e3a42;padding:14px 24px;display:flex;justify-content:space-between;align-items:center}}
+.brand{{font-size:24px;font-weight:800;letter-spacing:.03em}} .brand span{{color:#f2a541}}
+.meta{{color:#9aa6ae;font-size:15px}} .klok{{color:#f2a541;font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}}
+main{{flex:1;display:flex;align-items:center;justify-content:center;padding:32px}}
+.card{{max-width:1100px;width:100%;background:#1b2228;border:1px solid #2e3a42;border-left:5px solid #f2a541;border-radius:14px;padding:38px 44px;box-shadow:0 12px 36px rgba(0,0,0,.35)}}
+h1{{margin:0 0 18px;font-size:40px;color:#f2a541}} pre{{margin:0;white-space:pre-wrap;font-family:inherit;font-size:28px;line-height:1.45;color:#e3e7ea}}
+footer{{background:#161c21;border-top:1px solid #2e3a42;padding:10px 24px;display:flex;justify-content:space-between;color:#9aa6ae;font-size:14px}}
+.dots span{{display:inline-block;width:10px;height:10px;border-radius:50%;background:#2e3a42;margin:0 4px}} .dots .on{{background:#f2a541}}
+</style></head><body>
+<header><div class="brand">SKIRM<span>TAK</span> · {titel_esc}</div><div class="meta">Scherm: {scherm_esc} · Online: <b id="on">{online}</b></div><div class="klok" id="klok">--:--:--</div></header>
+<main><div class="card"><h1 id="dt">Wallboard</h1><pre id="db">Geen dia’s opgeslagen. Open de webapp → Wallboard → Bewerken → Opslaan naar server.</pre></div></main>
+<footer><div>{srv}</div><div class="dots" id="dots"></div><div>Auto-rotatie</div></footer>
+<script>
+const dias = {dias_json};
+let idx = 0;
+function klok(){{ const d = new Date(); document.getElementById('klok').textContent = d.toTimeString().slice(0,8); }}
+setInterval(klok, 1000); klok();
+function render(){{
+  if (!dias.length) return;
+  const d = dias[idx % dias.length];
+  document.getElementById('dt').textContent = d.titel || 'Dia';
+  const txt = (d.tekst || (d.soort==='kaart_chat' ? 'Open de webapp voor de live kaart & chat.' : d.soort==='stand' ? 'Live teamstand · Online: ' + document.getElementById('on').textContent : ''))
+    .replaceAll('{{{{naam}}}}', {srv_json}).replaceAll('{{{{online}}}}', document.getElementById('on').textContent).replaceAll('{{{{tijd}}}}', document.getElementById('klok').textContent);
+  document.getElementById('db').textContent = txt;
+  document.getElementById('dots').innerHTML = dias.map((_,i)=>'<span class="'+(i===idx?'on':'')+'"></span>').join('');
+  const duur = Math.max(3, Number(d.seconden)||12) * 1000;
+  setTimeout(()=>{{ idx = (idx + 1) % dias.length; render(); }}, duur);
+}}
+render();
+setInterval(()=>location.reload(), 300000);
+</script></body></html>"#,
+        titel_esc = esc(titel),
+        scherm_esc = esc(scherm_lbl),
+        srv_json = serde_json::to_string(&app.cfg.hostname).unwrap_or_else(|_| "\"SkirmTAK\"".into()),
+    );
+    axum::response::Html(html).into_response()
 }
 
 /// Eenvoudig publiek aanvraagformulier (`/aanvraag`) om te delen in Signal/WhatsApp/Discord.

@@ -303,6 +303,50 @@ impl App {
                                 .size(fastframe_ui::Size::Small)
                                 .cleanable(true),
                         );
+                        if let Some(eerste) = pr.schermen.first() {
+                            let kiosk_url = format!("{}/wallboard/{eerste}", self.net.basis);
+                            ui.add_space(4.0);
+                            ui.horizontal(|ui| {
+                                if ui.add(fastframe_ui::Button::new(format!("{} Kiosk-URL kopiëren", egui_phosphor::regular::COPY)).small()).on_hover_text(&kiosk_url).clicked() {
+                                    ui.ctx().copy_text(kiosk_url.clone());
+                                    self.melden("Kiosk-URL gekopieerd", false, ui.ctx());
+                                }
+                                if ui.add(fastframe_ui::Button::ghost("↗").small()).on_hover_text(&kiosk_url).clicked() {
+                                    ui.ctx().open_url(egui::OpenUrl::new_tab(kiosk_url));
+                                }
+                            });
+                        }
+                    }
+                    ui.add_space(4.0);
+                    if ui.add(fastframe_ui::Button::primary(format!("{} Opslaan naar server", egui_phosphor::regular::FLOPPY_DISK)).small()).clicked() {
+                        let cur = self.wb.project_actief.min(self.wb.projecten.len().saturating_sub(1));
+                        if let Some(p0) = self.wb.projecten.get_mut(cur) {
+                            p0.dias = self.wb.dias.clone();
+                        }
+                        let payload: Vec<skirmtak_api::WallboardProject> = self
+                            .wb
+                            .projecten
+                            .iter()
+                            .map(|pr| skirmtak_api::WallboardProject {
+                                naam: pr.naam.clone(),
+                                schermen: pr.schermen.clone(),
+                                dias: pr
+                                    .dias
+                                    .iter()
+                                    .map(|d| skirmtak_api::WallboardDia {
+                                        titel: d.titel.clone(),
+                                        soort: match d.soort {
+                                            WbSoort::KaartChat => skirmtak_api::WallboardSoort::KaartChat,
+                                            WbSoort::Stand => skirmtak_api::WallboardSoort::Stand,
+                                            WbSoort::Tekst => skirmtak_api::WallboardSoort::Tekst,
+                                        },
+                                        tekst: d.tekst.clone(),
+                                        seconden: d.seconden,
+                                    })
+                                    .collect(),
+                            })
+                            .collect();
+                        self.net.put("/api/wallboards", payload, |r: Res<serde_json::Value>| Msg::Done("Wallboard opgeslagen".into(), r, None));
                     }
                     ui.add_space(6.0);
                     ui.separator();
