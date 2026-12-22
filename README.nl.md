@@ -109,6 +109,7 @@ het Engels. Nederlandse versies van de docs staan in [`docs/nl/`](docs/nl/).
 | [Evenementmodus](docs/nl/EVENEMENT.md) | concept: server bij de organisatie, teams koppelen de hunne, kanten, scorebord |
 | [NABV als rootserver](docs/nl/NABV.md) | concept: getrapte federatie, OIDC-lidmaatschap en inschrijf-API |
 | [Commandostructuur](docs/nl/COMMANDO.md) | idee: rollen & rechten voor root-, veld- en teamservers |
+| [Onderhoud & updates](docs/nl/BEHEER-UPDATE.md) | idee: `superadmin`/onderhoudsrol, ZeroTier-beheer & in-app updates (SHA256) |
 | [Telefonie](docs/nl/TELEFONIE.md) | idee: SIP naast Mumble, SOS-belronde, DECT, veldtelefoons |
 | [ZeroTier & Zenoh](docs/nl/ZEROTIER-ZENOH.md) | idee: optioneel overlay-netwerk en pub/sub-bus voor veldnodes |
 | [CoreMP135 demo-node](docs/nl/COREMP135.md) | onderzoek: armv7-build en 320×240 touchscreen-menu |
