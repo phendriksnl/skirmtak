@@ -224,6 +224,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/mumble/move", post(mumble_move))
         .route("/api/mumble/mute", post(mumble_mute))
         .route("/api/mumble/kick", post(mumble_kick))
+        .route("/api/mumble/pmr_spreken", post(mumble_pmr_spreken))
         .route("/api/mesh/send", post(mesh_send))
         .route("/api/pmr/status", get(pmr_status))
         .route("/api/pmr/recordings", get(pmr_recordings))
@@ -2325,11 +2326,26 @@ async fn mumble_kick(State(app): State<Arc<App>>, Auth(a): Auth, Json(body): Jso
     }
 }
 
-async fn mumble_status(State(app): State<Arc<App>>, Auth(_): Auth) -> Json<MumbleStatus> {
+async fn mumble_pmr_spreken(State(app): State<Arc<App>>, Auth(a): Auth, Json(body): Json<serde_json::Value>) -> Response {
+    if !app.db.mag(&a, "mumble_admin") {
+        return err(StatusCode::FORBIDDEN, "geen recht voor mumble-beheer");
+    }
+    let Some(m) = &app.mumble else { return err(StatusCode::NOT_FOUND, "spraakserver staat uit") };
+    let (Some(id), Some(aan)) = (body["channel_id"].as_u64().and_then(|v| u32::try_from(v).ok()), body["enabled"].as_bool()) else {
+        return err(StatusCode::BAD_REQUEST, "channel_id en enabled zijn verplicht");
+    };
+    if !m.set_pmr_spreken(id, aan) {
+        return err(StatusCode::NOT_FOUND, "geen lokaal PMR-kanaal");
+    }
+    tracing::info!("mumble: {} zette pmr_spreken voor kanaal {id} op {aan}", a.username);
+    Json(json!({ "ok": true, "pmr_spreken": aan })).into_response()
+}
+
+async fn mumble_status(State(app): State<Arc<App>>, Auth(a): Auth) -> Json<MumbleStatus> {
     let poort = app.cfg.mumble.listen.rsplit(':').next().unwrap_or("64738").to_string();
     Json(match &app.mumble {
-        Some(m) => MumbleStatus { host: app.cfg.hostname.clone(), port: poort, ..m.status() },
-        None => MumbleStatus { enabled: false, listen: app.cfg.mumble.listen.clone(), host: app.cfg.hostname.clone(), port: poort, kanalen: vec![] },
+        Some(m) => MumbleStatus { host: app.cfg.hostname.clone(), port: poort, mag_beheren: app.db.mag(&a, "mumble_admin"), ..m.status() },
+        None => MumbleStatus { enabled: false, listen: app.cfg.mumble.listen.clone(), host: app.cfg.hostname.clone(), port: poort, ..Default::default() },
     })
 }
 

@@ -770,6 +770,8 @@ pub struct MumbleStatus {
     /// Servernaam en poort zoals clients verbinden (voor mumble://-links).
     pub host: String,
     pub port: String,
+    #[serde(default)]
+    pub mag_beheren: bool,
     pub kanalen: Vec<MumbleKanaal>,
 }
 
@@ -779,6 +781,10 @@ pub struct MumbleKanaal {
     pub parent: Option<u32>,
     pub naam: String,
     pub pmr: Option<u8>,
+    #[serde(default)]
+    pub pmr_spreken: Option<bool>,
+    #[serde(default)]
+    pub pmr_zender: bool,
     pub gebruikers: Vec<MumbleGebruiker>,
 }
 

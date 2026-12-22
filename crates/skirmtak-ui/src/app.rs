@@ -3406,7 +3406,7 @@ impl App {
         }
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
         let p = crate::stijl::Palet::van(ui);
-        crate::stijl::pagina_kop(ui, egui_phosphor::regular::HEADPHONES, t("Spraak (Mumble)"), Some(t("Teamkanalen zijn alleen voor de leden van die groep. Onder PMR446 hoor je de portofoons live mee (alleen luisteren).")));
+        crate::stijl::pagina_kop(ui, egui_phosphor::regular::HEADPHONES, t("Spraak (Mumble)"), Some(t("Teamkanalen zijn alleen voor groepsleden. Onder PMR446 zie je per kanaal of spraak aanstaat.")));
         let Some(m) = self.mumble.clone() else {
             ui.label(RichText::new(t("laden…")).color(p.zacht));
             return;
@@ -3427,12 +3427,15 @@ impl App {
                     }
                 });
             });
-            if self.me().is_some_and(|u| u.is_admin()) {
+            if m.mag_beheren {
                 ui.label(RichText::new(t("Admin-tip: sleep spelers direct tussen kanalen om ze te verplaatsen.")).small().color(p.zacht));
+                if m.kanalen.iter().any(|k| k.pmr_spreken.is_some()) {
+                    ui.small(t("PMR-schakelaars gelden voor iedereen tot de server herstart."));
+                }
             }
         });
         ui.add_space(8.0);
-        let is_admin = self.me().is_some_and(|u| u.is_admin());
+        let is_admin = m.mag_beheren;
         let mut acties: Vec<(&'static str, serde_json::Value, String)> = vec![];
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             let mut boom = |ui: &mut egui::Ui, alle: &[MumbleKanaal]| {
@@ -3471,6 +3474,26 @@ impl App {
                                         crate::stijl::badge(ui, &cnt.to_string(), p.accent, p.accent_bg);
                                     }
                                 });
+                                if let Some(mut aan) = k.pmr_spreken {
+                                    ui.horizontal_wrapped(|ui| {
+                                        let label = |aan| if aan { t("Spraak aan") } else { t("Alleen luisteren") };
+                                        if is_admin {
+                                            let tekst = label(aan);
+                                            if crate::stijl::schakelaar(ui, &mut aan, tekst).changed() {
+                                                acties.push((
+                                                    "/api/mumble/pmr_spreken",
+                                                    serde_json::json!({"channel_id": k.id, "enabled": aan}),
+                                                    format!("{} · {}", k.naam, label(aan)),
+                                                ));
+                                            }
+                                        } else {
+                                            ui.label(label(aan));
+                                        }
+                                        if k.pmr_zender {
+                                            ui.label(RichText::new(t("Spraak aan = ook uitzenden via de portofoon")).small().color(p.rood));
+                                        }
+                                    });
+                                }
                                 for g in &k.gebruikers {
                                     ui.horizontal(|ui| {
                                         ui.add_space(10.0);

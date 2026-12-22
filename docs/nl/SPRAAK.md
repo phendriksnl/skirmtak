@@ -35,7 +35,7 @@ SkirmTAK
 ├── Commandopost        alleen beheerders en groep *
 ├── Team Blauw          alleen groep Blauw (en *)
 ├── Team Rood           alleen groep Rood (en *)
-└── PMR446              alleen luisteren
+└── PMR446              spraak per kanaal instelbaar
     ├── PMR 1  (446,00625 MHz)
     ├── …
     └── PMR 16 (446,19375 MHz)
@@ -47,8 +47,12 @@ Teamkanalen heten naar de groepen, en zelf ingestelde namen in `kanalen` blijven
 - **Teamkanalen** worden gemaakt uit de groepen van de spelers. Een nieuwe groep krijgt vanzelf een kanaal zodra
   iemand van die groep verbindt. Wie niet in de groep zit, kan het kanaal niet in.
 - **PMR-kanalen** bestaan alleen als de PMR-ontvanger aan staat. In elk kanaal zit een bot ("📻 PMR 3") die
-  uitzendt wat de SDR op dat kanaal ontvangt. De bot zet het om naar Opus, standaard 16 kbit/s. Spelers kunnen
-  daar alleen luisteren.
+  uitzendt wat de SDR op dat kanaal ontvangt. De bot zet het om naar Opus, standaard 16 kbit/s.
+- **Spraak → PMR446 → PMR 3**: met het recht `mumble_admin` schakel je voor dat kanaal live tussen
+  **Alleen luisteren** en **Spraak aan**. De bot blijft hoorbaar. Bij een gekoppelde zender gaat spraak
+  ook naar de portofoon. Alleen luisteren blokkeert nieuwe spraakpakketten naar die zender.
+  **Na een herstart** staat het geconfigureerde zendkanaal weer aan. Andere lokale PMR-kanalen volgen
+  `mumble.pmr_spreken` (standaard uit). Gebruik de schakelaar dus niet als permanente zendblokkering.
 - **Meeluisteren** (Mumble 1.4+/Mumla): blijf in je teamkanaal en volg daarnaast een PMR-kanaal. Je hoort dan
   allebei. Dat doe je met lang drukken op het kanaal → *Listen*.
 - **Kijkers** (zoals `demo` in de demo) kunnen in Algemeen en de PMR-kanalen luisteren, maar niet praten.

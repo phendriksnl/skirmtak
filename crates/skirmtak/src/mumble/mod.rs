@@ -3,7 +3,7 @@
 //!
 //! - Kanalen: de vaste kanalen (bijv. "Algemeen"), "Commandopost" (beheer en `*`), één per groep (alleen voor
 //!   leden en `*`), en onder "PMR446" één per PMR-kanaal. In een PMR-kanaal zit een bot die de live ontvangen
-//!   portofoonaudio uitzendt (Opus); spelers luisteren daar mee maar praten er niet.
+//!   portofoonaudio uitzendt (Opus); een beheerder kan per lokaal kanaal spraak toestaan.
 //! - "Meeluisteren" (Mumble 1.4+): vanuit je teamkanaal ook een PMR-kanaal volgen.
 //! - Spraak gaat getunneld over de TLS-verbinding (`UDPTunnel`); zonder `CryptSetup` gebruiken Mumble en Mumla
 //!   vanzelf TCP. Eén poort, werkt door elke NAT/4G-verbinding.
@@ -43,6 +43,7 @@ struct Kanaal {
     positie: i32,
     /// PMR-kanaal waarin praten = uitzenden op de portofoon.
     zend: bool,
+    alleen_luisteren: bool,
     /// Federatie: kanaal van een veldserver (node, kanaal-id daar; `u32::MAX` = "Veld <node>" zelf).
     spiegel: Option<(String, u32)>,
 }
@@ -101,8 +102,6 @@ struct State {
     volgende: u32,
     /// PMR-kanaalnummer → (Mumble-kanaal, bot-sessie)
     pmr: HashMap<u8, (u32, u32)>,
-    /// Mogen Mumble-gebruikers onderling praten in PMR-kanalen zonder fysieke TX-radio?
-    pmr_spreken: bool,
 }
 
 pub struct Mumble {
@@ -128,7 +127,7 @@ fn rechten(s: &Sessie, k: &Kanaal) -> u32 {
     use perm::*;
     if !mag_in(s, k) {
         TRAVERSE
-    } else if s.kijker || (matches!(k.toegang, Toegang::Pmr(_)) && !k.zend) {
+    } else if s.kijker || k.alleen_luisteren {
         TRAVERSE | ENTER | TEXT_MESSAGE | LISTEN
     } else {
         TRAVERSE | ENTER | SPEAK | WHISPER | TEXT_MESSAGE | LISTEN
@@ -155,11 +154,12 @@ impl Mumble {
         for k in cfg.kanalen.iter_mut().filter(|k| *k == "Algemeen") {
             *k = vertaal(en, "Algemeen").to_string();
         }
-        let mut st = State { volgende: 1, pmr_spreken: cfg.pmr_spreken, ..Default::default() };
+        let mut st = State { volgende: 1, ..Default::default() };
         let mut id = 0;
         let mut nieuw = |st: &mut State, parent: Option<u32>, naam: &str, beschrijving: String, toegang: Toegang, positie: i32| {
             let z = matches!(toegang, Toegang::Pmr(c) if Some(c) == zend);
-            st.kanalen.push(Kanaal { id, parent, naam: naam.to_string(), beschrijving, toegang, positie, zend: z, spiegel: None });
+            let alleen_luisteren = matches!(toegang, Toegang::Pmr(_)) && !z && !cfg.pmr_spreken;
+            st.kanalen.push(Kanaal { id, parent, naam: naam.to_string(), beschrijving, toegang, positie, zend: z, alleen_luisteren, spiegel: None });
             id += 1;
             id - 1
         };
@@ -178,7 +178,7 @@ impl Mumble {
             }
         }
         if cfg.pmr_kanalen && !pmr_kanalen.is_empty() {
-            let ouder = nieuw(&mut st, Some(0), "PMR446", vertaal(en, "Live portofoonverkeer van de PMR-ontvanger (alleen luisteren)").into(), Toegang::Iedereen, 200);
+            let ouder = nieuw(&mut st, Some(0), "PMR446", vertaal(en, "Live portofoonverkeer van de PMR-ontvanger").into(), Toegang::Iedereen, 200);
             for &ch in pmr_kanalen {
                 let k = nieuw(
                     &mut st,
@@ -187,7 +187,7 @@ impl Mumble {
                     if Some(ch) == zend {
                         vertaalf(en, "PMR446 kanaal {} ({} MHz), live van de portofoon. Praten (push-to-talk) = uitzenden op de portofoon.", &[&ch, &format!("{:.5}", pmr_mhz(ch))])
                     } else {
-                        vertaalf(en, "PMR446 kanaal {} ({} MHz), live van de SDR. Alleen luisteren.", &[&ch, &format!("{:.5}", pmr_mhz(ch))])
+                        vertaalf(en, "PMR446 kanaal {} ({} MHz), live van de SDR.", &[&ch, &format!("{:.5}", pmr_mhz(ch))])
                     },
                     Toegang::Pmr(ch),
                     ch as i32,
@@ -255,12 +255,37 @@ impl Mumble {
                     id: k.id,
                     parent: k.parent,
                     naam: k.naam.clone(),
-                    pmr: if let Toegang::Pmr(c) = k.toegang { Some(c) } else { None },
+                    pmr: if let Toegang::Pmr(c) = k.toegang { (k.spiegel.is_none()).then_some(c) } else { None },
+                    pmr_spreken: (matches!(k.toegang, Toegang::Pmr(_)) && k.spiegel.is_none()).then_some(!k.alleen_luisteren),
+                    pmr_zender: k.zend,
                     gebruikers,
                 }
             })
             .collect();
         MumbleStatus { enabled: true, listen: self.cfg.listen.clone(), kanalen, ..Default::default() }
+    }
+
+    /// Tijdelijke instelling per lokaal PMR-kanaal, inclusief de eventuele zender.
+    pub fn set_pmr_spreken(&self, kanaal: u32, aan: bool) -> bool {
+        let mut st = self.state.lock().unwrap();
+        let Some(k) = st.kanalen.iter_mut().find(|k| k.id == kanaal && k.spiegel.is_none() && matches!(k.toegang, Toegang::Pmr(_))) else {
+            return false;
+        };
+        if k.alleen_luisteren != aan {
+            return true;
+        }
+        k.alleen_luisteren = !aan;
+        let k = k.clone();
+        for (&id, s) in &st.sessies {
+            let Some(tx) = &s.tx else { continue };
+            let p = PermissionQuery { channel_id: Some(kanaal), permissions: Some(rechten(s, &k)), flush: None };
+            let _ = tx.try_send(Arc::from(msg(t::PERMISSION_QUERY, &p)));
+            if s.kanaal == kanaal {
+                let us = UserState { session: Some(id), suppress: Some(!aan || s.kijker), ..Default::default() };
+                Self::naar_iedereen(&st, &Arc::from(msg(t::USER_STATE, &us)));
+            }
+        }
+        true
     }
 
     /// Admin-actie: verplaats een verbonden speler naar een ander spraakkanaal.
@@ -331,7 +356,7 @@ impl Mumble {
 
     fn user_state(st: &State, id: u32, en: bool) -> Option<UserState> {
         let s = st.sessies.get(&id)?;
-        let pmr = !st.pmr_spreken && st.kanalen.iter().find(|k| k.id == s.kanaal).is_some_and(|k| matches!(k.toegang, Toegang::Pmr(_)) && !k.zend);
+        let pmr = st.kanalen.iter().find(|k| k.id == s.kanaal).is_some_and(|k| k.alleen_luisteren);
         Some(UserState {
             session: Some(id),
             name: Some(s.naam.clone()),
@@ -460,7 +485,7 @@ impl Mumble {
             for g in user.groups.iter().filter(|g| *g != "*" && *g != "__ANON__") {
                 if !st.kanalen.iter().any(|k| k.toegang == Toegang::Groep(g.clone())) {
                     let id = st.kanalen.iter().map(|k| k.id).max().unwrap_or(0) + 1;
-                    let k = Kanaal { id, parent: Some(0), naam: format!("Team {g}"), beschrijving: vertaalf(self.en, "Alleen groep {} (en *)", &[g]), toegang: Toegang::Groep(g.clone()), positie: 100, zend: false, spiegel: None };
+                    let k = Kanaal { id, parent: Some(0), naam: format!("Team {g}"), beschrijving: vertaalf(self.en, "Alleen groep {} (en *)", &[g]), toegang: Toegang::Groep(g.clone()), positie: 100, zend: false, alleen_luisteren: false, spiegel: None };
                     let m: Arc<[u8]> = Arc::from(msg(t::CHANNEL_STATE, &Self::channel_state(&k)));
                     Self::naar_iedereen(&st, &m);
                     st.kanalen.push(k);
@@ -591,7 +616,7 @@ impl Mumble {
         let Some(me) = st.sessies.get(&id) else { return };
         let kanaal = me.kanaal;
         let kan = st.kanalen.iter().find(|k| k.id == kanaal);
-        let pmr = !st.pmr_spreken && kan.is_some_and(|k| matches!(k.toegang, Toegang::Pmr(_)) && !k.zend);
+        let pmr = kan.is_some_and(|k| k.alleen_luisteren);
         let zend = kan.is_some_and(|k| k.zend);
         if me.self_mute || me.kijker || pmr {
             let r = if me.self_mute { "zelf gedempt" } else if me.kijker { "kijker" } else { "PMR-kanaal (alleen luisteren)" };
@@ -781,7 +806,8 @@ impl Mumble {
                 }
                 return k.id;
             }
-            let k = Kanaal { id: volgende, parent: Some(parent), naam, beschrijving: vertaalf(self.en, "Via de federatie, van veldserver {}", &[&node]), toegang, positie, zend: false, spiegel: Some((node.to_string(), rid)) };
+            let alleen_luisteren = matches!(toegang, Toegang::Pmr(_));
+            let k = Kanaal { id: volgende, parent: Some(parent), naam, beschrijving: vertaalf(self.en, "Via de federatie, van veldserver {}", &[&node]), toegang, positie, zend: false, alleen_luisteren, spiegel: Some((node.to_string(), rid)) };
             volgende += 1;
             nieuw.push(k.clone());
             st.kanalen.push(k);
@@ -1191,6 +1217,40 @@ mod tests {
         })
         .await;
         assert!(r.is_err(), "wolf hoorde Team Blauw");
+    }
+
+    #[tokio::test]
+    async fn pmr_schakelaar_per_kanaal_met_zender() {
+        let db = Db::memory();
+        db.add_user("viper", "geheim123", "user", &["Blauw".into()]).unwrap();
+        let m = Mumble::met_zender(Default::default(), db, &[3, 7], Some(3), false);
+        let rx = m.zend_ontvanger().unwrap();
+        let mut c = verbind(&m, "viper", "geheim123").await;
+        c.tot(t::SERVER_SYNC).await;
+        let id = kanaal(&m, "PMR 3");
+        assert!(!m.set_pmr_spreken(kanaal(&m, "Algemeen"), false));
+        assert!(m.admin_move("viper", id));
+        c.tot(t::USER_STATE).await;
+        for aan in [false, true, false] {
+            assert!(m.set_pmr_spreken(id, aan));
+            let (_, b) = c.tot(t::PERMISSION_QUERY).await;
+            let p = PermissionQuery::decode(&b[..]).unwrap();
+            assert_eq!(p.channel_id, Some(id));
+            assert_eq!(p.permissions.unwrap() & perm::SPEAK != 0, aan);
+            let (_, b) = c.tot(t::USER_STATE).await;
+            assert_eq!(UserState::decode(&b[..]).unwrap().suppress, Some(!aan));
+            let status = m.status();
+            let k = status.kanalen.iter().find(|k| k.id == id).unwrap();
+            assert!(k.pmr_zender);
+            assert_eq!(k.pmr_spreken, Some(aan));
+            assert_eq!(status.kanalen.iter().find(|k| k.pmr == Some(7)).unwrap().pmr_spreken, Some(false));
+            let mut pakket = vec![VOICE_OPUS << 5];
+            pakket.extend(opus_body(10, &[1, 2], false));
+            c.s.write_all(&frame(t::UDP_TUNNEL, &pakket)).await.unwrap();
+            c.stuur(t::PING, &Ping { timestamp: Some(1), tcp_packets: None }).await;
+            c.tot(t::PING).await;
+            assert_eq!(rx.try_recv().is_ok(), aan);
+        }
     }
 
     #[tokio::test]
