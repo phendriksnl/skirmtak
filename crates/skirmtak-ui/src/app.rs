@@ -320,6 +320,10 @@ pub struct App {
     weer_gevraagd: bool,
     /// Laatste antwoord van `/api/update`.
     update_info: Option<serde_json::Value>,
+    /// Wallboard-carrousel en custom pagina's (vertoon-stijl).
+    wb: wallboard::WallboardUi,
+    /// Actieve tab in Instellingen (0..=5).
+    inst_tab: u8,
 }
 
 fn web_basis() -> String {
@@ -521,6 +525,8 @@ impl App {
             weer: None,
             weer_gevraagd: false,
             update_info: None,
+            wb: Default::default(),
+            inst_tab: 0,
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -2634,12 +2640,34 @@ impl App {
             }
             return;
         }
+        let p = crate::stijl::Palet::van(ui);
+        ui.horizontal_wrapped(|ui| {
+            for (idx, lbl) in [
+                (0u8, "Server"),
+                (1, "Poorten & TLS"),
+                (2, "Kaart & Web"),
+                (3, "Radio & Spraak"),
+                (4, "Mesh (LoRa)"),
+                (5, "Koppelingen"),
+            ] {
+                let actief = self.inst_tab == idx;
+                let b = egui::Button::new(RichText::new(t(lbl)).strong().color(if actief { p.accent } else { p.tekst }))
+                    .fill(if actief { p.accent_bg } else { Color32::TRANSPARENT })
+                    .corner_radius(egui::CornerRadius::same(7));
+                if ui.add(b).clicked() {
+                    self.inst_tab = idx;
+                }
+            }
+        });
+        ui.separator();
+        let tab = self.inst_tab;
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             let veld = |ui: &mut egui::Ui, label: &str, uitleg: &str, s: &mut String| {
                 ui.label(label).on_hover_text(uitleg);
                 ui.add(egui::TextEdit::singleline(s).desired_width(320.0)).on_hover_text(uitleg);
                 ui.end_row();
             };
+            if tab == 0 {
             egui::CollapsingHeader::new("🌐 Server").default_open(true).show(ui, |ui| {
                 egui::Grid::new("cfg-server").num_columns(2).show(ui, |ui| {
                     veld(ui, t("servernaam"), t("Naam waarmee telefoons verbinden (komt in het certificaat)"), &mut c.hostname);
@@ -2675,6 +2703,8 @@ impl App {
                     ui.end_row();
                 });
             });
+            }
+            if tab == 1 {
             egui::CollapsingHeader::new(t("🔌 Poorten")).default_open(true).show(ui, |ui| {
                 ui.label(RichText::new(t("ip:poort, leeg = uit. 0.0.0.0 = op alle netwerken.")).small().weak());
                 egui::Grid::new("cfg-poorten").num_columns(2).show(ui, |ui| {
@@ -2717,7 +2747,9 @@ impl App {
                     ui.end_row();
                 });
             });
-            egui::CollapsingHeader::new(t("🗺 Web en velden")).show(ui, |ui| {
+            }
+            if tab == 2 {
+            egui::CollapsingHeader::new(t("🗺 Web en velden")).default_open(true).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(t("naam in de webapp"));
                     ui.add(egui::TextEdit::singleline(&mut c.web.naam).hint_text("SkirmTAK").desired_width(200.0));
@@ -2760,7 +2792,9 @@ impl App {
                     }
                 });
             });
-            egui::CollapsingHeader::new("📻 PMR446 (SDR)").show(ui, |ui| {
+            }
+            if tab == 3 {
+            egui::CollapsingHeader::new("📻 PMR446 (SDR)").default_open(true).show(ui, |ui| {
                 ui.checkbox(&mut c.pmr.enabled, t("ontvanger aan"));
                 egui::Grid::new("cfg-pmr").num_columns(2).show(ui, |ui| {
                     veld(ui, t("bron"), t("rtl_tcp://127.0.0.1:1234 · exec:rx_sdr -f {center} -s {rate} -F CF32 - · file:/pad.cu8"), &mut c.pmr.source);
@@ -2813,7 +2847,9 @@ impl App {
                     ui.end_row();
                 });
             });
-            egui::CollapsingHeader::new("📶 Meshtastic (LoRa)").show(ui, |ui| {
+            }
+            if tab == 4 {
+            egui::CollapsingHeader::new("📶 Meshtastic (LoRa)").default_open(true).show(ui, |ui| {
                 ui.label(RichText::new(t("Eén node per gateway, via USB (RAK4631, T1000-E, Heltec, T-Beam) of TCP (node met wifi, meshtasticd op Linux/Flipper One), of bron mqtt: nodes en Meshtastic-apps die via de ingebouwde MQTT-broker uplinken (telefoon met 5G als gateway). Zie docs/MESHTASTIC.md.")).weak());
                 let mut weg = None;
                 while self.mesh_cfg_tekst.len() < c.meshtastic.len() {
@@ -2889,7 +2925,9 @@ impl App {
                     c.meshtastic.push(m);
                 }
             });
-            egui::CollapsingHeader::new(t("🔗 Koppelingen (MQTT, webhooks)")).show(ui, |ui| {
+            }
+            if tab == 5 {
+            egui::CollapsingHeader::new(t("🔗 Koppelingen (MQTT, webhooks)")).default_open(true).show(ui, |ui| {
                 ui.label(RichText::new(t("Voor Node-RED, Home Assistant, props en bots. Uitleg en voorbeelden: docs/API.md. Live meelezen kan ook zonder iets in te stellen: GET /api/events (SSE) met een API-token.")).weak());
                 ui.label(RichText::new("MQTT-broker").strong());
                 egui::Grid::new("cfg-mqtt").num_columns(2).show(ui, |ui| {
@@ -2948,6 +2986,7 @@ impl App {
                     c.webhooks.push(w);
                 }
             });
+            }
             ui.add_space(8.0);
             opslaan = ui.button(RichText::new(t("💾 Opslaan")).strong()).clicked();
         });

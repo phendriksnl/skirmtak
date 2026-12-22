@@ -1,9 +1,76 @@
-//! Wallboard-modus (F1): schermvullende tv-weergave voor de commandopost.
+//! Wallboard-modus (F1): schermvullende tv-weergave & custom pagina-carrousel (geïnspireerd op vertoon, MIT).
 //!
-//! Toont een grote klok, online-teller per team, opvallende SOS-banner, de live kaart,
-//! recente grote berichten en radio/mesh-status. Sluit met Esc of de knop rechtsboven.
+//! Dia's:
+//! - `Live kaart & chat`: grote kaart + recente berichten in teamkleur
+//! - `Stand & teams`: grote KPI-tegels (online, per team, SOS, radio, mesh, weer)
+//! - `Custom`: vrij sjabloon met `{{online}}`, `{{blauw}}`, `{{rood}}`, `{{sos}}`, `{{tijd}}`,
+//!   `{{pmr}}`, `{{mesh}}`, `{{weer}}` en `{{laatste_bericht}}`
+//!
+//! Bij een actieve SOS schakelt de carrousel direct naar de rode noodmelding-balk / SOS-modus.
 
 use super::*;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum WbSoort {
+    KaartChat,
+    Stand,
+    Tekst,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct WbDia {
+    pub titel: String,
+    pub soort: WbSoort,
+    pub tekst: String,
+    pub seconden: f64,
+}
+
+pub(super) struct WallboardUi {
+    pub dias: Vec<WbDia>,
+    pub actief: usize,
+    pub auto_roteer: bool,
+    pub laatste_wissel: f64,
+    pub edit_open: bool,
+}
+
+impl Default for WallboardUi {
+    fn default() -> Self {
+        Self {
+            dias: vec![
+                WbDia {
+                    titel: "Live kaart & chat".into(),
+                    soort: WbSoort::KaartChat,
+                    tekst: String::new(),
+                    seconden: 15.0,
+                },
+                WbDia {
+                    titel: "Stand & teams".into(),
+                    soort: WbSoort::Stand,
+                    tekst: String::new(),
+                    seconden: 10.0,
+                },
+                WbDia {
+                    titel: "Briefing / regels".into(),
+                    soort: WbSoort::Tekst,
+                    tekst: "Welkom bij {{naam}}!\n\nOnline: {{online}} (Blauw {{blauw}} · Rood {{rood}})\nActieve SOS: {{sos}}\nRadio: {{pmr}} · Mesh: {{mesh}} nodes\n\nLaatste bericht:\n{{laatste_bericht}}\n\nWeer: {{weer}}".into(),
+                    seconden: 12.0,
+                },
+            ],
+            actief: 0,
+            auto_roteer: false,
+            laatste_wissel: 0.0,
+            edit_open: false,
+        }
+    }
+}
+
+fn vul_sjabloon(sjabloon: &str, vars: &[(&str, String)]) -> String {
+    let mut out = sjabloon.to_string();
+    for (k, v) in vars {
+        out = out.replace(&format!("{{{{{k}}}}}"), v);
+    }
+    out
+}
 
 impl App {
     pub(super) fn wallboard_scherm(&mut self, ui: &mut egui::Ui) {
@@ -12,6 +79,7 @@ impl App {
             self.wallboard = false;
             return;
         }
+        let nu = ctx.input(|i| i.time);
         let p = crate::stijl::Palet::donker();
         let nu_tijd = chrono::Local::now().format("%H:%M:%S").to_string();
         let online = self.clients_live.len().max(self.status.as_ref().map(|s| s.clients).unwrap_or(0));
@@ -20,38 +88,75 @@ impl App {
             let team = c.team.as_deref().filter(|s| !s.is_empty()).unwrap_or("–").to_string();
             *per_team.entry(team).or_default() += 1;
         }
+        let blauw = per_team.iter().filter(|(k, _)| k.eq_ignore_ascii_case("blue") || k.eq_ignore_ascii_case("blauw")).map(|(_, v)| *v).sum::<usize>();
+        let rood = per_team.iter().filter(|(k, _)| k.eq_ignore_ascii_case("red") || k.eq_ignore_ascii_case("rood")).map(|(_, v)| *v).sum::<usize>();
         let actief_sos: Vec<_> = self.units.values().filter(|c| c.emergency.as_ref().is_some_and(|e| !e.1)).cloned().collect();
         let pmr_open = self.pmr_act.values().find(|a| a.active).map(|a| a.channel);
+        let pmr_txt = match pmr_open {
+            Some(ch) => format!("CH{ch}"),
+            None => t("stil").to_string(),
+        };
         let mesh_nodes: usize = self.mesh.as_ref().map(|gs| gs.iter().map(|g| g.nodes.len()).sum()).unwrap_or(0);
         let mumble_n: usize = self.mumble.as_ref().map(|m| m.kanalen.iter().map(|k| k.gebruikers.iter().filter(|g| !g.bot).count()).sum()).unwrap_or(0);
+        let laatste_bericht = self
+            .chat
+            .last()
+            .map(|c| format!("{}: {}", c.chat_sender.as_deref().or(c.callsign.as_deref()).unwrap_or("?"), c.remarks))
+            .unwrap_or_else(|| "–".into());
+        let weer_txt = self.weer.as_ref().map(|(_, s)| s.clone()).unwrap_or_else(|| "–".into());
+        let naam = self.naam();
 
-        // Bovenbalk: merknaam, teambadges, grote klok, sluitknop
+        // Auto-rotatie alleen als er geen actieve SOS is (SOS krijgt altijd voorrang!).
+        if self.wb.auto_roteer && actief_sos.is_empty() && !self.wb.dias.is_empty() {
+            let duur = self.wb.dias[self.wb.actief.min(self.wb.dias.len() - 1)].seconden.max(3.0);
+            if nu - self.wb.laatste_wissel >= duur {
+                self.wb.actief = (self.wb.actief + 1) % self.wb.dias.len();
+                self.wb.laatste_wissel = nu;
+            }
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        }
+
+        // Bovenbalk: merknaam, teambadges, dia-knoppen, grote klok, sluitknop
         egui::Panel::top("wb-top")
             .frame(egui::Frame::new().fill(p.chrome).stroke(egui::Stroke::new(1.0, p.rand)).inner_margin(egui::Margin::symmetric(16, 10)))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    let naam = self.naam();
                     if naam == "SkirmTAK" {
                         ui.spacing_mut().item_spacing.x = 0.0;
-                        ui.label(RichText::new("SKIRM").size(26.0).strong().color(p.tekst));
-                        ui.label(RichText::new("TAK").size(26.0).strong().color(p.accent));
+                        ui.label(RichText::new("SKIRM").size(24.0).strong().color(p.tekst));
+                        ui.label(RichText::new("TAK").size(24.0).strong().color(p.accent));
                         ui.spacing_mut().item_spacing.x = 12.0;
                     } else {
-                        ui.label(RichText::new(naam).size(26.0).strong().color(p.accent));
+                        ui.label(RichText::new(&naam).size(24.0).strong().color(p.accent));
                     }
                     ui.separator();
-                    crate::stijl::stip(ui, if matches!(self.live, Live::Open(..)) { p.groen } else { p.zacht }, 5.5);
-                    ui.label(RichText::new(tf("{} online", &[&online])).size(20.0).strong().color(p.tekst));
+                    crate::stijl::stip(ui, if matches!(self.live, Live::Open(..)) { p.groen } else { p.zacht }, 5.0);
+                    ui.label(RichText::new(tf("{} online", &[&online])).size(18.0).strong().color(p.tekst));
                     for (team, n) in &per_team {
                         let k = kaart::team_kleur(team);
                         crate::stijl::badge(ui, &format!("{team} {n}"), crate::stijl::leesbaar_op(k), k);
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(RichText::new(t("✕ Sluiten")).size(15.0)).clicked() {
+                        if ui.button(RichText::new(t("✕ Sluiten")).size(14.0)).clicked() {
                             self.wallboard = false;
                         }
-                        ui.add_space(12.0);
-                        ui.label(RichText::new(&nu_tijd).size(30.0).monospace().strong().color(p.accent));
+                        if ui.selectable_label(self.wb.edit_open, egui_phosphor::regular::PENCIL_SIMPLE).on_hover_text(t("Dia's bewerken")).clicked() {
+                            self.wb.edit_open = !self.wb.edit_open;
+                        }
+                        if ui.selectable_label(self.wb.auto_roteer, egui_phosphor::regular::ARROWS_CLOCKWISE).on_hover_text(t("Automatisch roteren")).clicked() {
+                            self.wb.auto_roteer = !self.wb.auto_roteer;
+                            self.wb.laatste_wissel = nu;
+                        }
+                        if ui.small_button("▶").clicked() && !self.wb.dias.is_empty() {
+                            self.wb.actief = (self.wb.actief + 1) % self.wb.dias.len();
+                            self.wb.laatste_wissel = nu;
+                        }
+                        if ui.small_button("◀").clicked() && !self.wb.dias.is_empty() {
+                            self.wb.actief = (self.wb.actief + self.wb.dias.len() - 1) % self.wb.dias.len();
+                            self.wb.laatste_wissel = nu;
+                        }
+                        ui.add_space(10.0);
+                        ui.label(RichText::new(&nu_tijd).size(28.0).monospace().strong().color(p.accent));
                     });
                 });
             });
@@ -72,87 +177,186 @@ impl App {
                 });
         }
 
-        // Onderbalk: compacte radio/mesh-status
+        // Onderbalk: compacte radio/mesh-status + actieve dia
+        let dia_idx = self.wb.actief.min(self.wb.dias.len().saturating_sub(1));
+        let dia_titel = self.wb.dias.get(dia_idx).map(|d| d.titel.clone()).unwrap_or_default();
         egui::Panel::bottom("wb-bot")
             .frame(egui::Frame::new().fill(p.chrome).stroke(egui::Stroke::new(1.0, p.rand)).inner_margin(egui::Margin::symmetric(16, 7)))
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    let pmr_txt = match pmr_open {
-                        Some(ch) => format!("PMR446: CH{ch}"),
-                        None => format!("PMR446: {}", t("stil")),
-                    };
-                    ui.label(RichText::new(pmr_txt).size(15.0).strong().color(if pmr_open.is_some() { p.accent } else { p.zacht }));
+                    ui.label(RichText::new(format!("PMR446: {pmr_txt}")).size(15.0).strong().color(if pmr_open.is_some() { p.accent } else { p.zacht }));
                     ui.separator();
                     ui.label(RichText::new(format!("Mesh (LoRa): {mesh_nodes} nodes")).size(15.0).color(p.zacht));
                     ui.separator();
                     ui.label(RichText::new(tf("Mumble: {} gebruikers", &[&mumble_n])).size(15.0).color(p.zacht));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(RichText::new(t("Esc om te sluiten")).small().color(p.zacht));
+                        ui.label(RichText::new(format!("{} ({}/{}) · Esc", dia_titel, dia_idx + 1, self.wb.dias.len().max(1))).small().color(p.zacht));
                     });
                 });
             });
 
-        // Hoofdvlak: links de live kaart (55 %), rechts de grote chatberichten (45 %)
-        egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(p.achtergrond).inner_margin(egui::Margin::same(10)))
-            .show(ui, |ui| {
-                let breedte = ui.available_width();
-                let links_w = (breedte * 0.56).max(320.0);
-                let rechts_w = (breedte - links_w - 14.0).max(260.0);
-                let h = ui.available_height();
-                ui.horizontal_top(|ui| {
-                    ui.allocate_ui_with_layout(egui::vec2(links_w, h), egui::Layout::top_down(egui::Align::LEFT), |ui| {
-                        let (mut klik, mut rechts, mut meet_klik) = (None, None, None);
-                        let lagen = Lagen {
-                            units: &self.units,
-                            sporen: &self.sporen,
-                            velden: &self.velden,
-                            objecten: &self.veld_objecten,
-                            toon_velden: true,
-                            toon_sporen: true,
-                            toon_heatmap: false,
-                            nu: now_rfc(),
-                            tijd: ui.input(|i| i.time),
-                            gekozen: None,
-                            meten: None,
-                            meet_klik: &mut meet_klik,
-                            klik: &mut klik,
-                            rechts: &mut rechts,
-                        };
-                        let midden = kaart::positie(52.52905, 5.52870);
-                        ui.add(Map::new(Some(&mut self.luchtfoto), &mut self.kaart, midden).with_plugin(lagen));
-                    });
-                    ui.add_space(10.0);
-                    ui.allocate_ui_with_layout(egui::vec2(rechts_w, h), egui::Layout::top_down(egui::Align::LEFT), |ui| {
-                        ui.label(RichText::new(t("Recente berichten")).size(18.0).strong().color(p.zacht));
-                        ui.add_space(6.0);
-                        egui::ScrollArea::vertical().id_salt("wb-chat").auto_shrink([false, false]).show(ui, |ui| {
-                            if self.chat.is_empty() {
-                                crate::stijl::kaartje(ui, None, |ui| {
-                                    ui.label(RichText::new(t("Nog geen berichten.")).size(18.0).color(p.zacht));
+        // Optioneel zijpaneel om custom pagina's / dia's te bewerken (vertoon-stijl).
+        if self.wb.edit_open {
+            egui::Panel::right("wb-edit")
+                .exact_size(320.0)
+                .frame(egui::Frame::new().fill(p.chrome).stroke(egui::Stroke::new(1.0, p.rand)).inner_margin(egui::Margin::same(12)))
+                .show(ui, |ui| {
+                    ui.heading(RichText::new("Wallboard-dia's").color(p.tekst));
+                    ui.label(RichText::new("Variabelen: {{naam}} {{online}} {{blauw}} {{rood}} {{sos}} {{tijd}} {{pmr}} {{mesh}} {{weer}} {{laatste_bericht}}").small().color(p.zacht));
+                    ui.add_space(6.0);
+                    egui::ScrollArea::vertical().id_salt("wb-ed-scroll").show(ui, |ui| {
+                        for (i, d) in self.wb.dias.iter_mut().enumerate() {
+                            let actief = i == self.wb.actief;
+                            crate::stijl::kaartje(ui, Some(if actief { p.accent } else { p.rand }), |ui| {
+                                ui.horizontal(|ui| {
+                                    if ui.selectable_label(actief, format!("{}.", i + 1)).clicked() {
+                                        self.wb.actief = i;
+                                    }
+                                    ui.add(egui::TextEdit::singleline(&mut d.titel).desired_width(140.0));
+                                    ui.add(egui::DragValue::new(&mut d.seconden).range(3.0..=120.0).suffix(" s"));
                                 });
-                            } else {
-                                for c in self.chat.iter().rev().take(12) {
-                                    let afz = c.chat_sender.as_deref().or(c.callsign.as_deref()).unwrap_or("?");
-                                    let rand = self.chat_randkleur(c, p);
-                                    crate::stijl::kaartje(ui, Some(rand), |ui| {
-                                        ui.horizontal(|ui| {
-                                            ui.label(RichText::new(afz).size(16.0).strong().color(p.tekst));
-                                            if c.private {
-                                                crate::stijl::badge(ui, t("privé"), p.geel, p.accent_bg);
-                                            }
-                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                                ui.label(RichText::new(klok(&c.time)).size(14.0).monospace().color(p.zacht));
-                                            });
-                                        });
-                                        ui.add(egui::Label::new(RichText::new(&c.remarks).size(19.0).color(p.tekst)).wrap());
-                                    });
-                                    ui.add_space(6.0);
+                                if d.soort == WbSoort::Tekst {
+                                    ui.add_space(4.0);
+                                    ui.add(egui::TextEdit::multiline(&mut d.tekst).desired_rows(5).desired_width(f32::INFINITY));
                                 }
-                            }
-                        });
+                            });
+                            ui.add_space(4.0);
+                        }
+                        if ui.button(t("➕ Custom pagina")).clicked() {
+                            self.wb.dias.push(WbDia {
+                                titel: format!("Pagina {}", self.wb.dias.len() + 1),
+                                soort: WbSoort::Tekst,
+                                tekst: "Custom bord\n\nOnline: {{online}}\nStand: Blauw {{blauw}} · Rood {{rood}}\nSOS: {{sos}}".into(),
+                                seconden: 10.0,
+                            });
+                            self.wb.actief = self.wb.dias.len() - 1;
+                        }
                     });
                 });
+        }
+
+        // Actieve dia tekenen (SOS forceert altijd kaart & chat).
+        let soort = if !actief_sos.is_empty() {
+            WbSoort::KaartChat
+        } else {
+            self.wb.dias.get(dia_idx).map(|d| d.soort).unwrap_or(WbSoort::KaartChat)
+        };
+
+        let vars = [
+            ("naam", naam.clone()),
+            ("online", online.to_string()),
+            ("blauw", blauw.to_string()),
+            ("rood", rood.to_string()),
+            ("sos", actief_sos.len().to_string()),
+            ("tijd", nu_tijd.clone()),
+            ("pmr", pmr_txt.clone()),
+            ("mesh", mesh_nodes.to_string()),
+            ("weer", weer_txt.clone()),
+            ("laatste_bericht", laatste_bericht.clone()),
+        ];
+
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(p.achtergrond).inner_margin(egui::Margin::same(14)))
+            .show(ui, |ui| match soort {
+                WbSoort::KaartChat => {
+                    let breedte = ui.available_width();
+                    let links_w = (breedte * 0.56).max(320.0);
+                    let rechts_w = (breedte - links_w - 14.0).max(260.0);
+                    let h = ui.available_height();
+                    ui.horizontal_top(|ui| {
+                        ui.allocate_ui_with_layout(egui::vec2(links_w, h), egui::Layout::top_down(egui::Align::LEFT), |ui| {
+                            let (mut klik, mut rechts, mut meet_klik) = (None, None, None);
+                            let lagen = Lagen {
+                                units: &self.units,
+                                sporen: &self.sporen,
+                                velden: &self.velden,
+                                objecten: &self.veld_objecten,
+                                toon_velden: true,
+                                toon_sporen: true,
+                                toon_heatmap: false,
+                                nu: now_rfc(),
+                                tijd: ui.input(|i| i.time),
+                                gekozen: None,
+                                meten: None,
+                                meet_klik: &mut meet_klik,
+                                klik: &mut klik,
+                                rechts: &mut rechts,
+                            };
+                            let midden = kaart::positie(52.52905, 5.52870);
+                            ui.add(Map::new(Some(&mut self.luchtfoto), &mut self.kaart, midden).with_plugin(lagen));
+                        });
+                        ui.add_space(10.0);
+                        ui.allocate_ui_with_layout(egui::vec2(rechts_w, h), egui::Layout::top_down(egui::Align::LEFT), |ui| {
+                            ui.label(RichText::new(t("Recente berichten")).size(18.0).strong().color(p.zacht));
+                            ui.add_space(6.0);
+                            egui::ScrollArea::vertical().id_salt("wb-chat").auto_shrink([false, false]).show(ui, |ui| {
+                                if self.chat.is_empty() {
+                                    crate::stijl::kaartje(ui, None, |ui| {
+                                        ui.label(RichText::new(t("Nog geen berichten.")).size(18.0).color(p.zacht));
+                                    });
+                                } else {
+                                    for c in self.chat.iter().rev().take(12) {
+                                        let afz = c.chat_sender.as_deref().or(c.callsign.as_deref()).unwrap_or("?");
+                                        let rand = self.chat_randkleur(c, p);
+                                        crate::stijl::kaartje(ui, Some(rand), |ui| {
+                                            ui.horizontal(|ui| {
+                                                ui.label(RichText::new(afz).size(16.0).strong().color(p.tekst));
+                                                if c.private {
+                                                    crate::stijl::badge(ui, t("privé"), p.geel, p.accent_bg);
+                                                }
+                                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                    ui.label(RichText::new(klok(&c.time)).size(14.0).monospace().color(p.zacht));
+                                                });
+                                            });
+                                            ui.add(egui::Label::new(RichText::new(&c.remarks).size(19.0).color(p.tekst)).wrap());
+                                        });
+                                        ui.add_space(6.0);
+                                    }
+                                }
+                            });
+                        });
+                    });
+                }
+                WbSoort::Stand => {
+                    ui.columns(2, |cols| {
+                        crate::stijl::kaartje(&mut cols[0], Some(p.blauw), |ui| {
+                            ui.label(RichText::new("BLAUW").size(22.0).strong().color(p.blauw));
+                            ui.label(RichText::new(blauw.to_string()).size(110.0).strong().color(p.tekst));
+                        });
+                        crate::stijl::kaartje(&mut cols[1], Some(p.rood), |ui| {
+                            ui.label(RichText::new("ROOD").size(22.0).strong().color(p.rood));
+                            ui.label(RichText::new(rood.to_string()).size(110.0).strong().color(p.tekst));
+                        });
+                    });
+                    ui.add_space(16.0);
+                    ui.columns(3, |cols| {
+                        crate::stijl::kaartje(&mut cols[0], Some(p.groen), |ui| {
+                            ui.label(RichText::new("ONLINE").size(16.0).strong().color(p.zacht));
+                            ui.label(RichText::new(online.to_string()).size(54.0).strong().color(p.tekst));
+                        });
+                        crate::stijl::kaartje(&mut cols[1], Some(p.accent), |ui| {
+                            ui.label(RichText::new("PMR446").size(16.0).strong().color(p.zacht));
+                            ui.label(RichText::new(&pmr_txt).size(54.0).strong().color(p.accent));
+                        });
+                        crate::stijl::kaartje(&mut cols[2], Some(p.blauw), |ui| {
+                            ui.label(RichText::new("WEER").size(16.0).strong().color(p.zacht));
+                            ui.label(RichText::new(&weer_txt).size(30.0).strong().color(p.tekst));
+                        });
+                    });
+                }
+                WbSoort::Tekst => {
+                    let ruw = self.wb.dias.get(dia_idx).map(|d| d.tekst.as_str()).unwrap_or("");
+                    let tekst = vul_sjabloon(ruw, &vars);
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(24.0);
+                        ui.set_max_width(980.0);
+                        crate::stijl::kaartje(ui, Some(p.accent), |ui| {
+                            ui.label(RichText::new(&dia_titel).size(30.0).strong().color(p.accent));
+                            ui.add_space(14.0);
+                            ui.add(egui::Label::new(RichText::new(tekst).size(26.0).color(p.tekst)).wrap());
+                        });
+                    });
+                }
             });
     }
 }
