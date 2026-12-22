@@ -32,6 +32,7 @@ mod takproto;
 mod terug;
 mod team;
 mod tls;
+mod update;
 mod veldkit;
 mod video;
 mod web;

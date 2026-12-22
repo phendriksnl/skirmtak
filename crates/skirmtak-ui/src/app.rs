@@ -170,6 +170,8 @@ pub enum Msg {
     ApiProbe(String, Res<serde_json::Value>),
     /// Open-Meteo actueel weerbericht voor het eerste veld (F10).
     Weer(String, Res<serde_json::Value>),
+    /// GitHub Releases update-check (`GET /api/update`).
+    UpdateInfo(Res<serde_json::Value>),
 }
 
 enum Live {
@@ -316,6 +318,8 @@ pub struct App {
     /// Open-Meteo weerbericht: (veldnaam, "11°C · 0 mm · 12 km/u") (F10).
     weer: Option<(String, String)>,
     weer_gevraagd: bool,
+    /// Laatste antwoord van `/api/update`.
+    update_info: Option<serde_json::Value>,
 }
 
 fn web_basis() -> String {
@@ -516,6 +520,7 @@ impl App {
             offline_tegels: None,
             weer: None,
             weer_gevraagd: false,
+            update_info: None,
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -627,7 +632,10 @@ impl App {
                 n.get("/api/plugins", Msg::Plugins);
                 n.get("/api/kaartpakketten", Msg::Kaarten);
             }
-            Tab::Instellingen => n.get("/api/config", Msg::Config),
+            Tab::Instellingen => {
+                n.get("/api/config", Msg::Config);
+                n.get("/api/update", Msg::UpdateInfo);
+            }
             Tab::Api => n.get("/api/tokens", Msg::Tokens),
             Tab::Mesh => n.get("/api/mesh", Msg::Mesh),
             Tab::Spraak => n.get("/api/mumble", Msg::Mumble),
@@ -923,6 +931,8 @@ impl App {
                     }
                 }
                 Msg::Weer(_, Err(_)) => {}
+                Msg::UpdateInfo(Ok(v)) => self.update_info = Some(v),
+                Msg::UpdateInfo(Err(_)) => {}
                 Msg::Team(r) => match r {
                     Ok(t) => self.team = Some(t),
                     Err(e) => self.melden(format!("team: {e}"), true, ctx),
@@ -2565,6 +2575,26 @@ impl App {
                     self.live = Live::Weg(ui.input(|i| i.time) + 4.0);
                 }
             });
+        }
+        if let Some(u) = self.update_info.clone() {
+            if u["available"].as_bool() == Some(true) {
+                let p = crate::stijl::Palet::van(ui);
+                let nieuw = u["latest"].as_str().unwrap_or("?");
+                let huidig = u["current"].as_str().unwrap_or("?");
+                let link = u["url"].as_str().unwrap_or("https://github.com/phendriksnl/skirmtak/releases").to_string();
+                let is_admin = self.me().is_some_and(|m| m.is_admin());
+                crate::stijl::kaartje(ui, Some(p.groen), |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(format!("SkirmTAK {nieuw} beschikbaar (jij draait v{huidig})")).strong().color(p.groen));
+                        ui.hyperlink_to(t("release notes"), link);
+                        if is_admin && ui.button(t("⬇ Update installeren & herstarten")).clicked() {
+                            self.actie("POST", "/api/update/install", None, t("update wordt gedownload en geïnstalleerd…"), None);
+                            self.live = Live::Weg(ui.input(|i| i.time) + 6.0);
+                        }
+                    });
+                });
+                ui.add_space(6.0);
+            }
         }
         let Some(mut c) = self.config.clone() else {
             ui.label(t("laden…"));
