@@ -291,6 +291,10 @@ pub struct App {
     verb_zoek: String,
     cp_zoek: String,
     cp_filter: u8,
+    /// Actieve chattab in Commandopost (`""` = Alle, `"__PRIVE__"` = Privé, anders groeps-/kamernaam).
+    cp_tab: String,
+    /// Laatst geziene berichtteller per chattab voor ongelezen-badges.
+    cp_gezien: HashMap<String, usize>,
     api_docs: api_docs::ApiDocsUi,
 }
 
@@ -478,6 +482,8 @@ impl App {
             verb_zoek: String::new(),
             cp_zoek: String::new(),
             cp_filter: 0,
+            cp_tab: String::new(),
+            cp_gezien: HashMap::new(),
             api_docs: Default::default(),
         };
         app.net.get("/api/setup", Msg::Setup);
@@ -592,7 +598,10 @@ impl App {
                 n.get("/api/pmr/status", Msg::PmrStatus);
                 n.get("/api/pmr/recordings", Msg::Recordings);
             }
-            Tab::Commandopost => n.get("/api/euds", Msg::Euds),
+            Tab::Commandopost => {
+                n.get("/api/euds", Msg::Euds);
+                n.get("/api/users", Msg::Users);
+            }
             _ => {}
         }
     }
@@ -1823,10 +1832,86 @@ impl App {
         let p = crate::stijl::Palet::van(ui);
         let smal = crate::stijl::smal(ui.ctx());
         let chat_paneel = |app: &mut App, ui: &mut egui::Ui| {
+            // Verzamel bekende groeps-/teamkamers uit gebruikers, groepen in chat en EUDs.
+            let mut kamers: Vec<String> = app
+                .users
+                .iter()
+                .flat_map(|u| u.groups.clone())
+                .filter(|g| !g.is_empty() && g != "*" && g != "__ANON__")
+                .collect();
+            for c in &app.chat {
+                if let Some(k) = c.chat.as_deref() {
+                    if !k.is_empty() && k != "All Chat Rooms" && !c.private {
+                        kamers.push(k.to_string());
+                    }
+                }
+            }
+            kamers.sort();
+            kamers.dedup();
+
+            // Tel berichten per tabblad voor ongelezen-tellers.
+            let tel_tab = |tab: &str| -> usize {
+                app.chat
+                    .iter()
+                    .filter(|c| match tab {
+                        "" => true,
+                        "__PRIVE__" => c.private,
+                        k => !c.private && (c.chat.as_deref() == Some(k) || c.groups.iter().any(|g| g == k)),
+                    })
+                    .count()
+            };
+            // Huidige tabblad is gelezen.
+            let nu_actief = tel_tab(&app.cp_tab);
+            app.cp_gezien.insert(app.cp_tab.clone(), nu_actief);
+
+            // Chattabbladen-balk (Alle, per team/groep, Privé)
+            egui::ScrollArea::horizontal().id_salt("cp-tabs").show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let mut tabs: Vec<(String, String, Option<Color32>)> = vec![("".into(), t("Alle").to_string(), None)];
+                    for k in &kamers {
+                        tabs.push((k.clone(), k.clone(), Some(kaart::team_kleur(k))));
+                    }
+                    tabs.push(("__PRIVE__".into(), t("Privé").to_string(), Some(p.geel)));
+
+                    for (key, lbl, dot) in tabs {
+                        let actief = app.cp_tab == key;
+                        let totaal = tel_tab(&key);
+                        let gezien = app.cp_gezien.get(&key).copied().unwrap_or(0);
+                        let ongelezen = if actief { 0 } else { totaal.saturating_sub(gezien) };
+                        let tekst = if ongelezen > 0 { format!("{lbl} ({ongelezen})") } else { lbl };
+                        let resp = ui.add(
+                            egui::Button::new(RichText::new(tekst).size(12.5).strong().color(if actief { p.accent } else { p.tekst }))
+                                .fill(if actief { p.accent_bg } else { p.vlak })
+                                .stroke(egui::Stroke::new(1.0, if actief { p.accent } else { p.rand }))
+                                .corner_radius(egui::CornerRadius::same(7)),
+                        );
+                        if let Some(dk) = dot {
+                            let r = resp.rect;
+                            ui.painter().rect_filled(
+                                egui::Rect::from_min_max(r.left_top(), egui::pos2(r.left() + 3.0, r.bottom())),
+                                egui::CornerRadius { nw: 7, sw: 7, ne: 0, se: 0 },
+                                dk,
+                            );
+                        }
+                        if resp.clicked() {
+                            app.cp_tab = key.clone();
+                            app.cp_gezien.insert(key.clone(), totaal);
+                            // Automatisch doel in de invoerbalk afstemmen op het gekozen tabblad.
+                            match key.as_str() {
+                                "" => app.chat_naar = Target::All,
+                                "__PRIVE__" => {}
+                                g => app.chat_naar = Target::Group { group: g.to_string() },
+                            }
+                        }
+                    }
+                });
+            });
+            ui.add_space(4.0);
+
             ui.horizontal_wrapped(|ui| {
                 ui.heading(RichText::new("Chat").color(p.tekst));
                 ui.add(egui::TextEdit::singleline(&mut app.cp_zoek).hint_text(t("Zoek bericht…")).desired_width(150.0));
-                for (val, lbl) in [(0u8, t("Alle")), (1, t("Privé")), (2, "HQ"), (3, "SOS")] {
+                for (val, lbl) in [(0u8, t("Alle")), (2, "HQ"), (3, "SOS")] {
                     let actief = app.cp_filter == val;
                     let b = egui::Button::new(RichText::new(lbl).size(12.0).color(if actief { p.accent } else { p.zacht }))
                         .fill(if actief { p.accent_bg } else { Color32::TRANSPARENT })
@@ -1841,8 +1926,12 @@ impl App {
                 .chat
                 .iter()
                 .filter(|c| {
+                    let ok_tab = match app.cp_tab.as_str() {
+                        "" => true,
+                        "__PRIVE__" => c.private,
+                        k => !c.private && (c.chat.as_deref() == Some(k) || c.groups.iter().any(|g| g == k)),
+                    };
                     let ok_f = match app.cp_filter {
-                        1 => c.private,
                         2 => c.chat_sender.as_deref().or(c.callsign.as_deref()).is_some_and(|s| s.eq_ignore_ascii_case("hq")) || c.sender.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("hq")),
                         3 => c.emergency.as_ref().is_some_and(|e| !e.1),
                         _ => true,
@@ -1851,7 +1940,7 @@ impl App {
                         || c.remarks.to_lowercase().contains(&q)
                         || c.chat_sender.as_deref().unwrap_or("").to_lowercase().contains(&q)
                         || c.callsign.as_deref().unwrap_or("").to_lowercase().contains(&q);
-                    ok_f && ok_q
+                    ok_tab && ok_f && ok_q
                 })
                 .cloned()
                 .collect();
