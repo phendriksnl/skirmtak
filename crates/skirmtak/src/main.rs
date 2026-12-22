@@ -33,6 +33,7 @@ mod metrics;
 mod profiel;
 mod scripts;
 mod sos;
+mod mavlink;
 mod stream;
 mod takproto;
 mod terug;
