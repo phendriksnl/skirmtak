@@ -277,12 +277,20 @@ pub fn toon_toasts(ctx: &egui::Context, toasts: &mut Vec<Toast>) {
     }
 }
 
-/// Consistente paginakop met Phosphor-icoon, titel en optionele subtekst.
+/// Consistente paginakop met Phosphor-icoon, titel, optionele subtekst en subtiele `i`-info-link naar de handleiding.
 pub fn pagina_kop(ui: &mut egui::Ui, icoon: &str, titel: &str, sub: Option<&str>) {
     let p = Palet::van(ui);
     ui.horizontal(|ui| {
         ui.label(RichText::new(icoon).size(22.0).color(p.accent));
         ui.heading(RichText::new(titel).strong().color(p.tekst));
+        ui.add_space(4.0);
+        if ui
+            .add(egui::Button::new(RichText::new(egui_phosphor::regular::INFO).size(16.0).color(p.zacht)).frame(false))
+            .on_hover_text("Open uitgebreide handleiding (skirmtak.com / beta-testgids)")
+            .clicked()
+        {
+            ui.ctx().open_url(egui::OpenUrl::new_tab("https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/TESTGIDS-BETA.md"));
+        }
     });
     if let Some(s) = sub {
         ui.label(RichText::new(s).small().color(p.zacht));
