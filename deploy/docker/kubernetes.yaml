@@ -1,0 +1,81 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: skirmtak-data
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: skirmtak
+  labels:
+    app: skirmtak
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: skirmtak
+  template:
+    metadata:
+      labels:
+        app: skirmtak
+    spec:
+      containers:
+        - name: skirmtak
+          image: ghcr.io/phendriksnl/skirmtak:0.2.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: web
+              containerPort: 8080
+            - name: cot-tls
+              containerPort: 8089
+            - name: marti
+              containerPort: 8443
+            - name: enroll
+              containerPort: 8446
+            - name: mqtt-tls
+              containerPort: 8883
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 1Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: skirmtak-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: skirmtak
+spec:
+  selector:
+    app: skirmtak
+  ports:
+    - name: web
+      port: 8080
+      targetPort: 8080
+    - name: cot-tls
+      port: 8089
+      targetPort: 8089
+    - name: marti
+      port: 8443
+      targetPort: 8443
+    - name: enroll
+      port: 8446
+      targetPort: 8446
+    - name: mqtt-tls
+      port: 8883
+      targetPort: 8883

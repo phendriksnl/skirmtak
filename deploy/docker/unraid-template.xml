@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>SkirmTAK</Name>
+  <Repository>ghcr.io/phendriksnl/skirmtak:0.2.0</Repository>
+  <Registry>https://github.com/phendriksnl/skirmtak/releases</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/phendriksnl/skirmtak/issues</Support>
+  <Project>https://github.com/phendriksnl/skirmtak</Project>
+  <Overview>Zelfstandige TAK-server (ATAK, iTAK, WinTAK) in één statische Rust-binary met eigen CA, webcommandopost, Wallboards, Mumble, MQTT/TLS en Meshtastic. Bij eerste start opent automatisch de web-wizard op poort 8080.</Overview>
+  <Category>Tools: Network:Other</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <Config Name="Data &amp; Config" Target="/data" Default="/mnt/user/appdata/skirmtak" Mode="rw" Description="Database, CA-certificaten, avatars, uploads en skirmtak.toml" Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/skirmtak</Config>
+  <Config Name="Webapp &amp; API" Target="8080" Default="8080" Mode="tcp" Description="Webcommandopost, REST-API en first-startup installatiewizard" Type="Port" Display="always" Required="true" Mask="false">8080</Config>
+  <Config Name="CoT mTLS" Target="8089" Default="8089" Mode="tcp" Description="ATAK / iTAK / WinTAK Cursor-on-Target over mutual TLS" Type="Port" Display="always" Required="true" Mask="false">8089</Config>
+  <Config Name="Marti HTTPS API" Target="8443" Default="8443" Mode="tcp" Description="Data packages, sync en updates" Type="Port" Display="always" Required="true" Mask="false">8443</Config>
+  <Config Name="Enrollment (quick-connect)" Target="8446" Default="8446" Mode="tcp" Description="Certificaat-inschrijving voor telefoons" Type="Port" Display="always" Required="true" Mask="false">8446</Config>
+  <Config Name="MQTT TLS" Target="8883" Default="8883" Mode="tcp" Description="Ingebouwde MQTT/TLS broker" Type="Port" Display="always" Required="false" Mask="false">8883</Config>
+  <Config Name="MAVLink UDP (optioneel)" Target="SKIRMTAK_MAVLINK_UDP" Default="" Mode="" Description="Bijv. 0.0.0.0:14550 voor live drone-tracks" Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
+</Container>

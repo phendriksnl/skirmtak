@@ -1,0 +1,26 @@
+# Start SkirmTAK met Docker Compose of Podman Compose:
+#   docker compose up -d
+#   podman compose up -d
+#
+# Bij de eerste opstart (lege `/data` map) opent de first-use web-wizard automatisch op:
+#   http://<server-ip>:8080/
+services:
+  skirmtak:
+    image: ghcr.io/phendriksnl/skirmtak:0.2.0
+    build: .
+    container_name: skirmtak
+    restart: unless-stopped
+    volumes:
+      - ./data:/data
+    ports:
+      - "8080:8080"   # Webapp, API & first-startup installatiewizard
+      - "8089:8089"   # CoT over mTLS (ATAK / iTAK / WinTAK)
+      - "8443:8443"   # Marti HTTPS API (data packages & sync)
+      - "8446:8446"   # Certificaat-inschrijving (quick-connect)
+      - "8883:8883"   # MQTT over TLS
+    # Optioneel: schakel de MAVLink -> CoT UDP-listener in voor drones/RC-voertuigen
+    # environment:
+    #   - SKIRMTAK_MAVLINK_UDP=0.0.0.0:14550
+    #   - SKIRMTAK_MAVLINK_PREFIX=DRONE-
+    # ports:
+    #   - "14550:14550/udp"

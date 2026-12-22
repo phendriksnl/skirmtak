@@ -8,6 +8,37 @@ use skirmtak_api::i18n::vertaal;
 use std::io::Write;
 use zip::write::SimpleFileOptions;
 
+/// Nederlandse PDOK luchtfoto (Kadaster, gratis zonder API-key).
+const PDOK_LUCHTFOTO_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<customMapSource>
+    <name>NL - PDOK Luchtfoto (8 cm)</name>
+    <minZoom>6</minZoom>
+    <maxZoom>19</maxZoom>
+    <tileType>JPG</tileType>
+    <tileUpdate>None</tileUpdate>
+    <url>https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{$z}/{$x}/{$y}.jpeg</url>
+    <backgroundColor>#000000</backgroundColor>
+</customMapSource>
+"#;
+
+/// Nederlandse PDOK BRT topografische kaart (Kadaster, gratis zonder API-key).
+const PDOK_BRT_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<customMapSource>
+    <name>NL - PDOK BRT Kaart</name>
+    <minZoom>6</minZoom>
+    <maxZoom>19</maxZoom>
+    <tileType>PNG</tileType>
+    <tileUpdate>None</tileUpdate>
+    <url>https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{$z}/{$x}/{$y}.png</url>
+    <backgroundColor>#000000</backgroundColor>
+</customMapSource>
+"#;
+
+/// Slimme Nederlandse/airsoft standaardvoorkeuren (metrisch + dynamisch GPS voor betere accu).
+fn default_atak_prefs() -> &'static str {
+    r#"<entry key="rab_units" class="class java.lang.String">0</entry><entry key="alt_unit_pref" class="class java.lang.String">1</entry><entry key="speed_unit_pref" class="class java.lang.String">0</entry><entry key="locationReportingStrategy" class="class java.lang.String">Dynamic</entry>"#
+}
+
 fn manifest(uid: &str, name: &str, entries: &[&str]) -> String {
     let contents: String =
         entries.iter().map(|e| format!(r#"<Content ignore="false" zipEntry="{}"/>"#, esc(e))).collect();
@@ -39,8 +70,9 @@ fn prefs(desc: &str, connect: &str, p12_pw: &str, client_p12: Option<&str>, enro
         })
         .unwrap_or_default();
     format!(
-        r#"<?xml version='1.0' standalone='yes'?><preferences><preference version="1" name="cot_streams">{stream}</preference><preference version="1" name="com.atakmap.app_preferences"><entry key="displayServerConnectionWidget" class="class java.lang.Boolean">true</entry><entry key="deviceProfileEnableOnConnect" class="class java.lang.Boolean">true</entry><entry key="caLocation" class="class java.lang.String">cert/truststore.p12</entry><entry key="caPassword" class="class java.lang.String">{pw}</entry>{client}{update}</preference></preferences>"#,
+        r#"<?xml version='1.0' standalone='yes'?><preferences><preference version="1" name="cot_streams">{stream}</preference><preference version="1" name="com.atakmap.app_preferences"><entry key="displayServerConnectionWidget" class="class java.lang.Boolean">true</entry><entry key="deviceProfileEnableOnConnect" class="class java.lang.Boolean">true</entry><entry key="caLocation" class="class java.lang.String">cert/truststore.p12</entry><entry key="caPassword" class="class java.lang.String">{pw}</entry>{defaults}{client}{update}</preference></preferences>"#,
         pw = esc(p12_pw),
+        defaults = default_atak_prefs(),
         update = update_prefs(update_url, p12_pw)
     )
 }
@@ -80,13 +112,21 @@ pub fn connection_package(app: &App, username: &str) -> anyhow::Result<Vec<u8>> 
     let p12_name = format!("{username}.p12");
     let connect = format!("{}:{}:ssl", app.cfg.hostname, tls_port(app));
     let pref = prefs(&format!("SkirmTAK ({})", app.cfg.hostname), &connect, pw, Some(&p12_name), false, &crate::plugins::update_url(app));
-    let entries = ["certs/config.pref".to_string(), "certs/truststore.p12".into(), format!("certs/{p12_name}")];
+    let entries = [
+        "certs/config.pref".to_string(),
+        "certs/truststore.p12".into(),
+        format!("certs/{p12_name}"),
+        "mapsources/PDOK_Luchtfoto_8cm.xml".into(),
+        "mapsources/PDOK_BRT_Kaart.xml".into(),
+    ];
     let man = manifest(&uuid::Uuid::new_v4().to_string(), &format!("skirmtak-{username}"), &entries.iter().map(String::as_str).collect::<Vec<_>>());
     zip(&[
         ("MANIFEST/manifest.xml", man.as_bytes()),
         ("certs/config.pref", pref.as_bytes()),
         ("certs/truststore.p12", &trust),
         (&format!("certs/{p12_name}"), &client),
+        ("mapsources/PDOK_Luchtfoto_8cm.xml", PDOK_LUCHTFOTO_XML.as_bytes()),
+        ("mapsources/PDOK_BRT_Kaart.xml", PDOK_BRT_XML.as_bytes()),
     ])
 }
 
@@ -110,8 +150,23 @@ pub fn enrollment_package(app: &App) -> anyhow::Result<Vec<u8>> {
     let trust = app.ca.truststore_p12(pw)?;
     let connect = format!("{}:{}:ssl", app.cfg.hostname, tls_port(app));
     let pref = prefs(&format!("SkirmTAK ({})", app.cfg.hostname), &connect, pw, None, true, &crate::plugins::update_url(app));
-    let man = manifest(&uuid::Uuid::new_v4().to_string(), vertaal(app.cfg.en(), "skirmtak-inschrijven"), &["certs/config.pref", "certs/truststore.p12"]);
-    zip(&[("MANIFEST/manifest.xml", man.as_bytes()), ("certs/config.pref", pref.as_bytes()), ("certs/truststore.p12", &trust)])
+    let man = manifest(
+        &uuid::Uuid::new_v4().to_string(),
+        vertaal(app.cfg.en(), "skirmtak-inschrijven"),
+        &[
+            "certs/config.pref",
+            "certs/truststore.p12",
+            "mapsources/PDOK_Luchtfoto_8cm.xml",
+            "mapsources/PDOK_BRT_Kaart.xml",
+        ],
+    );
+    zip(&[
+        ("MANIFEST/manifest.xml", man.as_bytes()),
+        ("certs/config.pref", pref.as_bytes()),
+        ("certs/truststore.p12", &trust),
+        ("mapsources/PDOK_Luchtfoto_8cm.xml", PDOK_LUCHTFOTO_XML.as_bytes()),
+        ("mapsources/PDOK_BRT_Kaart.xml", PDOK_BRT_XML.as_bytes()),
+    ])
 }
 
 /// Quick-connect-link voor ATAK/iTAK (als QR-code te scannen). Werkt alleen als de inschrijfpoort een
@@ -134,4 +189,20 @@ pub fn itak_qr(app: &App) -> String {
 
 pub fn tls_poort(app: &App) -> String {
     tls_port(app)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pdok_kaarten_en_metrische_defaults() {
+        let pref = prefs("SkirmTAK", "tak.example.org:8089:ssl", "pw", None, true, "");
+        assert!(pref.contains(r#"key="rab_units""#));
+        assert!(pref.contains(r#"key="alt_unit_pref""#));
+        assert!(pref.contains(r#"key="speed_unit_pref""#));
+        assert!(pref.contains(r#"Dynamic"#));
+        assert!(PDOK_LUCHTFOTO_XML.contains("service.pdok.nl"));
+        assert!(PDOK_BRT_XML.contains("service.pdok.nl"));
+    }
 }
