@@ -158,6 +158,9 @@ struct Voorkeur {
     /// Gekleurde iconen als standaard (`true`); `false` = rustigere grijze iconen.
     #[serde(default = "default_true")]
     kleur_iconen: bool,
+    /// Spelerspagina: `true` = moderne kaarten-grid, `false` = compacte lijst.
+    #[serde(default = "default_true")]
+    speler_kaarten: bool,
     /// Eenvoudige weergave (alleen dagelijkse tabs) i.p.v. volledig sysadmin/dev-menu.
     basis_modus: bool,
 }
@@ -177,6 +180,7 @@ impl Default for Voorkeur {
             kleurthema: String::new(),
             overzicht_grid: Vec::new(),
             kleur_iconen: true,
+            speler_kaarten: true,
             basis_modus: false,
         }
     }
@@ -1438,7 +1442,12 @@ impl App {
         let p = crate::stijl::Palet::van(ui);
         egui::Area::new(egui::Id::unique("kaartknoppen")).fixed_pos(rect.left_top() + egui::vec2(8.0, 8.0)).show(ui.ctx(), |ui| {
             let max_w = (rect.width() - 16.0).max(200.0);
-            egui::Frame::popup(ui.style()).inner_margin(6).corner_radius(egui::CornerRadius::same(8)).show(ui, |ui| {
+            egui::Frame::popup(ui.style())
+                .fill(p.vlak)
+                .stroke(egui::Stroke::new(1.0, p.rand))
+                .inner_margin(6)
+                .corner_radius(egui::CornerRadius::same(p.radius))
+                .show(ui, |ui| {
                 ui.set_max_width(max_w);
                 if smal {
                     ui.horizontal(|ui| {
@@ -2038,6 +2047,12 @@ impl App {
             sort_knop(ui, &mut self.speler_sort, 5, "actief");
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 crate::stijl::badge(ui, &format!("{} {}", users.len(), t("spelers")), p.zacht, p.vlak2);
+                if ui.add(fastframe_ui::Button::new(format!("{} {}", egui_phosphor::regular::LIST, t("Lijst"))).small().selected(!self.v.speler_kaarten)).clicked() {
+                    self.v.speler_kaarten = false;
+                }
+                if ui.add(fastframe_ui::Button::new(format!("{} {}", egui_phosphor::regular::SQUARES_FOUR, t("Kaarten"))).small().selected(self.v.speler_kaarten)).clicked() {
+                    self.v.speler_kaarten = true;
+                }
             });
         });
         ui.add_space(4.0);
@@ -2056,9 +2071,165 @@ impl App {
             if users.is_empty() {
                 crate::stijl::lege_staat(ui, egui_phosphor::regular::USERS_THREE, t("Geen spelers gevonden"), t("Pas je zoekterm aan of voeg spelers toe."));
             }
+            if self.v.speler_kaarten && !users.is_empty() {
+                let avail_w = ui.available_width();
+                let kols = if avail_w >= 1100.0 {
+                    4
+                } else if avail_w >= 800.0 {
+                    3
+                } else if avail_w >= 520.0 {
+                    2
+                } else {
+                    1
+                };
+                for rij in users.chunks(kols) {
+                    ui.columns(kols, |cols| {
+                        for (i, u) in rij.iter().enumerate() {
+                            let ui = &mut cols[i];
+                            let online = online_users.contains(&u.username);
+                            let open = self.speler_open.as_deref() == Some(u.username.as_str());
+                            let sp = self.speler_profielen.get(&u.username);
+                            let banner_basis = if !u.active {
+                                p.rood
+                            } else if u.role == "server_admin" {
+                                p.accent
+                            } else if let Some(g) = u.groups.first() {
+                                kaart::team_kleur(g)
+                            } else if online {
+                                p.groen
+                            } else {
+                                p.blauw
+                            };
+                            let fallback_kleur = if u.role == "server_admin" {
+                                "#f2a541"
+                            } else if u.groups.iter().any(|g| g.eq_ignore_ascii_case("blauw")) {
+                                "#4aa3df"
+                            } else if u.groups.iter().any(|g| g.eq_ignore_ascii_case("rood")) {
+                                "#e5534b"
+                            } else if online {
+                                "#7fb069"
+                            } else {
+                                "#5b6770"
+                            };
+                            let av_kleur = sp.map(|x| x.avatar_kleur.as_str()).filter(|k| !k.is_empty()).unwrap_or(fallback_kleur);
+                            let av_naam = sp.map(|x| x.display.as_str()).filter(|d| !d.is_empty()).unwrap_or(u.username.as_str());
+                            let r = p.radius;
+                            let rand = if open { p.accent } else { p.rand };
+                            egui::Frame::new()
+                                .fill(p.vlak)
+                                .stroke(egui::Stroke::new(if open { 1.5 } else { 1.0 }, rand))
+                                .corner_radius(egui::CornerRadius::same(r))
+                                .show(ui, |ui| {
+                                    ui.set_width(ui.available_width());
+                                    // Top banner (inspiratie: visuele kaartheader)
+                                    let (banner_rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 82.0), egui::Sense::hover());
+                                    ui.painter().rect_filled(
+                                        banner_rect,
+                                        egui::CornerRadius { nw: r, ne: r, sw: 0, se: 0 },
+                                        p.vlak2.lerp_to_gamma(banner_basis, if p.donker { 0.28 } else { 0.16 }),
+                                    );
+                                    // Status stip linksboven in banner
+                                    let st_kleur = if !u.active { p.rood } else if online { p.groen } else { p.zacht };
+                                    ui.painter().circle_filled(banner_rect.left_top() + egui::vec2(12.0, 12.0), 4.5, st_kleur);
+                                    if sp.is_some_and(|x| x.publiek) {
+                                        ui.painter().text(
+                                            banner_rect.right_top() + egui::vec2(-10.0, 12.0),
+                                            egui::Align2::RIGHT_CENTER,
+                                            egui_phosphor::regular::GLOBE,
+                                            egui::FontId::proportional(14.0),
+                                            p.groen,
+                                        );
+                                    }
+                                    // Gecentreerde avatar in banner
+                                    let av_rect = egui::Rect::from_center_size(banner_rect.center(), egui::vec2(52.0, 52.0));
+                                    ui.scope_builder(egui::UiBuilder::new().max_rect(av_rect), |ui| {
+                                        profiel::avatar_cirkel(ui, av_naam, av_kleur, 52.0);
+                                    });
+                                    // Inhoud onder banner
+                                    egui::Frame::new().inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+                                        // Meta-regel: locatie/team links, icoonacties rechts
+                                        ui.horizontal(|ui| {
+                                            let team_lbl = if u.groups.is_empty() {
+                                                if online { t("Online") } else { t("Offline") }
+                                            } else {
+                                                u.groups[0].as_str()
+                                            };
+                                            ui.label(RichText::new(format!("{} {team_lbl}", egui_phosphor::regular::MAP_PIN)).small().color(p.zacht));
+                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                if ui.small_button(egui_phosphor::regular::IDENTIFICATION_CARD).on_hover_text(t("Spelerkaart / profiel bekijken")).clicked() {
+                                                    self.profiel_open = Some(u.username.clone());
+                                                    self.profiel_bekijk = None;
+                                                    self.net.get(&format!("/api/spelerprofielen/{}", u.username), Msg::BekijkProfiel);
+                                                }
+                                                let trigger = ui.small_button(egui_phosphor::regular::DOTS_THREE).on_hover_text(t("Bewerken"));
+                                                fastframe_ui::Menu::new()
+                                                    .id(egui::Id::unique(("card-edit-menu", &u.username)))
+                                                    .width(210.0)
+                                                    .show(&trigger, |menu| {
+                                                        menu.header(&u.username, Some(if u.role == "kijker" { t("kijker") } else { u.role.as_str() }));
+                                                        if menu.add(fastframe_ui::MenuItem::new(format!("{} {}", egui_phosphor::regular::QR_CODE, t("QR / koppelen")))).clicked() {
+                                                            acties.push(("KOPPEL".into(), u.username.clone(), None, String::new()));
+                                                        }
+                                                        if menu.add(fastframe_ui::MenuItem::new(format!("{} {}", egui_phosphor::regular::PENCIL_SIMPLE, t("Hernoemen")))).clicked() {
+                                                            acties.push(("HERNOEM".into(), u.username.clone(), None, String::new()));
+                                                        }
+                                                        if menu.add(fastframe_ui::MenuItem::new(format!("{} {}", egui_phosphor::regular::KEY, t("Nieuw wachtwoord")))).clicked() {
+                                                            acties.push(("PASSWORD".into(), u.username.clone(), None, String::new()));
+                                                        }
+                                                        if u.username != me {
+                                                            menu.separator();
+                                                            if menu.add(fastframe_ui::MenuItem::new(format!("{} {}", egui_phosphor::regular::TRASH, t("Verwijderen"))).destructive()).clicked() {
+                                                                vraag = Some((u.username.clone(), tf("{} verwijderen? Certificaten worden ingetrokken en de telefoon wordt verbroken.", &[&u.username])));
+                                                            }
+                                                        }
+                                                    });
+                                            });
+                                        });
+                                        ui.add_space(4.0);
+                                        // Naam + @handle
+                                        ui.label(RichText::new(av_naam).size(16.0).strong().color(if u.active { p.tekst } else { p.zacht }));
+                                        if av_naam != u.username {
+                                            ui.label(RichText::new(format!("@{}", u.username)).small().monospace().color(p.zacht));
+                                        }
+                                        ui.add_space(4.0);
+                                        // Rol & team-badges
+                                        ui.horizontal_wrapped(|ui| {
+                                            crate::stijl::rol_badge(ui, &u.role);
+                                            if let Some(rl) = sp.map(|x| x.rol_voorkeur.as_str()).filter(|r| !r.is_empty()) {
+                                                crate::stijl::rol_badge(ui, rl);
+                                            }
+                                            if !u.active {
+                                                crate::stijl::badge(ui, "UIT", Color32::WHITE, p.rood);
+                                            }
+                                        });
+                                        // Replica & bio snippet
+                                        if let Some(sp) = sp {
+                                            if !sp.replica.is_empty() {
+                                                ui.add_space(4.0);
+                                                ui.label(RichText::new(format!("{} {}", egui_phosphor::regular::CROSSHAIR, sp.replica)).small().strong().color(p.accent));
+                                            }
+                                            if !sp.bio.is_empty() {
+                                                let kort: String = sp.bio.chars().take(68).collect();
+                                                ui.label(RichText::new(if sp.bio.chars().count() > 68 { format!("{kort}…") } else { kort }).small().color(p.zacht));
+                                            }
+                                        }
+                                        ui.add_space(6.0);
+                                        if ui.add(fastframe_ui::Button::new(if open { t("Sluit") } else { t("Opties") }).small().selected(open)).clicked() {
+                                            self.speler_open = if open { None } else { Some(u.username.clone()) };
+                                        }
+                                    });
+                                });
+                        }
+                    });
+                    ui.add_space(10.0);
+                }
+            }
             for u in &users {
-                let online = online_users.contains(&u.username);
                 let open = self.speler_open.as_deref() == Some(u.username.as_str());
+                if self.v.speler_kaarten && !open {
+                    continue;
+                }
+                let online = online_users.contains(&u.username);
                 let accent = if !u.active {
                     Some(p.rood)
                 } else if online {
@@ -4492,7 +4663,7 @@ impl eframe::App for App {
                                         ("systeem", egui_phosphor::regular::CIRCLE_HALF, "Volg systeemthema"),
                                     ] {
                                         let actief = *th == val || (val == "donker" && th.is_empty());
-                                        let b = egui::Button::new(icoon).fill(if actief { p.accent_bg } else { Color32::TRANSPARENT });
+                                        let b = egui::Button::new(icoon).fill(if actief { p.accent_bg } else { Color32::TRANSPARENT }).min_size(egui::vec2(28.0, 24.0));
                                         if ui.add(b).on_hover_text(t(tip)).clicked() {
                                             *th = val.into();
                                             ctx.set_theme(match val {
@@ -4506,16 +4677,17 @@ impl eframe::App for App {
                                         if ui.small_button(egui_phosphor::regular::CARET_DOUBLE_LEFT).on_hover_text(t("Navigatie inklappen")).clicked() {
                                             self.v.nav_compact = true;
                                         }
-                                        if self.admin() {
-                                            let lbl = if self.v.basis_modus { "Basis" } else { "Pro" };
-                                            let btn = egui::Button::new(RichText::new(lbl).small().color(if self.v.basis_modus { p.groen } else { p.accent }))
-                                                .fill(if self.v.basis_modus { p.vlak2 } else { p.accent_bg });
-                                            if ui.add(btn).on_hover_text(t("Wissel tussen Basis (eenvoudig) en Pro (alles voor beheer/IT/dev)")).clicked() {
-                                                self.v.basis_modus = !self.v.basis_modus;
-                                            }
-                                        }
                                     });
                                 });
+                                if self.admin() {
+                                    ui.horizontal(|ui| {
+                                        let lbl = if self.v.basis_modus { "Basis" } else { "Pro" };
+                                        let btn = fastframe_ui::Button::new(lbl).small().selected(!self.v.basis_modus);
+                                        if ui.add(btn).on_hover_text(t("Wissel tussen Basis (eenvoudig) en Pro (alles voor beheer/IT/dev)")).clicked() {
+                                            self.v.basis_modus = !self.v.basis_modus;
+                                        }
+                                    });
+                                }
                             }
                             ui.separator();
                             self.nav_knop(ui, Tab::Account, compact);
