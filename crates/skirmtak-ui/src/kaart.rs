@@ -76,8 +76,10 @@ pub fn kant_kleur(k: Option<char>) -> Color32 {
 
 fn label(p: &egui::Painter, pos: Pos2, t: &str, k: Color32) {
     let f = FontId::proportional(12.0);
-    p.text(pos + egui::vec2(1.0, 1.0), Align2::LEFT_CENTER, t, f.clone(), Color32::from_black_alpha(220));
-    p.text(pos, Align2::LEFT_CENTER, t, f, k);
+    let galley = p.layout_no_wrap(t.to_string(), f, k);
+    let rect = Align2::LEFT_CENTER.anchor_size(pos, galley.size()).expand2(egui::vec2(5.0, 2.0));
+    p.rect_filled(rect, egui::CornerRadius::same(4), Color32::from_black_alpha(180));
+    p.galley(rect.min + egui::vec2(5.0, 2.0), galley, k);
 }
 
 fn vlak(p: &egui::Painter, pts: &[Pos2], vul: Color32) {
@@ -129,16 +131,39 @@ impl Plugin for Lagen<'_> {
 
         if self.toon_velden {
             let zoom = mem.zoom();
-            for v in self.velden {
-                if !v.vlak.is_empty() && zoom > 12.0 {
-                    let pts: Vec<Pos2> = v.vlak.iter().map(|c| p(c[1], c[0])).collect();
-                    vlak(&painter, &pts, Color32::from_rgba_unmultiplied(255, 200, 0, 25));
-                    painter.add(Shape::closed_line(pts, Stroke::new(2.0, Color32::from_rgb(255, 200, 0))));
+            if zoom < 10.5 {
+                // Cluster velden op lage zoom zodat de kaart overzichtelijk blijft.
+                const CEL: f32 = 46.0;
+                let mut clusters: HashMap<(i32, i32), (Pos2, usize, bool)> = HashMap::new();
+                for v in self.velden {
+                    let c = p(v.lat, v.lon);
+                    let key = ((c.x / CEL).floor() as i32, (c.y / CEL).floor() as i32);
+                    let entry = clusters.entry(key).or_insert((Pos2::ZERO, 0, false));
+                    let n = entry.1 as f32;
+                    entry.0 = egui::pos2((entry.0.x * n + c.x) / (n + 1.0), (entry.0.y * n + c.y) / (n + 1.0));
+                    entry.1 += 1;
+                    entry.2 |= v.actief();
                 }
-                let c = p(v.lat, v.lon);
-                let k = if v.actief() { Color32::from_rgb(255, 200, 0) } else { Color32::GRAY };
-                painter.circle(c, 4.0, k, Stroke::new(1.0, Color32::BLACK));
-                if zoom > 9.0 {
+                for (pos, n, actief) in clusters.into_values() {
+                    let k = if actief { Color32::from_rgb(242, 165, 65) } else { Color32::GRAY };
+                    if n == 1 {
+                        painter.circle(pos, 4.5, k, Stroke::new(1.2, Color32::BLACK));
+                    } else {
+                        let r = 10.0 + (n as f32).sqrt().min(6.0);
+                        painter.circle(pos, r, k.gamma_multiply(0.92), Stroke::new(1.5, Color32::from_black_alpha(200)));
+                        painter.text(pos, Align2::CENTER_CENTER, n.to_string(), FontId::proportional(11.5), Color32::from_rgb(20, 16, 10));
+                    }
+                }
+            } else {
+                for v in self.velden {
+                    if !v.vlak.is_empty() && zoom > 12.0 {
+                        let pts: Vec<Pos2> = v.vlak.iter().map(|c| p(c[1], c[0])).collect();
+                        vlak(&painter, &pts, Color32::from_rgba_unmultiplied(255, 200, 0, 25));
+                        painter.add(Shape::closed_line(pts, Stroke::new(2.0, Color32::from_rgb(255, 200, 0))));
+                    }
+                    let c = p(v.lat, v.lon);
+                    let k = if v.actief() { Color32::from_rgb(255, 200, 0) } else { Color32::GRAY };
+                    painter.circle(c, 4.5, k, Stroke::new(1.0, Color32::BLACK));
                     label(&painter, c + egui::vec2(7.0, 0.0), &v.naam, k);
                 }
             }
@@ -182,27 +207,57 @@ impl Plugin for Lagen<'_> {
             }
             kandidaat(pos, &c.uid);
         }
-        // spelers
-        for c in self.units.values().filter(|c| is_speler(c)) {
-            let k = team_kleur(c.team.as_deref().unwrap_or(""));
-            let oud = stale(c);
-            if self.toon_sporen {
-                if let Some(sp) = self.sporen.get(&c.uid).filter(|s| s.len() > 1) {
-                    painter.add(Shape::line(sp.iter().map(|q| p(q[1], q[0])).collect(), Stroke::new(2.0, k.gamma_multiply(0.55))));
+        // spelers (met clustering op lage zoom en SOS-badge)
+        if mem.zoom() < 13.0 {
+            const CEL: f32 = 40.0;
+            let mut clusters: HashMap<(i32, i32), (Pos2, usize, bool, Color32)> = HashMap::new();
+            for c in self.units.values().filter(|c| is_speler(c)) {
+                let pos = p(c.lat, c.lon);
+                let k = if stale(c) { Color32::from_gray(120) } else { team_kleur(c.team.as_deref().unwrap_or("")) };
+                let sos = c.emergency.as_ref().is_some_and(|e| !e.1) && !stale(c);
+                let key = ((pos.x / CEL).floor() as i32, (pos.y / CEL).floor() as i32);
+                let entry = clusters.entry(key).or_insert((Pos2::ZERO, 0, false, k));
+                let n = entry.1 as f32;
+                entry.0 = egui::pos2((entry.0.x * n + pos.x) / (n + 1.0), (entry.0.y * n + pos.y) / (n + 1.0));
+                entry.1 += 1;
+                entry.2 |= sos;
+            }
+            for (pos, n, sos, k) in clusters.into_values() {
+                if n == 1 {
+                    painter.circle(pos, 7.0, k, Stroke::new(2.0, Color32::WHITE));
+                } else {
+                    let r = 12.0 + (n as f32).sqrt().min(7.0);
+                    painter.circle(pos, r, k, Stroke::new(2.0, Color32::WHITE));
+                    painter.text(pos, Align2::CENTER_CENTER, n.to_string(), FontId::proportional(12.0), Color32::WHITE);
+                }
+                if sos {
+                    let b = pos + egui::vec2(10.0, -10.0);
+                    painter.circle(b, 7.0, Color32::from_rgb(229, 83, 75), Stroke::new(1.5, Color32::WHITE));
+                    painter.text(b, Align2::CENTER_CENTER, "!", FontId::proportional(11.0), Color32::WHITE);
                 }
             }
-            let pos = p(c.lat, c.lon);
-            let kleur = if oud { Color32::from_gray(120) } else { k };
-            if let Some(koers) = c.course {
-                let r = (koers as f32).to_radians();
-                let punt = pos + egui::vec2(r.sin(), -r.cos()) * 16.0;
-                painter.line_segment([pos, punt], Stroke::new(3.0, Color32::BLACK));
-                painter.line_segment([pos, punt], Stroke::new(1.8, kleur));
+        } else {
+            for c in self.units.values().filter(|c| is_speler(c)) {
+                let k = team_kleur(c.team.as_deref().unwrap_or(""));
+                let oud = stale(c);
+                if self.toon_sporen {
+                    if let Some(sp) = self.sporen.get(&c.uid).filter(|s| s.len() > 1) {
+                        painter.add(Shape::line(sp.iter().map(|q| p(q[1], q[0])).collect(), Stroke::new(2.0, k.gamma_multiply(0.55))));
+                    }
+                }
+                let pos = p(c.lat, c.lon);
+                let kleur = if oud { Color32::from_gray(120) } else { k };
+                if let Some(koers) = c.course {
+                    let r = (koers as f32).to_radians();
+                    let punt = pos + egui::vec2(r.sin(), -r.cos()) * 16.0;
+                    painter.line_segment([pos, punt], Stroke::new(3.0, Color32::BLACK));
+                    painter.line_segment([pos, punt], Stroke::new(1.8, kleur));
+                }
+                let gekozen = self.gekozen.as_deref() == Some(&c.uid);
+                painter.circle(pos, if gekozen { 9.0 } else { 7.0 }, kleur, Stroke::new(if gekozen { 3.0 } else { 2.0 }, Color32::WHITE));
+                label(&painter, pos + egui::vec2(11.0, -1.0), c.callsign.as_deref().unwrap_or("?"), if oud { Color32::GRAY } else { Color32::WHITE });
+                kandidaat(pos, &c.uid);
             }
-            let gekozen = self.gekozen.as_deref() == Some(&c.uid);
-            painter.circle(pos, if gekozen { 9.0 } else { 7.0 }, kleur, Stroke::new(if gekozen { 3.0 } else { 2.0 }, Color32::WHITE));
-            label(&painter, pos + egui::vec2(11.0, -1.0), c.callsign.as_deref().unwrap_or("?"), if oud { Color32::GRAY } else { Color32::WHITE });
-            kandidaat(pos, &c.uid);
         }
         // noodmeldingen: pulserende ring
         for c in self.units.values().filter(|c| c.emergency.as_ref().is_some_and(|e| !e.1) && !stale(c)) {

@@ -6,6 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+[ -f crates/skirmtak/flows-ui/ui_static.tar.zst ] || scripts/flows-ui.sh
 cargo test -q -p skirmtak
 cargo build --release -p skirmtak-ui --target wasm32-unknown-unknown
 rm -rf crates/skirmtak-ui/dist && mkdir -p crates/skirmtak-ui/dist

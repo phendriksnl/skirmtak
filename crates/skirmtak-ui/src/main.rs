@@ -13,6 +13,7 @@ mod i18n;
 mod kaart;
 mod net;
 mod qr;
+mod stijl;
 mod velden;
 mod wizard;
 

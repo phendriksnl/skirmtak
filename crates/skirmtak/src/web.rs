@@ -20,7 +20,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 pub const HQ_UID: &str = "SKIRMTAK-HQ";
-const COOKIE: &str = "pp_sessie";
+pub(crate) const COOKIE: &str = "pp_sessie";
 
 #[derive(rust_embed::RustEmbed)]
 #[folder = "../skirmtak-ui/dist"]
@@ -62,6 +62,11 @@ fn user_from_headers(app: &App, headers: &HeaderMap) -> Option<User> {
         }
     }
     None
+}
+
+/// Logged-in user from cookie/header, or `?token=`.
+pub fn user_for(app: &App, headers: &HeaderMap, query: Option<&str>) -> Option<User> {
+    user_from_headers(app, headers).or_else(|| user_from_query(app, query))
 }
 
 /// `?token=` (sessie) voor WebSockets en downloadlinks, waar geen header mee kan.

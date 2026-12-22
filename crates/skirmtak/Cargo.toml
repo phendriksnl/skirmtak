@@ -55,8 +55,20 @@ ureq = { version = "2", default-features = false, features = ["tls"] }
 # USB-serieel naar Meshtastic-nodes; zonder libudev (statisch, musl)
 serialport = { version = "4", default-features = false }
 ruzstd = "0.9.1"
+# Flows (feature "flows"): EdgeLink, Node-RED reimplemented in Rust (Apache-2.0, github.com/oldrev/edgelinkd).
+# Our fork has the small patches SkirmTAK needs (branch skirmtak, offered upstream). To work on a local checkout,
+# see docs/FLOWS.md ([patch] in .cargo/config.toml).
+edgelink-core = { git = "https://github.com/phendriksnl/edgelinkd", rev = "2eb6696b9016f90be4f9fb4a1cf46f423cb8f691", optional = true }
+edgelink-web = { git = "https://github.com/phendriksnl/edgelinkd", rev = "2eb6696b9016f90be4f9fb4a1cf46f423cb8f691", optional = true }
+config = { version = "0.15", default-features = false, features = ["toml"], optional = true }
+tar = { version = "0.4", default-features = false, optional = true }
+tokio-util = { version = "0.7", optional = true }
 aes = "0.8"
 ctr = "0.9"
+
+[features]
+default = ["flows"]
+flows = ["dep:edgelink-core", "dep:edgelink-web", "dep:config", "dep:tar", "dep:tokio-util"]
 
 [dev-dependencies]
 tempfile = "3"
