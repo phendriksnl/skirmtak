@@ -405,6 +405,7 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
         pmr::spawn(app.clone());
         video::spawn(app.clone());
         federatie::spawn(app.clone());
+        mavlink::spawn_if_configured(app.clone());
         events::spawn(app.clone());
         #[cfg(feature = "rhai")]
         scripts::start(app.clone()).await?;
