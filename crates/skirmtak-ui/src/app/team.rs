@@ -350,7 +350,7 @@ impl App {
             }
             if ui.button(t("📋 bericht kopiëren")).clicked() {
                 ui.ctx().copy_text(tekst.clone());
-                self.melding = Some((t("bericht gekopieerd: plak het in de groepsapp").into(), false, ui.input(|i| i.time) + 3.0));
+                self.melden(t("bericht gekopieerd: plak het in de groepsapp"), false, ui.ctx());
             }
             let l = match skirm {
                 Some(s) => format!("{link}/{}", s.id),
@@ -358,7 +358,7 @@ impl App {
             };
             if ui.small_button(t("🔗 link")).on_hover_text(&l).clicked() {
                 ui.ctx().copy_text(l);
-                self.melding = Some((t("link gekopieerd").into(), false, ui.input(|i| i.time) + 3.0));
+                self.melden(t("link gekopieerd"), false, ui.ctx());
             }
             if skirm.is_none() && self.admin() && ui.small_button(t("🔄 nieuwe link")).on_hover_text(t("de oude link werkt dan niet meer (bijv. als hij buiten het team terechtkwam)")).clicked() {
                 self.vraag = Some((t("Nieuwe deellink?").into(), t("De oude link werkt dan niet meer; deel daarna de nieuwe in de groep.").into(), Box::new(|a: &App| a.actie("POST", "/api/team/deellink", None, t("nieuwe deellink gemaakt"), Some(Tab::Team)))));

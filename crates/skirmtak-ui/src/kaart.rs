@@ -76,8 +76,10 @@ pub fn kant_kleur(k: Option<char>) -> Color32 {
 
 fn label(p: &egui::Painter, pos: Pos2, t: &str, k: Color32) {
     let f = FontId::proportional(12.0);
-    p.text(pos + egui::vec2(1.0, 1.0), Align2::LEFT_CENTER, t, f.clone(), Color32::from_black_alpha(220));
-    p.text(pos, Align2::LEFT_CENTER, t, f, k);
+    let galley = p.layout_no_wrap(t.to_string(), f, k);
+    let rect = Align2::LEFT_CENTER.anchor_size(pos, galley.size()).expand2(egui::vec2(5.0, 2.0));
+    p.rect_filled(rect, egui::CornerRadius::same(4), Color32::from_black_alpha(180));
+    p.galley(rect.min + egui::vec2(5.0, 2.0), galley, k);
 }
 
 fn vlak(p: &egui::Painter, pts: &[Pos2], vul: Color32) {
