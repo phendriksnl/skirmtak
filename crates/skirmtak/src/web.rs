@@ -1122,13 +1122,18 @@ a{{color:#9aa6ae;font-size:13px;display:inline-block;margin-top:14px}}
 <a href="/">← Terug naar webapp</a>
 <script>
 const fi = document.getElementById('f'), pr = document.getElementById('prev'), msg = document.getElementById('msg');
+const params = new URLSearchParams(location.search);
+const tok = params.get('token') || '';
+if (tok) {{ history.replaceState(null, '', location.pathname); }}
 fi.onchange = () => {{ if (fi.files[0]) {{ pr.src = URL.createObjectURL(fi.files[0]); pr.style.display='block'; }} }};
 async function up(){{
   const file = fi.files[0]; if (!file) return;
   if (file.size > 1048576) {{ msg.style.color='#e5534b'; msg.textContent='Bestand is groter dan 1 MB.'; return; }}
   msg.style.color='#9aa6ae'; msg.textContent='Uploaden…';
   const buf = await file.arrayBuffer();
-  const r = await fetch('/api/me/avatar', {{ method:'POST', headers:{{'Content-Type': file.type || 'image/jpeg'}}, body: buf }});
+  const headers = {{'Content-Type': file.type || 'image/jpeg'}};
+  if (tok) headers['Authorization'] = 'Bearer ' + tok;
+  const r = await fetch('/api/me/avatar', {{ method:'POST', credentials:'same-origin', headers, body: buf }});
   const d = await r.json().catch(()=>({{}}));
   if (r.ok) {{ msg.style.color='#7fb069'; msg.textContent='Opgeslagen! Je nieuwe avatar staat live.'; }}
   else {{ msg.style.color='#e5534b'; msg.textContent=d.error || 'Mislukt (log eerst in).'; }}

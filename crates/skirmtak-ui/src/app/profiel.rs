@@ -125,7 +125,7 @@ impl App {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(url.clone()));
                 }
                 if ui.button(format!("{} {}", egui_phosphor::regular::CAMERA, t("Foto kiezen"))).on_hover_text(t("Mobielvriendelijke pagina om een PNG/JPG/WebP-foto te uploaden")).clicked() {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(format!("{}/avatar", self.net.basis)));
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/avatar")));
                 }
                 if ui.button(format!("{} {}", egui_phosphor::regular::WHATSAPP_LOGO, "WhatsApp")).on_hover_text(t("Deel je spelerkaart via WhatsApp (met preview)")).clicked() {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(wa_url));
