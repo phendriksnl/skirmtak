@@ -37,6 +37,37 @@ enum AvatarStaat {
     Fout,
 }
 
+/// Wachtrij voor gedecodeerde avatar-afbeeldingen zodat we nooit `ctx.data_mut` of
+/// `ctx.load_texture` aanroepen vanuit een `ehttp`-callback (voorkomt wasm parking_lot panic).
+fn avatar_inbox() -> &'static std::sync::Mutex<Vec<(String, Option<egui::ColorImage>)>> {
+    static INBOX: std::sync::OnceLock<std::sync::Mutex<Vec<(String, Option<egui::ColorImage>)>>> = std::sync::OnceLock::new();
+    INBOX.get_or_init(|| std::sync::Mutex::new(Vec::new()))
+}
+
+/// Verwerk eventueel gereedgekomen avatar-downloads op de normale UI-thread.
+fn verwerk_avatar_inbox(ctx: &egui::Context, cache_id: egui::Id) {
+    let klaar: Vec<(String, Option<egui::ColorImage>)> = {
+        let Ok(mut q) = avatar_inbox().try_lock() else { return };
+        if q.is_empty() {
+            return;
+        }
+        std::mem::take(&mut *q)
+    };
+    for (key, img) in klaar {
+        let staat = match img {
+            Some(color_img) => {
+                let tex = ctx.load_texture(format!("av-{key}"), color_img, egui::TextureOptions::LINEAR);
+                AvatarStaat::Klaar(tex)
+            }
+            None => AvatarStaat::Fout,
+        };
+        ctx.data_mut(|d| {
+            let m = d.get_temp_mut_or_default::<std::collections::HashMap<String, AvatarStaat>>(cache_id);
+            m.insert(key, staat);
+        });
+    }
+}
+
 /// Zet een geladen PNG/JPEG/WebP-afbeelding om in een rond uitgesneden 128×128 RGBA-textuur.
 fn rond_avatar_image(bytes: &[u8]) -> Option<egui::ColorImage> {
     let img = image::load_from_memory(bytes).ok()?;
@@ -80,6 +111,7 @@ pub fn avatar_foto(ui: &mut egui::Ui, basis: &str, url: &str, tekst: &str, kleur
         format!("{basis}{url}")
     };
     let cache_id = egui::Id::unique("skirmtak-avatar-cache");
+    verwerk_avatar_inbox(ui.ctx(), cache_id);
     let staat = ui.ctx().data(|d| {
         d.get_temp::<std::collections::HashMap<String, AvatarStaat>>(cache_id)
             .and_then(|m| m.get(&full_url).cloned())
@@ -104,18 +136,9 @@ pub fn avatar_foto(ui: &mut egui::Ui, basis: &str, url: &str, tekst: &str, kleur
             let key = full_url.clone();
             ehttp::fetch(ehttp::Request::get(full_url), move |resp| {
                 let img = resp.ok().filter(|r| r.ok).and_then(|r| rond_avatar_image(&r.bytes));
-                ctx.data_mut(|d| {
-                    let m = d.get_temp_mut_or_default::<std::collections::HashMap<String, AvatarStaat>>(cache_id);
-                    match img {
-                        Some(color_img) => {
-                            let tex = ctx.load_texture(format!("av-{key}"), color_img, egui::TextureOptions::LINEAR);
-                            m.insert(key, AvatarStaat::Klaar(tex));
-                        }
-                        None => {
-                            m.insert(key, AvatarStaat::Fout);
-                        }
-                    }
-                });
+                if let Ok(mut q) = avatar_inbox().lock() {
+                    q.push((key, img));
+                }
                 ctx.request_repaint();
             });
             avatar_cirkel(ui, tekst, kleur_hex, diameter);
