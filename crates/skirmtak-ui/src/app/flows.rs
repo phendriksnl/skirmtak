@@ -1,9 +1,11 @@
 //! Tab Flows: the built-in flow editor (EdgeLink, Node-RED compatible) at `/flows/`.
 //!
-//! In the browser the editor is an `<iframe>` laid over the central panel; egui reserves the space and moves the
-//! iframe to it every frame. The iframe is hidden on other tabs and while an egui window is open (it would cover it).
+//! Uses `egui_webview` (built on egui 0.38's `EmbeddedView`): on the web it places an `<iframe>`
+//! *below* the egui canvas and punches a transparent hole for it, so modals, popups, tooltips
+//! and the notification bell naturally paint right over the Flows editor.
 
 use super::*;
+use egui_webview::{WebViewInstance, WebViewSource};
 
 impl App {
     pub(super) fn flows_tab(&mut self, ui: &mut egui::Ui) {
@@ -20,56 +22,31 @@ impl App {
             });
         });
         ui.add_space(4.0);
-        let rect = ui.available_rect_before_wrap();
-        ui.allocate_rect(rect, egui::Sense::hover());
-        self.flows_vak = Some(rect);
-        #[cfg(not(target_arch = "wasm32"))]
-        ui.put(rect, egui::Label::new(format!("{}/flows/", web_basis())));
-    }
 
-    /// After the frame: put the iframe on the reserved spot, or hide it.
-    pub(super) fn flows_iframe(&mut self, ctx: &egui::Context, venster_open: bool) {
-        let vak = self.flows_vak.take().filter(|_| !venster_open);
-        #[cfg(target_arch = "wasm32")]
-        {
-            let Some(doc) = web_sys::window().and_then(|w| w.document()) else { return };
-            let el = match doc.get_element_by_id("skirmtak-flows") {
-                Some(el) => el,
+        if self.flows_view.is_none() {
+            let src_url = match &self.v.token {
+                Some(tok) => format!("{}/flows/?token={tok}", web_basis()),
+                None => format!("{}/flows/", web_basis()),
+            };
+            match src_url.parse().ok().and_then(|u| {
+                WebViewInstance::new(ui.ctx(), egui::Id::unique("skirmtak-flows"), &WebViewSource::Url(u), &self.embedded_views).ok()
+            }) {
+                Some(mut v) => {
+                    // /flows/ is our own same-origin editor inside SkirmTAK (needs cookies + JS).
+                    v.set_trust(egui_webview::PageTrust::Full);
+                    self.flows_view = Some(v);
+                }
                 None => {
-                    let Some(r) = vak else { return };
-                    let Ok(el) = doc.create_element("iframe") else { return };
-                    let _ = el.set_attribute("id", "skirmtak-flows");
-                    let _ = el.set_attribute("title", "Flows");
-                    // the session token once in the URL; the server turns it into a cookie for /flows
-                    let src = match &self.v.token {
-                        Some(t) => format!("/flows/?token={t}"),
-                        None => "/flows/".into(),
-                    };
-                    let _ = el.set_attribute("src", &src);
-                    let Some(body) = doc.body() else { return };
-                    let _ = body.append_child(&el);
-                    let _ = r;
-                    el
+                    self.flows_fout = Some(src_url);
                 }
-            };
-            let stijl = match vak {
-                Some(r) => {
-                    let z = ctx.zoom_factor();
-                    format!(
-                        "position:fixed;border:0;z-index:10;background:#fff;left:{}px;top:{}px;width:{}px;height:{}px;",
-                        r.left() * z,
-                        r.top() * z,
-                        r.width() * z,
-                        r.height() * z
-                    )
-                }
-                None => "display:none;".into(),
-            };
-            if el.get_attribute("style").as_deref() != Some(stijl.as_str()) {
-                let _ = el.set_attribute("style", &stijl);
             }
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        let _ = (ctx, vak);
+
+        if let Some(view) = &mut self.flows_view {
+            view.ui(ui, ui.available_size());
+        } else {
+            let url = self.flows_fout.as_deref().unwrap_or("/flows/");
+            ui.hyperlink_to(t("↗ in een nieuw tabblad"), url);
+        }
     }
 }

@@ -283,8 +283,10 @@ pub struct App {
     volume: f32,
     player: Player,
     wachtwoord: (String, String),
-    /// Where the Flows iframe goes this frame (set by the tab).
-    flows_vak: Option<egui::Rect>,
+    /// Officiële egui 0.38 EmbeddedView-handle voor de Flows-editor.
+    embedded_views: eframe::EmbeddedViews,
+    flows_view: Option<egui_webview::WebViewInstance>,
+    flows_fout: Option<String>,
     /// Mobiel: zwevend lagenpaneel op de kaart open of dicht.
     kaart_lagen_open: bool,
     /// Zoek- en sorteerstaat voor Spelers, Verbindingen en Commandopost.
@@ -488,7 +490,9 @@ impl App {
             volume: 1.0,
             player: Player::new(),
             wachtwoord: Default::default(),
-            flows_vak: None,
+            embedded_views: cc.embedded_views().clone(),
+            flows_view: None,
+            flows_fout: None,
             kaart_lagen_open: false,
             speler_zoek: String::new(),
             speler_sort: (0, true),
@@ -3467,13 +3471,12 @@ impl eframe::App for App {
                 });
         }
         crate::stijl::toon_toasts(&ctx, &mut self.toasts);
-        // an egui window or popup open? Then the iframe (which lies on top of the canvas) must go away.
-        // Toasts float in a corner, so don't hide the whole Flows editor for a toast.
-        let toast_id = egui::Id::unique("skirmtak-toasts");
-        let venster_open = ctx.memory(|m| {
-            m.areas().visible_layer_ids().iter().any(|l| l.id != toast_id && matches!(l.order, egui::Order::Middle | egui::Order::Foreground))
-        });
-        self.flows_iframe(&ctx, venster_open);
+    }
+
+    fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
+        if let Some(v) = &mut self.flows_view {
+            v.place(ctx, &output.platform_output.embedded_views);
+        }
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
