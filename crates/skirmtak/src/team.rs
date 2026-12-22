@@ -515,6 +515,7 @@ fn herinneringen(app: &App, nu: NaiveDateTime) {
 pub fn routes() -> Router<Arc<App>> {
     Router::new()
         .route("/api/team", get(api_overzicht))
+        .route("/api/team/skirms.ics", get(api_ics))
         .route("/api/team/ophalen", post(api_ophalen))
         .route("/api/team/deellink", post(api_deellink))
         .route("/api/team/skirms", post(api_nieuw))
@@ -522,6 +523,34 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/api/team/skirms/{id}/status", post(api_status))
         .route("/api/team/skirms/{id}/stem", post(api_stem))
         .route("/api/team/skirms/{id}/rijder", post(api_rijder))
+}
+
+/// Open iCal-export (`.ics`, RFC 5545) van alle bevestigde skirms voor Google/Apple/Nextcloud Agenda.
+async fn api_ics(State(app): State<Arc<App>>) -> Response {
+    let o = overzicht(&app);
+    let mut ics = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//SkirmTAK//Team Agenda//NL\r\nCALSCALE:GREGORIAN\r\n");
+    for s in o.skirms.iter().filter(|s| s.status == "bevestigd") {
+        let dt = s.start.replace(['-', ':'], "");
+        let dtstart = if dt.len() >= 8 { dt[..8].to_string() } else { continue };
+        let clean = |x: &str| x.replace('\r', " ").replace('\n', " ").replace(',', "\\,").replace(';', "\\;");
+        ics.push_str(&format!(
+            "BEGIN:VEVENT\r\nUID:skirm-{}@{}\r\nDTSTART;VALUE=DATE:{dtstart}\r\nSUMMARY:{}\r\nLOCATION:{}\r\nDESCRIPTION:{}\r\nEND:VEVENT\r\n",
+            s.id,
+            app.cfg.hostname,
+            clean(&s.titel),
+            clean(&s.locatie),
+            clean(&s.notitie),
+        ));
+    }
+    ics.push_str("END:VCALENDAR\r\n");
+    (
+        [
+            (axum::http::header::CONTENT_TYPE, "text/calendar; charset=utf-8"),
+            (axum::http::header::CONTENT_DISPOSITION, "attachment; filename=\"skirmtak-skirms.ics\""),
+        ],
+        ics,
+    )
+        .into_response()
 }
 
 async fn api_overzicht(State(app): State<Arc<App>>, headers: axum::http::HeaderMap, Auth(u): Auth) -> Response {

@@ -838,6 +838,19 @@ impl Db {
         Ok(())
     }
 
+    /// Controleer of `user` een specifiek recht uit de `rol_rechten`-matrix heeft.
+    /// `server_admin` heeft altijd alle rechten.
+    pub fn mag(&self, user: &User, recht: &str) -> bool {
+        if user.is_server_admin() {
+            return true;
+        }
+        self.alle_rol_rechten()
+            .into_iter()
+            .find(|v| v["rol"].as_str() == Some(user.role.as_str()))
+            .and_then(|v| v[recht].as_bool())
+            .unwrap_or(false)
+    }
+
     pub fn seed_todo_als_leeg(&self) {
         let n: i64 = self.c().query_row("SELECT COUNT(*) FROM todo_items", [], |r| r.get(0)).unwrap_or(0);
         if n > 0 {
@@ -1001,6 +1014,13 @@ mod tests {
         db.set_rol_rechten("marshal", &serde_json::json!({"zie_alles": true, "omroep": true, "aanvragen": true, "spelers": false, "flows_scripts": false, "veld_koppelen": false, "mumble_admin": true})).unwrap();
         let m = db.alle_rol_rechten().into_iter().find(|v| v["rol"] == "marshal").unwrap();
         assert_eq!(m["aanvragen"], true);
+        let u_marshal = User { username: "m".into(), role: "marshal".into(), groups: vec![], active: true, created: String::new() };
+        let u_sa = User { username: "sa".into(), role: "server_admin".into(), groups: vec![], active: true, created: String::new() };
+        let u_user = User { username: "u".into(), role: "user".into(), groups: vec![], active: true, created: String::new() };
+        assert!(db.mag(&u_marshal, "aanvragen"));
+        assert!(!db.mag(&u_marshal, "server_beheer"));
+        assert!(db.mag(&u_sa, "server_beheer"));
+        assert!(!db.mag(&u_user, "spelers"));
         assert!(db.set_rol_rechten("onbekend", &serde_json::json!({})).is_err());
     }
 

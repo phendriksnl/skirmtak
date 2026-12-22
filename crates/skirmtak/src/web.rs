@@ -155,6 +155,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/me/password", post(my_password))
         .route("/api/me/profiel", get(my_profiel).put(set_my_profiel))
         .route("/api/me/avatar", post(upload_my_avatar).layer(axum::extract::DefaultBodyLimit::max(2 << 20)))
+        .route("/avatar", get(avatar_upload_html))
         .route("/api/avatar/{username}", get(serve_avatar))
         .route("/api/spelerprofielen", get(profielen_lijst))
         .route("/api/spelerprofielen/{username}", get(profiel_een).put(set_profiel_admin))
@@ -1092,6 +1093,48 @@ fn avatar_mime_ext(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
     }
 }
 
+/// Mobielvriendelijke pagina (`/avatar`) met `<input type="file">` om je eigen avatar-foto te uploaden.
+async fn avatar_upload_html(State(app): State<Arc<App>>) -> Response {
+    let srv = esc(&app.cfg.hostname);
+    let html = format!(
+        r#"<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Profielfoto uploaden · {srv}</title>
+<style>
+body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#12161a;color:#e3e7ea;font-family:system-ui,-apple-system,sans-serif;padding:20px}}
+.card{{width:100%;max-width:400px;background:#1b2228;border:1px solid #2e3a42;border-radius:14px;padding:24px;text-align:center}}
+h1{{margin:0 0 6px;font-size:20px;color:#f2a541}}
+p{{color:#9aa6ae;font-size:13.5px;margin:0 0 16px}}
+input[type=file]{{width:100%;background:#12161a;border:1px dashed #2e3a42;border-radius:10px;padding:18px 10px;color:#e3e7ea;box-sizing:border-box}}
+button{{margin-top:14px;width:100%;background:#f2a541;color:#1a1205;border:0;border-radius:8px;padding:11px;font-weight:700;font-size:14px;cursor:pointer}}
+#msg{{margin-top:12px;font-size:13px}}
+img{{width:96px;height:96px;border-radius:50%;object-fit:cover;border:2px solid #f2a541;margin:10px auto;display:none}}
+a{{color:#9aa6ae;font-size:13px;display:inline-block;margin-top:14px}}
+</style></head><body><div class="card">
+<h1>Profielfoto uploaden</h1>
+<p>Kies een PNG, JPEG of WebP (max. 1 MB). Zorg dat je ingelogd bent op {srv}.</p>
+<img id="prev" alt="preview">
+<input id="f" type="file" accept="image/png,image/jpeg,image/webp">
+<button onclick="up()">Uploaden</button>
+<div id="msg"></div>
+<a href="/">← Terug naar webapp</a>
+<script>
+const fi = document.getElementById('f'), pr = document.getElementById('prev'), msg = document.getElementById('msg');
+fi.onchange = () => {{ if (fi.files[0]) {{ pr.src = URL.createObjectURL(fi.files[0]); pr.style.display='block'; }} }};
+async function up(){{
+  const file = fi.files[0]; if (!file) return;
+  if (file.size > 1048576) {{ msg.style.color='#e5534b'; msg.textContent='Bestand is groter dan 1 MB.'; return; }}
+  msg.style.color='#9aa6ae'; msg.textContent='Uploaden…';
+  const buf = await file.arrayBuffer();
+  const r = await fetch('/api/me/avatar', {{ method:'POST', headers:{{'Content-Type': file.type || 'image/jpeg'}}, body: buf }});
+  const d = await r.json().catch(()=>({{}}));
+  if (r.ok) {{ msg.style.color='#7fb069'; msg.textContent='Opgeslagen! Je nieuwe avatar staat live.'; }}
+  else {{ msg.style.color='#e5534b'; msg.textContent=d.error || 'Mislukt (log eerst in).'; }}
+}}
+</script></div></body></html>"#
+    );
+    axum::response::Html(html).into_response()
+}
+
 async fn upload_my_avatar(State(app): State<Arc<App>>, Auth(u): Auth, body: axum::body::Bytes) -> Response {
     if body.is_empty() || body.len() > 1_048_576 {
         return bad("avatar moet tussen 1 byte en 1 MB groot zijn");
@@ -1484,11 +1527,17 @@ async fn nieuwe_aanvraag_api(State(app): State<Arc<App>>, Json(body): Json<serde
     }
 }
 
-async fn aanvragen_lijst(State(app): State<Arc<App>>, Admin(_a): Admin) -> Json<Vec<serde_json::Value>> {
-    Json(app.db.account_aanvragen())
+async fn aanvragen_lijst(State(app): State<Arc<App>>, Auth(u): Auth) -> Response {
+    if !app.db.mag(&u, "aanvragen") {
+        return err(StatusCode::FORBIDDEN, "geen recht voor aanvragen");
+    }
+    Json(app.db.account_aanvragen()).into_response()
 }
 
-async fn aanvraag_goedkeuren(State(app): State<Arc<App>>, Admin(a): Admin, Path(id): Path<i64>) -> Response {
+async fn aanvraag_goedkeuren(State(app): State<Arc<App>>, Auth(a): Auth, Path(id): Path<i64>) -> Response {
+    if !app.db.mag(&a, "aanvragen") {
+        return err(StatusCode::FORBIDDEN, "geen recht voor aanvragen");
+    }
     let Some((username, team, status)) = app.db.aanvraag_by_id(id) else {
         return err(StatusCode::NOT_FOUND, "aanvraag niet gevonden");
     };
@@ -1505,7 +1554,10 @@ async fn aanvraag_goedkeuren(State(app): State<Arc<App>>, Admin(a): Admin, Path(
     Json(json!({"ok": true, "username": username, "password": pw, "groups": groups})).into_response()
 }
 
-async fn aanvraag_afwijzen(State(app): State<Arc<App>>, Admin(a): Admin, Path(id): Path<i64>) -> Response {
+async fn aanvraag_afwijzen(State(app): State<Arc<App>>, Auth(a): Auth, Path(id): Path<i64>) -> Response {
+    if !app.db.mag(&a, "aanvragen") {
+        return err(StatusCode::FORBIDDEN, "geen recht voor aanvragen");
+    }
     let Some((username, _, _)) = app.db.aanvraag_by_id(id) else {
         return err(StatusCode::NOT_FOUND, "aanvraag niet gevonden");
     };
@@ -1658,6 +1710,9 @@ async fn publiek_pagina(State(app): State<Arc<App>>) -> Response {
     }
     let html = r#"<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Live stand · SkirmTAK</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="Live stand · SkirmTAK">
+<meta property="og:description" content="Privacyvriendelijk live overzicht van aantallen per team en sector (zonder exacte posities).">
 <style>body{margin:0;background:#12161a;color:#e3e7ea;font:16px/1.5 system-ui,sans-serif;padding:20px;max-width:720px;margin:auto}
 h1{margin:0 0 4px}h1 span{color:#f2a541}.sub{color:#9aa6ae;font-size:14px;margin:0 0 20px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
@@ -2031,7 +2086,10 @@ async fn pmr_listen(State(app): State<Arc<App>>, Admin(_): Admin, Query(q): Quer
 // ---------- Meshtastic ----------
 
 /// Spraakserver: kanalen en wie er in zit (iedereen die is ingelogd, ook kijkers).
-async fn mumble_move(State(app): State<Arc<App>>, Admin(a): Admin, Json(body): Json<serde_json::Value>) -> Response {
+async fn mumble_move(State(app): State<Arc<App>>, Auth(a): Auth, Json(body): Json<serde_json::Value>) -> Response {
+    if !app.db.mag(&a, "mumble_admin") {
+        return err(StatusCode::FORBIDDEN, "geen recht voor mumble-beheer");
+    }
     let Some(m) = &app.mumble else { return err(StatusCode::NOT_FOUND, "spraakserver staat uit") };
     let naam = body["name"].as_str().unwrap_or("");
     let Some(ch) = body["channel_id"].as_u64() else { return bad("channel_id ontbreekt") };
@@ -2043,7 +2101,10 @@ async fn mumble_move(State(app): State<Arc<App>>, Admin(a): Admin, Json(body): J
     }
 }
 
-async fn mumble_mute(State(app): State<Arc<App>>, Admin(a): Admin, Json(body): Json<serde_json::Value>) -> Response {
+async fn mumble_mute(State(app): State<Arc<App>>, Auth(a): Auth, Json(body): Json<serde_json::Value>) -> Response {
+    if !app.db.mag(&a, "mumble_admin") {
+        return err(StatusCode::FORBIDDEN, "geen recht voor mumble-beheer");
+    }
     let Some(m) = &app.mumble else { return err(StatusCode::NOT_FOUND, "spraakserver staat uit") };
     let naam = body["name"].as_str().unwrap_or("");
     let mute = body["mute"].as_bool().unwrap_or(false);
@@ -2056,7 +2117,10 @@ async fn mumble_mute(State(app): State<Arc<App>>, Admin(a): Admin, Json(body): J
     }
 }
 
-async fn mumble_kick(State(app): State<Arc<App>>, Admin(a): Admin, Json(body): Json<serde_json::Value>) -> Response {
+async fn mumble_kick(State(app): State<Arc<App>>, Auth(a): Auth, Json(body): Json<serde_json::Value>) -> Response {
+    if !app.db.mag(&a, "mumble_admin") {
+        return err(StatusCode::FORBIDDEN, "geen recht voor mumble-beheer");
+    }
     let Some(m) = &app.mumble else { return err(StatusCode::NOT_FOUND, "spraakserver staat uit") };
     let naam = body["name"].as_str().unwrap_or("");
     if m.admin_kick(naam) {

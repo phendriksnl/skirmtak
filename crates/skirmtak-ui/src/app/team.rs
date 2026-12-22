@@ -160,6 +160,11 @@ impl App {
                     self.team_ui.weergave = w;
                 }
             }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.small_button(format!("{} iCal (.ics)", egui_phosphor::regular::DOWNLOAD_SIMPLE)).on_hover_text(t("Download alle bevestigde skirms voor Google/Apple/Nextcloud Agenda")).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(format!("{}/api/team/skirms.ics", self.net.basis)));
+                }
+            });
         });
         ui.separator();
         let Some(team) = self.team.clone() else {
