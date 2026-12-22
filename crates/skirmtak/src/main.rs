@@ -9,8 +9,10 @@ mod ca;
 mod config;
 mod cot;
 mod db;
+mod evenement;
 mod events;
 mod federatie;
+mod gast;
 #[cfg(feature = "flows")]
 mod flows;
 mod hub;
@@ -75,6 +77,10 @@ pub struct App {
     pub blok: blok::Blokkades,
     /// Wanneer een telefoon (uid) voor het laatst een welkomstbericht kreeg.
     pub welkom_gehad: std::sync::Mutex<std::collections::HashMap<String, std::time::Instant>>,
+    /// Evenementmodus regels per teamserver-koppeling en kanten.
+    pub evenement: evenement::EvenementRegels,
+    /// Tijdelijke gast-uitnodigingen (QR bij de poort, F8).
+    pub gasten: gast::GastBeheer,
 }
 
 #[derive(Parser)]
@@ -352,6 +358,8 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
         mqtt: mqtt::Broker::new(&cfg_clone.mqtt),
         blok,
         welkom_gehad: Default::default(),
+        evenement: Default::default(),
+        gasten: Default::default(),
     }))
 }
 

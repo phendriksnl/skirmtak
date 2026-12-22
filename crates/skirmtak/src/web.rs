@@ -170,6 +170,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/config", get(get_config).put(put_config))
         .route("/api/restart", post(restart))
         .merge(crate::update::router())
+        .merge(crate::evenement::router())
+        .merge(crate::gast::router())
         .route("/api/tokens", get(tokens).post(new_token))
         .route("/api/tokens/{name}", delete(delete_token))
         .route("/api/live", get(live))
@@ -187,6 +189,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/pmr/recordings/{name}", get(pmr_recording).delete(pmr_delete))
         .route("/api/pmr/listen", get(pmr_listen))
         .route("/api/public/live", get(public_live))
+        .route("/api/public/summary", get(public_summary))
         // FreeTAKServer-compatibele REST-API (Bearer API-token)
         .route("/ManageChat/postChatToAll", post(fts_chat))
         .route("/ManageGeoObject/postGeoObject", post(fts_geo))
@@ -949,6 +952,51 @@ async fn delete_token(State(app): State<Arc<App>>, Admin(_): Admin, Path(name): 
 async fn live(State(app): State<Arc<App>>, Auth(u): Auth, ws: WebSocketUpgrade) -> Response {
     let groups = if u.is_admin() { vec![ALL.to_string()] } else { crate::hub::effective_groups(&u.groups) };
     ws.on_upgrade(move |s| live_socket(app, s, groups, 0))
+}
+
+/// Privacy-vriendelijk aantal: 1..=4 wordt `"<5"`, daarboven afgerond naar een bandbreedte van 5.
+pub fn privacy_aantal(n: usize) -> String {
+    match n {
+        0 => "0".into(),
+        1..=4 => "<5".into(),
+        n => {
+            let low = (n / 5) * 5;
+            format!("{low}–{}", low + 5)
+        }
+    }
+}
+
+/// Publieke live-samenvatting (F9): alleen aantallen per team en grove sector (~200 m), nooit callsigns of uid's.
+async fn public_summary(State(app): State<Arc<App>>) -> Response {
+    if !app.cfg.web.public_view {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let mut per_team: std::collections::BTreeMap<String, usize> = Default::default();
+    let mut per_sector: std::collections::BTreeMap<(i32, i32, String), usize> = Default::default();
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    for c in app.hub.snapshot(&[ALL.to_string()]) {
+        if !c.cot_type.starts_with("a-") || c.team.is_none() || (!c.stale.is_empty() && c.stale < now) {
+            continue;
+        }
+        let team = c.team.unwrap_or_default();
+        *per_team.entry(team.clone()).or_default() += 1;
+        let sl = (c.lat / 0.002).floor() as i32;
+        let so = (c.lon / 0.002).floor() as i32;
+        *per_sector.entry((sl, so, team)).or_default() += 1;
+    }
+    let teams: serde_json::Map<String, serde_json::Value> = per_team.into_iter().map(|(k, v)| (k, json!(privacy_aantal(v)))).collect();
+    let sectoren: Vec<serde_json::Value> = per_sector
+        .into_iter()
+        .map(|((sl, so, team), n)| {
+            json!({
+                "lat": (sl as f64 + 0.5) * 0.002,
+                "lon": (so as f64 + 0.5) * 0.002,
+                "team": team,
+                "count": privacy_aantal(n),
+            })
+        })
+        .collect();
+    Json(json!({ "privacy": "aggregated", "teams": teams, "sectors": sectoren })).into_response()
 }
 
 async fn public_live(State(app): State<Arc<App>>, ws: WebSocketUpgrade) -> Response {
