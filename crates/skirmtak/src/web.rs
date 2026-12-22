@@ -177,7 +177,11 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/wallboards", get(wallboards_get).put(wallboards_put))
         .route("/api/lifestate", get(lifestate_get))
         .route("/api/me/status", post(lifestate_me_set))
+        .route("/api/me/location", post(me_location_post))
         .route("/api/users/{u}/status", post(lifestate_user_set))
+        .route("/api/checklists", get(checklist_get).post(checklist_post))
+        .route("/api/checklists/{id}/toggle", post(checklist_toggle_post))
+        .route("/api/checklists/{id}", axum::routing::delete(checklist_delete_api))
         .route("/wallboard", get(wallboard_kiosk_default))
         .route("/wallboard/{scherm}", get(wallboard_kiosk_html))
         .route("/api/enrollment-package", get(enrollment_package))
@@ -1620,6 +1624,61 @@ async fn lifestate_user_set(State(app): State<Arc<App>>, Auth(u): Auth, Path(tar
     let st = skirmtak_api::SpelerStatus::from_key(raw);
     match app.db.lifestate_set(&target, st) {
         Ok(rij) => Json(rij).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+    }
+}
+
+/// WebTAK-stijl browser-GPS (`Track Location`): zet een browsergebruiker live als CoT-positie op de kaart.
+async fn me_location_post(State(app): State<Arc<App>>, Auth(u): Auth, Json(body): Json<serde_json::Value>) -> Response {
+    let (Some(lat), Some(lon)) = (body["lat"].as_f64(), body["lon"].as_f64()) else {
+        return bad("lat en lon zijn verplicht");
+    };
+    if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
+        return bad("ongeldige coördinaten");
+    }
+    let uid = format!("WEB-{}", u.username);
+    let team = u.groups.first().map(String::as_str).unwrap_or("Cyan");
+    let detail = format!(
+        r#"<contact callsign="{cs}"/><__group name="{team}" role="Team Member"/><remarks>Browser-GPS</remarks>"#,
+        cs = esc(&u.username),
+        team = esc(team),
+    );
+    let xml = cot::event(&uid, "a-f-G-U-C", "m-g", lat, lon, 90, &detail);
+    let groups = if u.groups.is_empty() { vec![ALL.to_string()] } else { u.groups.clone() };
+    let Some(event) = Event::parse(&xml) else {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, "ongeldig CoT-event");
+    };
+    app.hub.publish(Envelope { from: None, sender: Some(u.username), groups, event, xml: xml.into() });
+    ok()
+}
+
+async fn checklist_get(State(app): State<Arc<App>>, Auth(_u): Auth) -> Response {
+    Json(app.db.checklist_lijst()).into_response()
+}
+
+async fn checklist_post(State(app): State<Arc<App>>, Auth(u): Auth, Json(body): Json<serde_json::Value>) -> Response {
+    let tekst = body["tekst"].as_str().unwrap_or("");
+    match app.db.checklist_add(tekst, &u.username) {
+        Ok(item) => Json(item).into_response(),
+        Err(e) => bad(format!("{e}")),
+    }
+}
+
+async fn checklist_toggle_post(State(app): State<Arc<App>>, Auth(u): Auth, Path(id): Path<i64>) -> Response {
+    match app.db.checklist_toggle(id, &u.username) {
+        Ok(Some(item)) => Json(item).into_response(),
+        Ok(None) => err(StatusCode::NOT_FOUND, "checklist-item niet gevonden"),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+    }
+}
+
+async fn checklist_delete_api(State(app): State<Arc<App>>, Auth(u): Auth, Path(id): Path<i64>) -> Response {
+    if !u.is_admin() && u.role != "marshal" {
+        return err(StatusCode::FORBIDDEN, "alleen voor beheerders en marshals");
+    }
+    match app.db.checklist_delete(id) {
+        Ok(true) => ok(),
+        Ok(false) => err(StatusCode::NOT_FOUND, "checklist-item niet gevonden"),
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
     }
 }

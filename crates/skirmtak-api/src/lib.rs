@@ -109,6 +109,16 @@ pub struct SpelerStatusRij {
     pub sinds: String,
 }
 
+/// Eén taak in een gedeelde ExCheck-checklist.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ChecklistItem {
+    pub id: i64,
+    pub tekst: String,
+    pub klaar: bool,
+    pub bijgewerkt_door: String,
+    pub bijgewerkt_op: String,
+}
+
 // ======================= instellingen =======================
 
 /// `skirmtak.toml`. Alles heeft een standaardwaarde; een leeg bestand werkt ook.

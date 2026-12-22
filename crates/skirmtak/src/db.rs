@@ -33,6 +33,13 @@ CREATE TABLE IF NOT EXISTS evenement_koppelingen (
     host  TEXT PRIMARY KEY,
     regel TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS checklists (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    tekst          TEXT NOT NULL,
+    klaar          INTEGER NOT NULL DEFAULT 0,
+    bijgewerkt_door TEXT NOT NULL DEFAULT '',
+    bijgewerkt_op  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
 CREATE TABLE IF NOT EXISTS users (
     username   TEXT PRIMARY KEY,
     password   TEXT NOT NULL,
@@ -1048,10 +1055,104 @@ impl Db {
             })
             .unwrap_or_default()
     }
+
+    pub fn checklist_seed_als_leeg(&self) {
+        let n: i64 = self.c().query_row("SELECT COUNT(*) FROM checklists", [], |r| r.get(0)).unwrap_or(0);
+        if n > 0 {
+            return;
+        }
+        for tekst in [
+            "Safety-zone & brillen gecontroleerd",
+            "Chrono-check klaar",
+            "Spawns Blauw & Rood uitgezet",
+            "EHBO / medic bereikbaar",
+            "Portofoon- & kanaalcheck uitgevoerd",
+            "ENDEX-signaal getest",
+        ] {
+            let _ = self.c().execute("INSERT INTO checklists(tekst) VALUES(?1)", params![tekst]);
+        }
+    }
+
+    pub fn checklist_lijst(&self) -> Vec<skirmtak_api::ChecklistItem> {
+        self.checklist_seed_als_leeg();
+        let c = self.c();
+        let Ok(mut stmt) = c.prepare("SELECT id, tekst, klaar, bijgewerkt_door, bijgewerkt_op FROM checklists ORDER BY id") else {
+            return vec![];
+        };
+        stmt.query_map([], |r| {
+            Ok(skirmtak_api::ChecklistItem {
+                id: r.get(0)?,
+                tekst: r.get(1)?,
+                klaar: r.get::<_, i64>(2)? != 0,
+                bijgewerkt_door: r.get(3)?,
+                bijgewerkt_op: r.get(4)?,
+            })
+        })
+        .ok()
+        .map(|rows| rows.filter_map(Result::ok).collect())
+        .unwrap_or_default()
+    }
+
+    pub fn checklist_add(&self, tekst: &str, door: &str) -> anyhow::Result<skirmtak_api::ChecklistItem> {
+        let t = tekst.trim();
+        if t.is_empty() {
+            bail!("tekst mag niet leeg zijn");
+        }
+        let nu = now();
+        let c = self.c();
+        c.execute(
+            "INSERT INTO checklists(tekst, klaar, bijgewerkt_door, bijgewerkt_op) VALUES(?1, 0, ?2, ?3)",
+            params![t, door, nu],
+        )?;
+        let id = c.last_insert_rowid();
+        Ok(skirmtak_api::ChecklistItem { id, tekst: t.to_string(), klaar: false, bijgewerkt_door: door.to_string(), bijgewerkt_op: nu })
+    }
+
+    pub fn checklist_toggle(&self, id: i64, door: &str) -> anyhow::Result<Option<skirmtak_api::ChecklistItem>> {
+        let nu = now();
+        let c = self.c();
+        let changed = c.execute(
+            "UPDATE checklists SET klaar = CASE WHEN klaar = 0 THEN 1 ELSE 0 END, bijgewerkt_door = ?2, bijgewerkt_op = ?3 WHERE id = ?1",
+            params![id, door, nu],
+        )?;
+        if changed == 0 {
+            return Ok(None);
+        }
+        let item = c.query_row(
+            "SELECT id, tekst, klaar, bijgewerkt_door, bijgewerkt_op FROM checklists WHERE id = ?1",
+            params![id],
+            |r| {
+                Ok(skirmtak_api::ChecklistItem {
+                    id: r.get(0)?,
+                    tekst: r.get(1)?,
+                    klaar: r.get::<_, i64>(2)? != 0,
+                    bijgewerkt_door: r.get(3)?,
+                    bijgewerkt_op: r.get(4)?,
+                })
+            },
+        )?;
+        Ok(Some(item))
+    }
+
+    pub fn checklist_delete(&self, id: i64) -> anyhow::Result<bool> {
+        Ok(self.c().execute("DELETE FROM checklists WHERE id = ?1", params![id])? > 0)
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn checklist_crud_en_seed() {
+        let db = super::Db::memory();
+        let items = db.checklist_lijst();
+        assert!(items.len() >= 5);
+        let nieuw = db.checklist_add("Batterijen checken", "patrick").unwrap();
+        let aan = db.checklist_toggle(nieuw.id, "patrick").unwrap().unwrap();
+        assert!(aan.klaar);
+        assert_eq!(aan.bijgewerkt_door, "patrick");
+        assert!(db.checklist_delete(nieuw.id).unwrap());
+    }
+
     #[test]
     fn lifestate_opslaan_en_lezen() {
         let db = super::Db::memory();
