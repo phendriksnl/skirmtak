@@ -17,6 +17,7 @@ mod api_docs;
 mod docs;
 mod flows;
 mod overzicht;
+mod profiel;
 mod query_builder;
 mod team;
 mod terug;
@@ -195,6 +196,11 @@ pub enum Msg {
     KitViewerObjs(Res<serde_json::Value>),
     /// Inhoudslijst van een `.zip`-bestand in de Data Package-viewer modal.
     ZipEntries(Res<Vec<serde_json::Value>>),
+    /// Eigen spelerprofiel (avatar, bio, replica, voorkeursrol).
+    MijnProfiel(Res<SpelerProfiel>),
+    MijnProfielOpgeslagen(Res<SpelerProfiel>),
+    /// Spelerprofiel van iemand anders (voor de profielkaart-modal).
+    BekijkProfiel(Res<SpelerProfiel>),
 }
 
 enum Live {
@@ -365,6 +371,10 @@ pub struct App {
     zip_entries: Vec<(String, u64)>,
     /// Live Query-Builder modal (filtert live spelers + SurrealQL-export).
     qb: query_builder::QueryBuilder,
+    /// Spelerprofiel (eigen bewerkkaart + profielkaart-modal).
+    mijn_profiel: SpelerProfiel,
+    profiel_open: Option<String>,
+    profiel_bekijk: Option<SpelerProfiel>,
 }
 
 fn web_basis() -> String {
@@ -579,6 +589,9 @@ impl App {
             bestand_viewer: None,
             zip_entries: vec![],
             qb: Default::default(),
+            mijn_profiel: Default::default(),
+            profiel_open: None,
+            profiel_bekijk: None,
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -1015,6 +1028,19 @@ impl App {
                         .collect();
                 }
                 Msg::ZipEntries(Err(_)) => self.zip_entries.clear(),
+                Msg::MijnProfiel(Ok(p)) => {
+                    self.mijn_profiel = p;
+                }
+                Msg::MijnProfiel(Err(_)) => {}
+                Msg::MijnProfielOpgeslagen(Ok(p)) => {
+                    self.mijn_profiel = p;
+                    self.melden(t("profiel opgeslagen"), false, ctx);
+                }
+                Msg::MijnProfielOpgeslagen(Err(e)) => self.melden(&e, true, ctx),
+                Msg::BekijkProfiel(Ok(p)) => {
+                    self.profiel_bekijk = Some(p);
+                }
+                Msg::BekijkProfiel(Err(_)) => {}
                 Msg::Team(r) => match r {
                     Ok(t) => self.team = Some(t),
                     Err(e) => self.melden(format!("team: {e}"), true, ctx),
@@ -1783,6 +1809,11 @@ impl App {
                         acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"active": actief})), if actief { tf("{} aan", &[&u.username]) } else { tf("{} uit", &[&u.username]) }));
                     }
                     ui.horizontal(|ui| {
+                        if ui.small_button(egui_phosphor::regular::IDENTIFICATION_CARD).on_hover_text(t("Spelerkaart / profiel bekijken")).clicked() {
+                            self.profiel_open = Some(u.username.clone());
+                            self.profiel_bekijk = None;
+                            self.net.get(&format!("/api/profielen/{}", u.username), Msg::BekijkProfiel);
+                        }
                         if ui.small_button("✏").on_hover_text(t("Naam wijzigen (telefoon blijft gekoppeld)")).clicked() {
                             acties.push(("HERNOEM".into(), u.username.clone(), None, String::new()));
                         }
@@ -3305,6 +3336,8 @@ impl App {
         ui.add_space(10.0);
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             ui.set_max_width(560.0);
+            self.eigen_profiel_kaart(ui, &me.username);
+            ui.add_space(8.0);
             if !me.is_viewer() {
                 crate::stijl::kaartje(ui, Some(p.accent), |ui| {
                     ui.label(RichText::new(format!("{} {}", egui_phosphor::regular::DEVICE_MOBILE, t("Telefoon koppelen"))).strong().color(p.tekst));
@@ -3839,6 +3872,7 @@ impl eframe::App for App {
         self.vraag_venster(&ctx);
         self.hernoem_venster(&ctx);
         self.query_builder_modal(&ctx);
+        self.profiel_modal(&ctx);
         // Kaartpakket-viewer modal
         if let Some(k) = self.kit_viewer.clone() {
             let mut sluit = false;

@@ -788,6 +788,36 @@ pub fn pmr_channel_hz(ch: u8) -> u32 {
     446_006_250 + (ch.clamp(1, 16) as u32 - 1) * 12_500
 }
 
+/// Optioneel spelerprofiel (avatar-URL of kleur + initialen, bio, replica, voorkeursrol).
+/// Zichtbaar in de webapp én als lichte profielkaart op `/speler/{username}` (ook vanuit ATAK).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpelerProfiel {
+    pub username: String,
+    pub display: String,
+    pub bio: String,
+    pub replica: String,
+    pub rol_voorkeur: String,
+    pub avatar_url: String,
+    pub avatar_kleur: String,
+    pub updated: String,
+}
+
+impl Default for SpelerProfiel {
+    fn default() -> Self {
+        Self {
+            username: String::new(),
+            display: String::new(),
+            bio: String::new(),
+            replica: String::new(),
+            rol_voorkeur: String::new(),
+            avatar_url: String::new(),
+            avatar_kleur: "#f2a541".into(),
+            updated: String::new(),
+        }
+    }
+}
+
 /// CTCSS-tonen (code 1-38) zoals op PMR-portofoons.
 pub const CTCSS: [f32; 38] = [
     67.0, 71.9, 74.4, 77.0, 79.7, 82.5, 85.4, 88.5, 91.5, 94.8, 97.4, 100.0, 103.5, 107.2, 110.9, 114.8, 118.8, 123.0, 127.3,

@@ -153,6 +153,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/me/itak", get(my_itak))
         .route("/api/me/package", get(my_package))
         .route("/api/me/password", post(my_password))
+        .route("/api/me/profiel", get(my_profiel).put(set_my_profiel))
+        .route("/api/profielen", get(profielen_lijst))
+        .route("/api/profielen/{username}", get(profiel_een).put(set_profiel_admin))
+        .route("/speler/{username}", get(speler_kaart_html))
         .route("/api/enrollment-package", get(enrollment_package))
         .route("/api/koppel", post(koppel_nieuw))
         .route("/koppel/{code}", get(koppel_pagina))
@@ -1058,6 +1062,96 @@ pub fn haversine_m(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     let dlon = (lon2 - lon1).to_radians();
     let a = (dlat / 2.0).sin().powi(2) + lat1.to_radians().cos() * lat2.to_radians().cos() * (dlon / 2.0).sin().powi(2);
     2.0 * r * a.sqrt().asin()
+}
+
+async fn my_profiel(State(app): State<Arc<App>>, Auth(u): Auth) -> Json<skirmtak_api::SpelerProfiel> {
+    Json(app.db.speler_profiel(&u.username))
+}
+
+async fn set_my_profiel(State(app): State<Arc<App>>, Auth(u): Auth, Json(mut body): Json<skirmtak_api::SpelerProfiel>) -> Response {
+    body.username = u.username;
+    match app.db.set_speler_profiel(&body) {
+        Ok(p) => Json(p).into_response(),
+        Err(e) => bad(e.to_string()),
+    }
+}
+
+async fn profielen_lijst(State(app): State<Arc<App>>, Auth(_u): Auth) -> Json<Vec<skirmtak_api::SpelerProfiel>> {
+    Json(app.db.alle_speler_profielen())
+}
+
+async fn profiel_een(State(app): State<Arc<App>>, Auth(_u): Auth, Path(username): Path<String>) -> Json<skirmtak_api::SpelerProfiel> {
+    Json(app.db.speler_profiel(&username))
+}
+
+async fn set_profiel_admin(State(app): State<Arc<App>>, Admin(_a): Admin, Path(username): Path<String>, Json(mut body): Json<skirmtak_api::SpelerProfiel>) -> Response {
+    body.username = username;
+    match app.db.set_speler_profiel(&body) {
+        Ok(p) => Json(p).into_response(),
+        Err(e) => bad(e.to_string()),
+    }
+}
+
+/// Mooie responsive HTML-profielkaart voor een speler (`/speler/{username}`), direct te openen vanuit ATAK of de webapp.
+/// Toont alleen wat de speler zelf heeft ingevuld — geen wachtwoorden, geen GPS-coördinaten.
+async fn speler_kaart_html(State(app): State<Arc<App>>, Path(username): Path<String>) -> Response {
+    let u_low = username.trim().to_lowercase();
+    let Some(user) = app.db.user(&u_low) else {
+        return err(StatusCode::NOT_FOUND, "speler niet gevonden");
+    };
+    let p = app.db.speler_profiel(&u_low);
+    let titel = if p.display.is_empty() { user.username.clone() } else { p.display.clone() };
+    let initialen: String = titel
+        .split_whitespace()
+        .filter_map(|w| w.chars().next())
+        .take(2)
+        .collect::<String>()
+        .to_uppercase();
+    let initialen = if initialen.is_empty() { user.username.chars().take(2).collect::<String>().to_uppercase() } else { initialen };
+    let avatar = if !p.avatar_url.is_empty() {
+        format!(r#"<img class="av-img" src="{}" alt="avatar" referrerpolicy="no-referrer">"#, esc(&p.avatar_url))
+    } else {
+        format!(r#"<div class="av" style="background:{}">{}</div>"#, esc(&p.avatar_kleur), esc(&initialen))
+    };
+    let mut badges = String::new();
+    for g in &user.groups {
+        badges.push_str(&format!(r#"<span class="badge">{}</span>"#, esc(g)));
+    }
+    if !p.rol_voorkeur.is_empty() {
+        badges.push_str(&format!(r#"<span class="badge acc">{}</span>"#, esc(&p.rol_voorkeur)));
+    }
+    let bio = if p.bio.is_empty() { "Nog geen bio ingevuld.".into() } else { esc(&p.bio).replace('\n', "<br>") };
+    let replica = if p.replica.is_empty() { String::new() } else { format!(r#"<div class="row"><span>Replica</span><b>{}</b></div>"#, esc(&p.replica)) };
+    let html = format!(
+        r#"<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{} · {}</title>
+<style>
+body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#12161a;color:#e3e7ea;font-family:system-ui,-apple-system,sans-serif;padding:20px}}
+.card{{width:100%;max-width:420px;background:#1b2228;border:1px solid #2e3a42;border-radius:16px;padding:28px;box-shadow:0 18px 44px rgba(0,0,0,.45);text-align:center}}
+.av,.av-img{{width:104px;height:104px;border-radius:50%;margin:0 auto 14px;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:800;color:#12161a;border:3px solid #f2a541;object-fit:cover}}
+h1{{margin:0;font-size:24px}}
+.cs{{color:#9aa6ae;font-family:monospace;font-size:13px;margin:4px 0 12px}}
+.badges{{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:16px}}
+.badge{{background:#232c33;border:1px solid #2e3a42;color:#e3e7ea;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600}}
+.badge.acc{{background:#2b2418;border-color:#f2a541;color:#f2a541}}
+.bio{{text-align:left;background:#161c21;border:1px solid #2e3a42;border-radius:10px;padding:12px 14px;font-size:14px;line-height:1.5;margin-bottom:12px}}
+.row{{display:flex;justify-content:space-between;background:#161c21;border:1px solid #2e3a42;border-radius:10px;padding:10px 14px;font-size:14px;margin-bottom:8px}}
+.row span{{color:#9aa6ae}}
+.foot{{color:#6e7b84;font-size:12px;margin-top:16px}}
+</style></head><body><div class="card">
+{avatar}<h1>{}</h1><div class="cs">@{}</div>
+<div class="badges">{badges}</div>
+<div class="bio">{bio}</div>
+{replica}
+<div class="foot">{} · SkirmTAK Spelerkaart</div>
+</div></body></html>"#,
+        esc(&titel),
+        esc(&app.cfg.name),
+        esc(&titel),
+        esc(&user.username),
+        esc(&app.cfg.name),
+    );
+    axum::response::Html(html).into_response()
 }
 
 /// Live veiligheids- en tactiekqueries (dichtstbijzijnde hulp bij SOS, contact verloren, rollen).

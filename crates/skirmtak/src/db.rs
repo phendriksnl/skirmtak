@@ -5,7 +5,7 @@ use anyhow::{bail, Context};
 use argon2::password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use argon2::Argon2;
 use rusqlite::{params, Connection, OptionalExtension};
-pub use skirmtak_api::{CertRow, Eud, FileRow, User};
+pub use skirmtak_api::{CertRow, Eud, FileRow, SpelerProfiel, User};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -77,6 +77,16 @@ CREATE TABLE IF NOT EXISTS api_tokens (
     hash       TEXT PRIMARY KEY,                  -- sha256 van het token
     name       TEXT NOT NULL,
     created    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE TABLE IF NOT EXISTS speler_profielen (
+    username     TEXT PRIMARY KEY,
+    display      TEXT NOT NULL DEFAULT '',
+    bio          TEXT NOT NULL DEFAULT '',
+    replica      TEXT NOT NULL DEFAULT '',
+    rol_voorkeur TEXT NOT NULL DEFAULT '',
+    avatar_url   TEXT NOT NULL DEFAULT '',
+    avatar_kleur TEXT NOT NULL DEFAULT '#f2a541',
+    updated      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
 "#;
 
@@ -598,6 +608,90 @@ impl Db {
             .ok()
             .flatten()
     }
+
+    pub fn speler_profiel(&self, username: &str) -> SpelerProfiel {
+        let u = username.trim().to_lowercase();
+        self.c()
+            .query_row(
+                "SELECT username, display, bio, replica, rol_voorkeur, avatar_url, avatar_kleur, updated FROM speler_profielen WHERE username=?1",
+                params![u],
+                |r| {
+                    Ok(SpelerProfiel {
+                        username: r.get(0)?,
+                        display: r.get(1)?,
+                        bio: r.get(2)?,
+                        replica: r.get(3)?,
+                        rol_voorkeur: r.get(4)?,
+                        avatar_url: r.get(5)?,
+                        avatar_kleur: r.get(6)?,
+                        updated: r.get(7)?,
+                    })
+                },
+            )
+            .optional()
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| SpelerProfiel { username: u, ..Default::default() })
+    }
+
+    pub fn alle_speler_profielen(&self) -> Vec<SpelerProfiel> {
+        let c = self.c();
+        let Ok(mut st) = c.prepare(
+            "SELECT username, display, bio, replica, rol_voorkeur, avatar_url, avatar_kleur, updated FROM speler_profielen ORDER BY username",
+        ) else {
+            return vec![];
+        };
+        st.query_map([], |r| {
+            Ok(SpelerProfiel {
+                username: r.get(0)?,
+                display: r.get(1)?,
+                bio: r.get(2)?,
+                replica: r.get(3)?,
+                rol_voorkeur: r.get(4)?,
+                avatar_url: r.get(5)?,
+                avatar_kleur: r.get(6)?,
+                updated: r.get(7)?,
+            })
+        })
+        .map(|rows| rows.filter_map(Result::ok).collect())
+        .unwrap_or_default()
+    }
+
+    pub fn set_speler_profiel(&self, p: &SpelerProfiel) -> anyhow::Result<SpelerProfiel> {
+        let u = p.username.trim().to_lowercase();
+        valid_username(&u)?;
+        let kleur = if p.avatar_kleur.len() == 7
+            && p.avatar_kleur.starts_with('#')
+            && p.avatar_kleur[1..].chars().all(|c| c.is_ascii_hexdigit())
+        {
+            p.avatar_kleur.clone()
+        } else {
+            "#f2a541".into()
+        };
+        let avatar_url = p.avatar_url.trim();
+        let safe_url = if avatar_url.is_empty()
+            || avatar_url.starts_with("https://")
+            || avatar_url.starts_with("http://")
+        {
+            avatar_url.chars().take(500).collect::<String>()
+        } else {
+            bail!("avatar_url moet http:// of https:// zijn (of leeg)");
+        };
+        let display: String = p.display.trim().chars().take(60).collect();
+        let bio: String = p.bio.trim().chars().take(400).collect();
+        let replica: String = p.replica.trim().chars().take(80).collect();
+        let rol_voorkeur: String = p.rol_voorkeur.trim().chars().take(40).collect();
+        self.c().execute(
+            "INSERT INTO speler_profielen(username, display, bio, replica, rol_voorkeur, avatar_url, avatar_kleur, updated)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+             ON CONFLICT(username) DO UPDATE SET
+               display=excluded.display, bio=excluded.bio, replica=excluded.replica,
+               rol_voorkeur=excluded.rol_voorkeur, avatar_url=excluded.avatar_url,
+               avatar_kleur=excluded.avatar_kleur, updated=excluded.updated",
+            params![u, display, bio, replica, rol_voorkeur, safe_url, kleur],
+        )?;
+        Ok(self.speler_profiel(&u))
+    }
 }
 
 pub fn random_token() -> String {
@@ -636,6 +730,30 @@ mod tests {
         assert_eq!(db.user("golf").unwrap().groups, ["Blauw"]);
         assert!(db.verify("golf", "geheim123").is_some());
         assert_eq!(db.cert_ok("ab").as_deref(), Some("golf"));
+    }
+
+    #[test]
+    fn speler_profiel_opslaan() {
+        let db = Db::memory();
+        db.add_user("viper", "geheim123", "user", &["Blauw".into()]).unwrap();
+        let p = db
+            .set_speler_profiel(&SpelerProfiel {
+                username: "viper".into(),
+                display: "Viper NL".into(),
+                bio: "Flank & verkenning.".into(),
+                replica: "MK18 Mod 1".into(),
+                rol_voorkeur: "Team Lead".into(),
+                avatar_url: "https://example.org/viper.jpg".into(),
+                avatar_kleur: "#4aa3df".into(),
+                updated: String::new(),
+            })
+            .unwrap();
+        assert_eq!(p.display, "Viper NL");
+        assert_eq!(db.speler_profiel("viper").replica, "MK18 Mod 1");
+        assert_eq!(db.alle_speler_profielen().len(), 1);
+        assert!(db
+            .set_speler_profiel(&SpelerProfiel { username: "viper".into(), avatar_url: "javascript:alert(1)".into(), ..Default::default() })
+            .is_err());
     }
 
     #[test]
