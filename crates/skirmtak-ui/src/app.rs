@@ -305,6 +305,8 @@ pub struct App {
     melding_log: Vec<(String, String, bool)>,
     bel_open: bool,
     cert_zoek: String,
+    cert_sort: (u8, bool),
+    eud_sort: (u8, bool),
     bestand_zoek: String,
 }
 
@@ -500,6 +502,8 @@ impl App {
             melding_log: vec![],
             bel_open: false,
             cert_zoek: String::new(),
+            cert_sort: (0, true),
+            eud_sort: (0, true),
             bestand_zoek: String::new(),
         };
         app.net.get("/api/setup", Msg::Setup);
@@ -1403,7 +1407,7 @@ impl App {
         }
         ui.add_space(12.0);
         ui.heading(t("Apparaten"));
-        let euds: Vec<_> = self
+        let mut euds: Vec<_> = self
             .euds
             .iter()
             .filter(|e| {
@@ -1415,17 +1419,40 @@ impl App {
             })
             .cloned()
             .collect();
+        let (ekol, easc) = self.eud_sort;
+        euds.sort_by(|a, b| {
+            let ord = match ekol {
+                1 => a.username.as_deref().unwrap_or("").cmp(b.username.as_deref().unwrap_or("")),
+                2 => a.team.as_deref().unwrap_or("").cmp(b.team.as_deref().unwrap_or("")),
+                5 => a.last_seen.as_deref().unwrap_or("").cmp(b.last_seen.as_deref().unwrap_or("")),
+                _ => a.callsign.as_deref().unwrap_or("").cmp(b.callsign.as_deref().unwrap_or("")),
+            };
+            if easc { ord } else { ord.reverse() }
+        });
         if euds.is_empty() {
             ui.add_space(4.0);
             crate::stijl::kaartje(ui, None, |ui| {
                 ui.label(RichText::new(t("Geen apparaten gevonden.")).color(p.zacht));
             });
         } else {
+            let sort_hdr = |ui: &mut egui::Ui, sort: &mut (u8, bool), kol: u8, label: &'static str| {
+                let pijl = if sort.0 == kol { if sort.1 { " ▲" } else { " ▼" } } else { "" };
+                if ui.add(egui::Button::new(RichText::new(format!("{}{pijl}", t(label))).strong().color(p.tekst)).frame(false)).clicked() {
+                    if sort.0 == kol {
+                        sort.1 = !sort.1;
+                    } else {
+                        *sort = (kol, true);
+                    }
+                }
+            };
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 egui::Grid::new("euds").striped(true).num_columns(6).show(ui, |ui| {
-                    for h in ["callsign", "gebruiker", "team", "app", "toestel", "laatst gezien"] {
-                        ui.strong(t(h));
-                    }
+                    sort_hdr(ui, &mut self.eud_sort, 0, "callsign");
+                    sort_hdr(ui, &mut self.eud_sort, 1, "gebruiker");
+                    sort_hdr(ui, &mut self.eud_sort, 2, "team");
+                    ui.strong(t("app"));
+                    ui.strong(t("toestel"));
+                    sort_hdr(ui, &mut self.eud_sort, 5, "laatst gezien");
                     ui.end_row();
                     for e in &euds {
                         ui.horizontal(|ui| {
@@ -1630,7 +1657,7 @@ impl App {
         });
         ui.label(RichText::new(t("Intrekken werkt direct: de telefoon wordt verbroken en komt er met dit certificaat niet meer in.")).small().weak());
         let q = self.cert_zoek.trim().to_lowercase();
-        let certs: Vec<_> = self
+        let mut certs: Vec<_> = self
             .certs
             .iter()
             .filter(|c| {
@@ -1641,6 +1668,15 @@ impl App {
             })
             .cloned()
             .collect();
+        let (ckol, casc) = self.cert_sort;
+        certs.sort_by(|a, b| {
+            let ord = match ckol {
+                2 => a.issued.cmp(&b.issued),
+                3 => a.expires.cmp(&b.expires),
+                _ => a.username.cmp(&b.username),
+            };
+            if casc { ord } else { ord.reverse() }
+        });
         let mut intrekken = None;
         if certs.is_empty() {
             ui.add_space(4.0);
@@ -1648,11 +1684,24 @@ impl App {
                 ui.label(RichText::new(t("Geen certificaten gevonden.")).color(p.zacht));
             });
         } else {
+            let sort_hdr = |ui: &mut egui::Ui, sort: &mut (u8, bool), kol: u8, label: &'static str| {
+                let pijl = if sort.0 == kol { if sort.1 { " ▲" } else { " ▼" } } else { "" };
+                if ui.add(egui::Button::new(RichText::new(format!("{}{pijl}", t(label))).strong().color(p.tekst)).frame(false)).clicked() {
+                    if sort.0 == kol {
+                        sort.1 = !sort.1;
+                    } else {
+                        *sort = (kol, true);
+                    }
+                }
+            };
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 egui::Grid::new("certs").striped(true).num_columns(6).show(ui, |ui| {
-                    for h in ["gebruiker", "apparaat", "uitgegeven", "geldig tot", "serienummer", ""] {
-                        ui.strong(t(h));
-                    }
+                    sort_hdr(ui, &mut self.cert_sort, 0, "gebruiker");
+                    ui.strong(t("apparaat"));
+                    sort_hdr(ui, &mut self.cert_sort, 2, "uitgegeven");
+                    sort_hdr(ui, &mut self.cert_sort, 3, "geldig tot");
+                    ui.strong(t("serienummer"));
+                    ui.label("");
                     ui.end_row();
                     for c in &certs {
                         ui.horizontal(|ui| {
@@ -2036,7 +2085,14 @@ impl App {
                     let zelfde = vorige.as_deref() == Some(afzender.as_str());
                     vorige = Some(afzender.clone());
                     let rand = app.chat_randkleur(c, p);
-                    crate::stijl::kaartje(ui, Some(rand), |ui| {
+                    let vers = chrono::DateTime::parse_from_rfc3339(&c.time)
+                        .ok()
+                        .map(|t| (1.0 - (chrono::Utc::now() - t.with_timezone(&chrono::Utc)).num_milliseconds() as f32 / 15_000.0).clamp(0.0, 1.0))
+                        .unwrap_or(0.0);
+                    if vers > 0.0 {
+                        ui.ctx().request_repaint_after(std::time::Duration::from_millis(120));
+                    }
+                    crate::stijl::kaartje_vers(ui, Some(rand), vers, |ui| {
                         if !zelfde || c.private {
                             ui.horizontal_wrapped(|ui| {
                                 ui.label(RichText::new(afzender).strong().color(p.tekst));
@@ -2927,11 +2983,14 @@ impl App {
     /// Telefoon koppelen: QR voor ATAK (tak://…enroll met koppelcode), QR voor iTAK, en een link om door te sturen.
     fn koppel_venster(&mut self, ctx: &egui::Context) {
         let Some((k, tab)) = &mut self.koppeling else { return };
-        let mut open = true;
+        let mut sluit = false;
         let enc = |s: &str| -> String {
             s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
         };
-        egui::Window::new(tf("📱 Telefoon koppelen: {}", &[&k.username])).open(&mut open).default_width(440.0).collapsible(false).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("koppel-modal")).show(ctx, |ui| {
+            ui.set_max_width(480.0);
+            ui.heading(tf("📱 Telefoon koppelen: {}", &[&k.username]));
+            ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.selectable_value(tab, 0, "🤖 ATAK (Android)");
                 ui.selectable_value(tab, 1, "🍏 iTAK (iPhone)");
@@ -3027,8 +3086,12 @@ impl App {
                 .small()
                 .weak(),
             );
+            ui.add_space(6.0);
+            if ui.button(t("Sluiten")).clicked() {
+                sluit = true;
+            }
         });
-        if !open {
+        if modal.should_close() || sluit {
             self.koppeling = None;
         }
     }

@@ -175,10 +175,16 @@ pub fn sectie_kop(ui: &mut egui::Ui, tekst: &str) {
 
 /// Kaartje met zachte rand en optionele gekleurde linkerrand (bijv. teamkleur of SOS).
 pub fn kaartje<R>(ui: &mut egui::Ui, randkleur: Option<Color32>, inhoud: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    kaartje_vers(ui, randkleur, 0.0, inhoud)
+}
+
+/// Kaartje met optionele subtiele oplichting (`vers` in 0.0..=1.0) voor net binnengekomen berichten.
+pub fn kaartje_vers<R>(ui: &mut egui::Ui, randkleur: Option<Color32>, vers: f32, inhoud: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let p = Palet::van(ui);
+    let fill = if vers > 0.0 { p.vlak.lerp_to_gamma(p.accent_bg, (vers * 0.85).clamp(0.0, 1.0)) } else { p.vlak };
     let inner = egui::Frame::new()
-        .fill(p.vlak)
-        .stroke(Stroke::new(1.0, p.rand))
+        .fill(fill)
+        .stroke(Stroke::new(1.0, if vers > 0.2 { p.accent.gamma_multiply(0.5 + vers * 0.5) } else { p.rand }))
         .corner_radius(CornerRadius::same(8))
         .inner_margin(Margin::same(10))
         .show(ui, |ui| {
