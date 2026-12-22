@@ -290,6 +290,75 @@ impl App {
                 });
             self.v.overzicht_grid = areas;
         }
+        ui.add_space(10.0);
+        // ExCheck — gedeelde live checklist (safety, chrono, spawns, ENDEX)
+        if !self.checklists.is_empty() || self.me().is_some_and(|u| !u.is_viewer()) {
+            let totaal = self.checklists.len();
+            let klaar_n = self.checklists.iter().filter(|i| i.klaar).count();
+            let pct = if totaal == 0 { 0.0 } else { klaar_n as f32 / totaal as f32 * 100.0 };
+            let kijker = self.me().is_some_and(|u| u.is_viewer());
+            let mut toggle_id: Option<i64> = None;
+            let mut del_id: Option<i64> = None;
+            let mut voeg_toe = false;
+            crate::stijl::kaartje(ui, Some(if klaar_n == totaal && totaal > 0 { p.groen } else { p.accent }), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(format!("{} ExCheck Checklist", egui_phosphor::regular::CHECK_SQUARE)).strong().color(p.tekst));
+                    crate::stijl::badge(ui, &format!("{klaar_n}/{totaal}"), crate::stijl::leesbaar_op(p.accent), p.accent);
+                    ui.add(
+                        fastframe_ui::Progress::new()
+                            .style(&fastframe_ui::progress_styles::Linear)
+                            .value(Some(pct))
+                            .width(140.0),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add(fastframe_ui::Button::ghost("⟳").small()).clicked() {
+                            self.net.get("/api/checklists", Msg::Checklists);
+                        }
+                    });
+                });
+                ui.add_space(4.0);
+                let kan_del = self.me().is_some_and(|u| u.is_admin() || u.role == "marshal");
+                for item in &mut self.checklists {
+                    ui.horizontal(|ui| {
+                        let mut v = item.klaar;
+                        if ui.add_enabled(!kijker, fastframe_ui::Toggle::new(&mut v, &item.tekst).small()).changed() {
+                            item.klaar = v;
+                            toggle_id = Some(item.id);
+                        }
+                        if !item.bijgewerkt_door.is_empty() {
+                            ui.label(RichText::new(format!("· {}", item.bijgewerkt_door)).small().color(p.zacht));
+                        }
+                        if kan_del {
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.small_button(egui_phosphor::regular::TRASH).clicked() {
+                                    del_id = Some(item.id);
+                                }
+                            });
+                        }
+                    });
+                }
+                if !kijker {
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.add(egui::TextEdit::singleline(&mut self.checklist_nieuw).hint_text("Nieuw checklist-item…").desired_width(240.0));
+                        if ui.add_enabled(!self.checklist_nieuw.trim().is_empty(), fastframe_ui::Button::primary("+ Toevoegen").small()).clicked() {
+                            voeg_toe = true;
+                        }
+                    });
+                }
+            });
+            if let Some(id) = toggle_id {
+                self.actie("POST", &format!("/api/checklists/{id}/toggle"), None, "Checklist bijgewerkt", Some(Tab::Overzicht));
+            }
+            if let Some(id) = del_id {
+                self.actie("DELETE", &format!("/api/checklists/{id}"), None, "Item verwijderd", Some(Tab::Overzicht));
+            }
+            if voeg_toe {
+                let tekst = self.checklist_nieuw.trim().to_string();
+                self.checklist_nieuw.clear();
+                self.actie("POST", "/api/checklists", Some(serde_json::json!({ "tekst": tekst })), "Item toegevoegd", Some(Tab::Overzicht));
+            }
+        }
         if let Some((lat, lon)) = locatie {
             self.volg = None;
             self.terug = None;

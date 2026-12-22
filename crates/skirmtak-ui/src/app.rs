@@ -190,6 +190,7 @@ pub enum Msg {
     Sos(u64, Res<Vec<SosTaak>>),
     SosActie(u64, Res<serde_json::Value>),
     Lifestates(Res<Vec<SpelerStatusRij>>),
+    Checklists(Res<Vec<ChecklistItem>>),
     Status(Res<Status>),
     Setup(Res<SetupInfo>),
     Login(Res<serde_json::Value>),
@@ -298,6 +299,8 @@ pub struct App {
     sos_wacht: bool,
     cmd_open: bool,
     lifestates: HashMap<String, SpelerStatus>,
+    checklists: Vec<ChecklistItem>,
+    checklist_nieuw: String,
     units: HashMap<String, CotNotice>,
     sporen: HashMap<String, Vec<[f64; 2]>>,
     chat: Vec<CotNotice>,
@@ -571,6 +574,8 @@ impl App {
             sos_wacht: false,
             cmd_open: false,
             lifestates: HashMap::new(),
+            checklists: vec![],
+            checklist_nieuw: String::new(),
             units: HashMap::new(),
             sporen: HashMap::new(),
             chat: vec![],
@@ -776,6 +781,7 @@ impl App {
                 n.get("/api/mesh", Msg::Mesh);
                 n.get("/api/mumble", Msg::Mumble);
                 n.get("/api/pmr/status", Msg::PmrStatus);
+                n.get("/api/checklists", Msg::Checklists);
             }
             Tab::Verbindingen => {
                 n.get("/api/federatie/status", Msg::Federatie);
@@ -902,6 +908,10 @@ impl App {
                     self.lifestates = rows.into_iter().map(|r| (r.username, r.status)).collect();
                 }
                 Msg::Lifestates(Err(_)) => {}
+                Msg::Checklists(Ok(items)) => {
+                    self.checklists = items;
+                }
+                Msg::Checklists(Err(_)) => {}
                 Msg::SosActie(nr, r) => {
                     if nr == self.sos_nr {
                         self.sos_bezig = false;
@@ -4396,6 +4406,32 @@ impl App {
                                 }
                             }
                         });
+                    });
+                    ui.add_space(8.0);
+                    // WebTAK-stijl Browser-GPS (Track Location)
+                    crate::stijl::kaartje(ui, Some(p.blauw), |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new(format!("{} Browser-GPS (Track Location)", egui_phosphor::regular::GPS_FIX)).strong().color(p.tekst));
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if ui.add(fastframe_ui::Button::primary("Deel locatie").small()).clicked() {
+                                    #[cfg(target_arch = "wasm32")]
+                                    {
+                                        // Vraag de browserlocatie op en stuur naar POST /api/me/location
+                                        let token_json = serde_json::to_string(&self.net.token.clone().unwrap_or_default()).unwrap_or_else(|_| "\"\"".into());
+                                        let js = format!(
+                                            "if (navigator.geolocation) {{ navigator.geolocation.getCurrentPosition(p => fetch('/api/me/location', {{ method:'POST', credentials:'same-origin', headers:{{'Content-Type':'application/json','Authorization':'Bearer ' + {token_json}}}, body: JSON.stringify({{lat:p.coords.latitude, lon:p.coords.longitude}}) }})); }}"
+                                        );
+                                        let _ = js_sys::eval(&js);
+                                        self.melden("Browserlocatie wordt gedeeld…", false, ui.ctx());
+                                    }
+                                    #[cfg(not(target_arch = "wasm32"))]
+                                    {
+                                        self.melden("Browser-GPS werkt alleen in de webbrowser.", false, ui.ctx());
+                                    }
+                                }
+                            });
+                        });
+                        ui.label(RichText::new("Deel je huidige locatie uit de browser zodat je zonder ATAK toch live op de kaart staat (90 s geldig per update).").small().color(p.zacht));
                     });
                     ui.add_space(8.0);
                 }
