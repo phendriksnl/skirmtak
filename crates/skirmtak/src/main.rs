@@ -17,6 +17,7 @@ mod gast;
 mod flows;
 mod hub;
 mod ideeen;
+mod ingest;
 mod marti;
 mod mesh;
 mod mqtt;
@@ -81,6 +82,8 @@ pub struct App {
     pub evenement: evenement::EvenementRegels,
     /// Tijdelijke gast-uitnodigingen (QR bij de poort, F8).
     pub gasten: gast::GastBeheer,
+    /// Aparte ingest-variabelen (UDP/TCP/HTTP → Wallboard, MQTT, Chat, CoT).
+    pub ingest: ingest::IngestStore,
 }
 
 #[derive(Parser)]
@@ -360,6 +363,7 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
         welkom_gehad: Default::default(),
         evenement: Default::default(),
         gasten: Default::default(),
+        ingest: Default::default(),
     }))
 }
 
