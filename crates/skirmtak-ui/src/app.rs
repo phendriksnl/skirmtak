@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::mpsc::{channel, Receiver};
 use walkers::{HttpTiles, Map, MapMemory, Position};
 
+mod api_docs;
 mod flows;
 mod overzicht;
 mod team;
@@ -163,6 +164,8 @@ pub enum Msg {
     TerugRijen(Res<Vec<TerugRij>>),
     /// Actie klaar: melding + daarna lijst `ververs` opnieuw ophalen.
     Done(String, Res<serde_json::Value>, Option<Tab>),
+    /// Antwoord van een live GET-probe in de API-tab.
+    ApiProbe(String, Res<serde_json::Value>),
 }
 
 enum Live {
@@ -288,6 +291,7 @@ pub struct App {
     verb_zoek: String,
     cp_zoek: String,
     cp_filter: u8,
+    api_docs: api_docs::ApiDocsUi,
 }
 
 fn web_basis() -> String {
@@ -474,6 +478,7 @@ impl App {
             verb_zoek: String::new(),
             cp_zoek: String::new(),
             cp_filter: 0,
+            api_docs: Default::default(),
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -836,6 +841,11 @@ impl App {
                     if let Ok(g) = r {
                         self.veld_objecten.extend(kaart::veld_objecten(&g));
                     }
+                }
+                Msg::ApiProbe(pad, r) => {
+                    self.api_docs.bezig = None;
+                    let res = r.map(|v| serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string()));
+                    self.api_docs.uitkomst = Some((pad, res));
                 }
                 Msg::Team(r) => match r {
                     Ok(t) => self.team = Some(t),
@@ -2610,48 +2620,6 @@ impl App {
             self.net.put("/api/config", c.clone(), Msg::ConfigSaved);
         }
         self.config = Some(c);
-    }
-
-    fn api_tab(&mut self, ui: &mut egui::Ui) {
-        ui.heading(t("API-tokens"));
-        ui.label(RichText::new(t("Voor koppelingen (Node-RED, scripts, FreeTAKServer-compatibele REST-API): header Authorization: Bearer <token>.")).small().weak());
-        let mut weg = None;
-        for t in &self.tokens {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(&t.name).strong());
-                ui.label(RichText::new(datum(&t.created)).weak());
-                if ui.small_button("🗑").clicked() {
-                    weg = Some(t.name.clone());
-                }
-            });
-        }
-        if let Some(n) = weg {
-            self.actie("DELETE", &format!("/api/tokens/{n}"), None, t("token verwijderd"), Some(Tab::Api));
-        }
-        ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.nieuw_token.0).hint_text(t("naam, bijv. node-red")).desired_width(200.0));
-            if ui.add_enabled(!self.nieuw_token.0.trim().is_empty(), egui::Button::new(t("➕ Token maken"))).clicked() {
-                self.net.post("/api/tokens", serde_json::json!({"name": self.nieuw_token.0.trim()}), Msg::NewToken);
-                self.nieuw_token.0.clear();
-            }
-        });
-        if let Some(tok) = self.nieuw_token.1.clone() {
-            ui.label(RichText::new(t("Nieuw token (alleen nu zichtbaar):")).color(Color32::from_rgb(240, 180, 60)));
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(&tok).monospace());
-                if ui.button("📋").clicked() {
-                    ui.ctx().copy_text(tok.clone());
-                }
-            });
-        }
-        ui.add_space(10.0);
-        ui.label(RichText::new(t("Voorbeelden")).strong());
-        let b = &self.net.basis;
-        ui.label(RichText::new(format!(
-            "curl -H 'Authorization: Bearer …' -d '{{\"message\":\"cease fire\"}}' {b}/ManageChat/postChatToAll\n\
-             curl -H 'Authorization: Bearer …' -d '{{\"to\":\"group\",\"group\":\"Blauw\",\"text\":\"naar het doel\"}}' {b}/api/chat\n\
-             curl -H 'Authorization: Bearer …' -d '{{\"name\":\"Vlag\",\"cot_type\":\"b-m-p-s-m\",\"lat\":52.53,\"lon\":5.53}}' {b}/api/marker"
-        )).monospace().small());
     }
 
     fn account_tab(&mut self, ui: &mut egui::Ui) {

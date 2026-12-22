@@ -7,10 +7,11 @@
 
 | Branch | Wat staat erop |
 |---|---|
-| `main` | Publieke releasebasis, website, roadmap (`roadmap.skirmtak.com`), `docs/EVENTS.md`, `docs/nl/EVENEMENT.md`, `docs/TELEPHONY.md`, `docs/nl/TELEFONIE.md`, `docs/nl/UI-PLAN.md`, `docs/nl/UI-WIDGETS.md`. |
-| `flows` | Alles van `main` + ingebouwde EdgeLink (Node-RED in Rust) op `/flows/`, editor ingebed via `scripts/flows-ui.sh`, tabblad Flows in de webapp. Fork: `phendriksnl/edgelinkd` (branch `skirmtak`, 3 patches). |
-| `ui` | Gebaseerd op `flows` + **Sprint 1 van de UI-refresh** (`a57fa4e`) + documentatie `docs/nl/ZEROTIER-ZENOH.md`, `docs/nl/COREMP135.md` en dit bestand. |
-| `ui-sprint2` | Gebaseerd op `ui` + **Sprint 2 UI**: Overzicht-dashboard (`app/overzicht.rs`), clustering op lage zoom (`kaart.rs`, F3), mobiel `Lagen`-paneel (U4), zoeken/sorteren/statusstippen/teambadges in Spelers & Verbindingen (U5), zoeken & filterchips in Commandopost (U6), en lege toestanden (U10). |
+| `main` | **Release `v0.1.2` live!** (nieuwe UI Sprint 1 & 2 + ingebouwde Flows + teamkleur-chatfix + website/roadmaps + `NABV.md`). Draait nu op **prod (`app.pewpatrol.nl`, CT 142)** én **demo (`pewpatrol-demo.barfu.nl`, CT 147)**, MQTT/TLS 8883 actief. |
+| `flows` | Oudere featurebranch (nu volledig gemerged in `main`). |
+| `ui` | Sprint 1 UI (nu volledig gemerged in `main`). |
+| `ui-sprint2` | Sprint 2 UI (nu volledig gemerged in `main`). |
+| `ui-sprint3` | Gebaseerd op `main` (`69e3c77`) + **interactieve API-explorer** (`crates/skirmtak-ui/src/app/api_docs.rs`, geïnspireerd op `p2000.barfu.nl`, MIT): Tokens, Aan de slag, REST (met live `▶`-knop), Live (WS/SSE), MQTT (TLS 8883), Webhooks (HMAC-SHA256) en FTS-compat. |
 
 ## Wat er op branch `ui` is gedaan
 
@@ -78,7 +79,9 @@ Uit `docs/nl/UI-PLAN.md` §7.1 (zonder brekende crate-upgrade naar egui 0.38, du
    - ~~F7 (basis): `Overzicht`-dashboard met live KPI-kaartjes~~ — **klaar op `ui-sprint2`**.
    - Volgende: U7 (formulieren met "niet opgeslagen"-balk + undo/redo), U10 (drag-and-drop overlay),
      wallboard (`F1`), offline tegels uit veld-MBTiles (`F2`), chat in tabs (`F4`), replay-heatmap (`F5`),
-     gastaccounts (`F8`), publieke privacy-kaart (`F9`).
+     gastaccounts (`F8`), publieke privacy-kaart (`F9`), **uitgebreidere MIL-STD-2525-symbolen** in `kaart.rs::symbool`
+     (basisframes voor vriend/vijand/neutraal/onbekend + infanterie-X bestaan al; medic-kruis, verkenning, armor,
+     HQ-vlag, drone en sniper zijn ~60 regels pure Rust vectorvormen).
 2. **Flows kleinigheid:** editorheader toont nog "EdgeLinkd" i.p.v. "SkirmTAK Flows" (theme endpoint).
 3. **CoreMP135:** 23 MB statische `armv7`-binary is **klaar** (`--no-default-features`). Volgende stap: op het apparaat
    uitproberen via SSH en de optionele `lcd`-feature bouwen met `fb.rs` + `touch.rs` (MIT uit `p2000`).
