@@ -34,6 +34,45 @@ const PDOK_BRT_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 </customMapSource>
 "#;
 
+/// Europese/wereldwijde topografische kaart met hoogtelijnen (OpenTopoMap, geen API-key).
+const OPENTOPOMAP_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<customMapSource>
+    <name>EU - OpenTopoMap</name>
+    <minZoom>0</minZoom>
+    <maxZoom>17</maxZoom>
+    <tileType>PNG</tileType>
+    <tileUpdate>None</tileUpdate>
+    <url>https://tile.opentopomap.org/{$z}/{$x}/{$y}.png</url>
+    <backgroundColor>#000000</backgroundColor>
+</customMapSource>
+"#;
+
+/// Wereldwijde satellietkaart (Esri World Imagery, geen API-key; handig voor events buiten NL).
+const ESRI_IMAGERY_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<customMapSource>
+    <name>World - Esri Satellite</name>
+    <minZoom>0</minZoom>
+    <maxZoom>19</maxZoom>
+    <tileType>JPG</tileType>
+    <tileUpdate>None</tileUpdate>
+    <url>https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{$z}/{$y}/{$x}</url>
+    <backgroundColor>#000000</backgroundColor>
+</customMapSource>
+"#;
+
+/// Wereldwijde topografische kaart (Esri World Topo, geen API-key).
+const ESRI_TOPO_XML: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<customMapSource>
+    <name>World - Esri Topo</name>
+    <minZoom>0</minZoom>
+    <maxZoom>19</maxZoom>
+    <tileType>JPG</tileType>
+    <tileUpdate>None</tileUpdate>
+    <url>https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{$z}/{$y}/{$x}</url>
+    <backgroundColor>#000000</backgroundColor>
+</customMapSource>
+"#;
+
 /// Slimme Nederlandse/airsoft standaardvoorkeuren (metrisch + dynamisch GPS voor betere accu).
 fn default_atak_prefs() -> &'static str {
     r#"<entry key="rab_units" class="class java.lang.String">0</entry><entry key="alt_unit_pref" class="class java.lang.String">1</entry><entry key="speed_unit_pref" class="class java.lang.String">0</entry><entry key="locationReportingStrategy" class="class java.lang.String">Dynamic</entry>"#
@@ -118,6 +157,9 @@ pub fn connection_package(app: &App, username: &str) -> anyhow::Result<Vec<u8>> 
         format!("certs/{p12_name}"),
         "mapsources/PDOK_Luchtfoto_8cm.xml".into(),
         "mapsources/PDOK_BRT_Kaart.xml".into(),
+        "mapsources/OpenTopoMap.xml".into(),
+        "mapsources/Esri_World_Imagery.xml".into(),
+        "mapsources/Esri_World_Topo.xml".into(),
     ];
     let man = manifest(&uuid::Uuid::new_v4().to_string(), &format!("skirmtak-{username}"), &entries.iter().map(String::as_str).collect::<Vec<_>>());
     zip(&[
@@ -127,6 +169,9 @@ pub fn connection_package(app: &App, username: &str) -> anyhow::Result<Vec<u8>> 
         (&format!("certs/{p12_name}"), &client),
         ("mapsources/PDOK_Luchtfoto_8cm.xml", PDOK_LUCHTFOTO_XML.as_bytes()),
         ("mapsources/PDOK_BRT_Kaart.xml", PDOK_BRT_XML.as_bytes()),
+        ("mapsources/OpenTopoMap.xml", OPENTOPOMAP_XML.as_bytes()),
+        ("mapsources/Esri_World_Imagery.xml", ESRI_IMAGERY_XML.as_bytes()),
+        ("mapsources/Esri_World_Topo.xml", ESRI_TOPO_XML.as_bytes()),
     ])
 }
 
@@ -158,6 +203,9 @@ pub fn enrollment_package(app: &App) -> anyhow::Result<Vec<u8>> {
             "certs/truststore.p12",
             "mapsources/PDOK_Luchtfoto_8cm.xml",
             "mapsources/PDOK_BRT_Kaart.xml",
+            "mapsources/OpenTopoMap.xml",
+            "mapsources/Esri_World_Imagery.xml",
+            "mapsources/Esri_World_Topo.xml",
         ],
     );
     zip(&[
@@ -166,6 +214,9 @@ pub fn enrollment_package(app: &App) -> anyhow::Result<Vec<u8>> {
         ("certs/truststore.p12", &trust),
         ("mapsources/PDOK_Luchtfoto_8cm.xml", PDOK_LUCHTFOTO_XML.as_bytes()),
         ("mapsources/PDOK_BRT_Kaart.xml", PDOK_BRT_XML.as_bytes()),
+        ("mapsources/OpenTopoMap.xml", OPENTOPOMAP_XML.as_bytes()),
+        ("mapsources/Esri_World_Imagery.xml", ESRI_IMAGERY_XML.as_bytes()),
+        ("mapsources/Esri_World_Topo.xml", ESRI_TOPO_XML.as_bytes()),
     ])
 }
 
@@ -204,5 +255,8 @@ mod tests {
         assert!(pref.contains(r#"Dynamic"#));
         assert!(PDOK_LUCHTFOTO_XML.contains("service.pdok.nl"));
         assert!(PDOK_BRT_XML.contains("service.pdok.nl"));
+        assert!(OPENTOPOMAP_XML.contains("tile.opentopomap.org"));
+        assert!(ESRI_IMAGERY_XML.contains("arcgisonline.com"));
+        assert!(ESRI_TOPO_XML.contains("arcgisonline.com"));
     }
 }

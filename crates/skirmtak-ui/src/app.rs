@@ -2899,6 +2899,27 @@ impl App {
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             ui.label(RichText::new(t("🗺 Kaartpakketten")).heading());
             ui.label(RichText::new(t("Per veld één data package: offline luchtfoto (PDOK 8 cm), de geprinte veldkaart als overlay, objecten en spawns (KML) en de PDOK-kaartlagen.")).weak());
+            ui.add_space(4.0);
+            crate::stijl::kaartje(ui, Some(p.blauw), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong("ATAK-Maps collectie (MIT)");
+                    crate::stijl::badge(ui, "PDOK + OpenTopo + Esri", crate::stijl::leesbaar_op(p.blauw), p.blauw);
+                });
+                ui.label(RichText::new("Elke connectie-.zip bevat standaard Nederlandse PDOK (8 cm + BRT), OpenTopoMap en Esri World kaarten. Extra kaarten/overlays uit joshuafuller/ATAK-Maps: basiskaarten in atak/imagery/mobile/mapsources/ en “+” overlays in atak/grg/.").small().color(p.zacht));
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add(fastframe_ui::Button::primary("ATAK-Maps Explorer ↗").small()).clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab("https://joshuafuller.github.io/ATAK-Maps/maps/"));
+                    }
+                    if ui.add(fastframe_ui::Button::new("Volledige Release ZIP ↗").small()).clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab("https://github.com/joshuafuller/ATAK-Maps/releases/latest"));
+                    }
+                    if ui.add(fastframe_ui::Button::ghost("Installatiegids ↗").small()).clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab("https://joshuafuller.github.io/ATAK-Maps/install-guide/"));
+                    }
+                });
+            });
+            ui.add_space(6.0);
             let kaarten = self.kaarten.clone();
             egui::Grid::new("kaarten-vol").striped(true).num_columns(4).show(ui, |ui| {
                 for k in kaarten.iter().filter(|k| k.volledig) {
