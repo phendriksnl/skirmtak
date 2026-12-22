@@ -4437,6 +4437,7 @@ impl App {
         }
     }
 
+    #[allow(dead_code)]
     fn nav_knop(&mut self, ui: &mut egui::Ui, tab: Tab, compact: bool) {
         let p = crate::stijl::Palet::van(ui);
         let actief = self.v.tab == tab;
@@ -4643,41 +4644,97 @@ impl eframe::App for App {
                     });
             } else {
                 let compact = self.v.nav_compact;
-                let breedte = if compact { 52.0 } else { 196.0 };
                 let groepen: &[(&str, &[Tab])] = if self.admin() {
                     if self.v.basis_modus { &NAV_GROEPEN_BASIS } else { &NAV_GROEPEN_ADMIN }
                 } else {
                     &NAV_GROEPEN_USER
                 };
-                egui::Panel::left("nav")
-                    .exact_size(breedte)
-                    .resizable(false)
-                    .frame(
-                        egui::Frame::new()
-                            .fill(p.chrome)
-                            .stroke(egui::Stroke::new(1.0, p.rand))
-                            .inner_margin(egui::Margin::symmetric(if compact { 8 } else { 10 }, 8)),
-                    )
-                    .show(ui, |ui| {
-                        egui::ScrollArea::vertical().id_salt("nav-scroll").show(ui, |ui| {
+                fastframe_ui::Sidebar::new("nav-ff")
+                    .width(224.0)
+                    .collapsible(fastframe_ui::SidebarCollapsible::Icon)
+                    .collapsed(compact)
+                    .show(ui, |sb| {
+                        sb.content(|sb| {
                             for (titel, tabs) in groepen {
-                                if !compact {
-                                    crate::stijl::sectie_kop(ui, t(titel));
-                                } else {
-                                    ui.add_space(4.0);
-                                }
-                                for &tab in *tabs {
-                                    self.nav_knop(ui, tab, compact);
-                                }
+                                sb.group(t(titel), |sb| {
+                                    for &tab in *tabs {
+                                        if tab == Tab::Instellingen {
+                                            let actief = self.v.tab == Tab::Instellingen;
+                                            let item = fastframe_ui::SidebarMenuItem::new(format!("{}  {}", tab.icoon(), tab.label()))
+                                                .active(actief)
+                                                .default_open(actief)
+                                                .click_to_open(true);
+                                            let resp = sb.submenu(item, |sb| {
+                                                for (idx, lbl) in [
+                                                    (0u8, "Algemeen"),
+                                                    (1, "Netwerk & poorten"),
+                                                    (2, "Audio & spraak"),
+                                                    (3, "Kaart & weer"),
+                                                    (4, "Mesh (LoRa)"),
+                                                    (5, "Koppelingen"),
+                                                    (6, "Scripts (Rhai)"),
+                                                    (7, "Rollen & rechten"),
+                                                ] {
+                                                    let sub_actief = self.v.tab == Tab::Instellingen && self.inst_tab == idx;
+                                                    if sb.item(fastframe_ui::SidebarMenuItem::new(t(lbl)).active(sub_actief)).clicked() {
+                                                        self.v.tab = Tab::Instellingen;
+                                                        self.inst_tab = idx;
+                                                        self.ververs(Tab::Instellingen);
+                                                    }
+                                                }
+                                            });
+                                            if resp.response.clicked() {
+                                                self.v.tab = Tab::Instellingen;
+                                                self.ververs(Tab::Instellingen);
+                                            }
+                                        } else {
+                                            let actief = self.v.tab == tab;
+                                            let lbl = if compact {
+                                                tab.icoon().to_string()
+                                            } else {
+                                                format!("{}  {}", tab.icoon(), tab.label())
+                                            };
+                                            let mut item = fastframe_ui::SidebarMenuItem::new(lbl).active(actief);
+                                            if tab == Tab::Commandopost && self.ongelezen > 0 {
+                                                item = item.badge(self.ongelezen);
+                                            }
+                                            if sb.item(item).clicked() {
+                                                if tab == Tab::Commandopost {
+                                                    self.ongelezen = 0;
+                                                }
+                                                self.v.tab = tab;
+                                                self.ververs(tab);
+                                            }
+                                        }
+                                    }
+                                });
                             }
                         });
-                        ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-                            ui.add_space(2.0);
+                        sb.footer(|sb| {
+                            let acc_lbl = if compact {
+                                Tab::Account.icoon().to_string()
+                            } else {
+                                format!("{}  {}", Tab::Account.icoon(), Tab::Account.label())
+                            };
+                            if sb.item(fastframe_ui::SidebarMenuItem::new(acc_lbl).active(self.v.tab == Tab::Account)).clicked() {
+                                self.v.tab = Tab::Account;
+                                self.ververs(Tab::Account);
+                            }
+                            let ui = sb.ui();
                             if compact {
                                 if ui.button(egui_phosphor::regular::CARET_DOUBLE_RIGHT).on_hover_text(t("Navigatie uitklappen")).clicked() {
                                     self.v.nav_compact = false;
                                 }
                             } else {
+                                if self.admin() {
+                                    ui.horizontal(|ui| {
+                                        let lbl = if self.v.basis_modus { "Basis" } else { "Pro" };
+                                        let btn = fastframe_ui::Button::new(lbl).small().selected(!self.v.basis_modus);
+                                        if ui.add(btn).on_hover_text(t("Wissel tussen Basis (eenvoudig) en Pro (alles voor beheer/IT/dev)")).clicked() {
+                                            self.v.basis_modus = !self.v.basis_modus;
+                                        }
+                                    });
+                                }
                                 ui.horizontal(|ui| {
                                     let th = &mut self.v.thema;
                                     for (val, icoon, tip) in [
@@ -4702,18 +4759,7 @@ impl eframe::App for App {
                                         }
                                     });
                                 });
-                                if self.admin() {
-                                    ui.horizontal(|ui| {
-                                        let lbl = if self.v.basis_modus { "Basis" } else { "Pro" };
-                                        let btn = fastframe_ui::Button::new(lbl).small().selected(!self.v.basis_modus);
-                                        if ui.add(btn).on_hover_text(t("Wissel tussen Basis (eenvoudig) en Pro (alles voor beheer/IT/dev)")).clicked() {
-                                            self.v.basis_modus = !self.v.basis_modus;
-                                        }
-                                    });
-                                }
                             }
-                            ui.separator();
-                            self.nav_knop(ui, Tab::Account, compact);
                         });
                     });
             }
