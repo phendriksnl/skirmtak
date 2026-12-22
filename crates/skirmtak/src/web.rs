@@ -162,6 +162,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/certs/{serial}/revoke", post(revoke))
         .route("/api/files", get(files).post(upload))
         .route("/api/files/{hash}", get(file_content).delete(delete_file))
+        .route("/api/files/{hash}/zip", get(file_zip_list))
         .route("/api/chat", post(chat))
         .route("/api/marker", post(marker))
         .route("/api/emergency", post(emergency))
@@ -762,6 +763,35 @@ async fn delete_file(State(app): State<Arc<App>>, Admin(_): Admin, Path(hash): P
         ok()
     } else {
         err(StatusCode::NOT_FOUND, "onbekend bestand")
+    }
+}
+
+async fn file_zip_list(State(app): State<Arc<App>>, Auth(_u): Auth, Path(hash): Path<String>) -> Response {
+    let Some(f) = app.db.file(&hash) else {
+        return err(StatusCode::NOT_FOUND, "onbekend bestand");
+    };
+    let pad = app.cfg.data_dir.join("bestanden").join(&f.hash);
+    let res = tokio::task::spawn_blocking(move || -> anyhow::Result<Vec<serde_json::Value>> {
+        let file = std::fs::File::open(pad)?;
+        let mut zip = zip::ZipArchive::new(file)?;
+        let mut out = Vec::new();
+        for i in 0..zip.len().min(500) {
+            if let Ok(entry) = zip.by_index_raw(i) {
+                out.push(serde_json::json!({
+                    "name": entry.name(),
+                    "size": entry.size(),
+                    "compressed": entry.compressed_size(),
+                    "is_dir": entry.is_dir(),
+                }));
+            }
+        }
+        Ok(out)
+    })
+    .await;
+    match res {
+        Ok(Ok(entries)) => Json(entries).into_response(),
+        Ok(Err(e)) => bad(format!("geen geldig zip-bestand: {e}")),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
     }
 }
 

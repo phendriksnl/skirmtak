@@ -192,6 +192,8 @@ pub enum Msg {
     ScriptOut(Res<serde_json::Value>),
     /// Objecten voor de geopende Kaartpakket-viewer modal.
     KitViewerObjs(Res<serde_json::Value>),
+    /// Inhoudslijst van een `.zip`-bestand in de Data Package-viewer modal.
+    ZipEntries(Res<Vec<serde_json::Value>>),
 }
 
 enum Live {
@@ -359,6 +361,7 @@ pub struct App {
     kit_viewer: Option<KaartKit>,
     kit_viewer_objs: Vec<kaart::VeldObject>,
     bestand_viewer: Option<FileRow>,
+    zip_entries: Vec<(String, u64)>,
 }
 
 fn web_basis() -> String {
@@ -571,6 +574,7 @@ impl App {
             kit_viewer: None,
             kit_viewer_objs: vec![],
             bestand_viewer: None,
+            zip_entries: vec![],
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -999,6 +1003,14 @@ impl App {
                     self.kit_viewer_objs = kaart::veld_objecten(&g);
                 }
                 Msg::KitViewerObjs(Err(_)) => {}
+                Msg::ZipEntries(Ok(v)) => {
+                    self.zip_entries = v
+                        .into_iter()
+                        .filter(|e| e["is_dir"].as_bool() != Some(true))
+                        .map(|e| (e["name"].as_str().unwrap_or("?").to_string(), e["size"].as_u64().unwrap_or(0)))
+                        .collect();
+                }
+                Msg::ZipEntries(Err(_)) => self.zip_entries.clear(),
                 Msg::Team(r) => match r {
                     Ok(t) => self.team = Some(t),
                     Err(e) => self.melden(format!("team: {e}"), true, ctx),
@@ -2027,6 +2039,10 @@ impl App {
                         ui.label(&f.tool);
                         ui.horizontal(|ui| {
                             if ui.small_button(egui_phosphor::regular::EYE).on_hover_text(t("Details bekijken")).clicked() {
+                                self.zip_entries.clear();
+                                if f.name.to_lowercase().ends_with(".zip") {
+                                    self.net.get(&format!("/api/files/{}/zip", f.hash), Msg::ZipEntries);
+                                }
                                 self.bestand_viewer = Some(f.clone());
                             }
                             if ui.small_button("⬇").clicked() {
@@ -3770,6 +3786,19 @@ impl eframe::App for App {
                     ui.label(RichText::new(&f.hash[..16.min(f.hash.len())]).monospace().small());
                     ui.end_row();
                 });
+                if !self.zip_entries.is_empty() {
+                    ui.add_space(6.0);
+                    ui.strong(format!("Inhoud ({} bestanden)", self.zip_entries.len()));
+                    egui::ScrollArea::vertical().id_salt("zip-inhoud").max_height(200.0).show(ui, |ui| {
+                        egui::Grid::new("zip-grid").striped(true).num_columns(2).show(ui, |ui| {
+                            for (naam, grootte) in &self.zip_entries {
+                                ui.label(RichText::new(naam).monospace().small());
+                                ui.label(RichText::new(format!("{:.1} kB", *grootte as f64 / 1024.0)).small().color(p.zacht));
+                                ui.end_row();
+                            }
+                        });
+                    });
+                }
                 ui.add_space(8.0);
                 let url = format!("{}/api/files/{}", self.net.basis, f.hash);
                 ui.horizontal(|ui| {
