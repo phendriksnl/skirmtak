@@ -2267,10 +2267,139 @@ impl App {
             }
             for u in &users {
                 let open = self.speler_open.as_deref() == Some(u.username.as_str());
-                if self.v.speler_kaarten && !open {
+                if self.v.speler_kaarten {
+                    if open {
+                        let mut dlg_open = true;
+                        let sp = self.speler_profielen.get(&u.username);
+                        let av_naam = sp.map(|x| x.display.as_str()).filter(|d| !d.is_empty()).unwrap_or(u.username.as_str());
+                        let mut sluit_dlg = false;
+                        let res = fastframe_ui::Dialog::new(("speler-opties-dlg", u.username.as_str()))
+                            .title(format!("{av_naam} (@{})", u.username))
+                            .description(t("Bewerk rol, groepen, status en ATAK-profiel van deze speler."))
+                            .width(560.0)
+                            .centered()
+                            .overlay_closable(true)
+                            .show(ui.ctx(), &mut dlg_open, |ui| {
+                                let groepen_txt = if u.groups.is_empty() { "–".to_string() } else { u.groups.join(", ") };
+                                let rol_txt = format!("{} {}", crate::stijl::rol_icoon(&u.role), if u.role == "kijker" { t("kijker") } else { u.role.as_str() });
+                                let status_txt = if u.active { t("Actief") } else { t("Uit") };
+                                let mut dl = fastframe_ui::DescriptionList::new()
+                                    .bordered(true)
+                                    .columns(2)
+                                    .size(fastframe_ui::Size::Small)
+                                    .item(t("Account"), &u.username, 1)
+                                    .item(t("Rol"), rol_txt, 1)
+                                    .item(t("Groepen"), groepen_txt, 1)
+                                    .item(t("Status"), status_txt, 1);
+                                if let Some(sp) = sp {
+                                    if !sp.replica.is_empty() {
+                                        dl = dl.item(t("Replica"), &sp.replica, 1);
+                                    }
+                                    if !sp.rol_voorkeur.is_empty() {
+                                        dl = dl.item(t("Voorkeur"), &sp.rol_voorkeur, 1);
+                                    }
+                                    if !sp.bio.is_empty() {
+                                        dl = dl.separator().item(t("Bio"), &sp.bio, 2);
+                                    }
+                                }
+                                ui.add(dl);
+                                ui.add_space(8.0);
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(RichText::new(t("Rol:")).small().color(p.zacht));
+                                    let mut rol = u.role.clone();
+                                    egui::ComboBox::from_id_salt(("dlg-rol", &u.username))
+                                        .selected_text(if rol == "kijker" { t("kijker") } else { rol.as_str() })
+                                        .show_ui(ui, |ui| {
+                                            for r_id in ["server_admin", "admin", "marshal", "team_lead", "user", "kijker"] {
+                                                let lbl = if r_id == "kijker" { t("kijker") } else { r_id };
+                                                ui.selectable_value(&mut rol, r_id.into(), format!("{} {lbl}", crate::stijl::rol_icoon(r_id)));
+                                            }
+                                        });
+                                    if rol != u.role {
+                                        acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"role": rol})), tf("rol {} gewijzigd", &[&u.username])));
+                                    }
+                                    let mut actief = u.active;
+                                    if crate::stijl::schakelaar(ui, &mut actief, t("Actief")).changed() {
+                                        acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"active": actief})), if actief { tf("{} aan", &[&u.username]) } else { tf("{} uit", &[&u.username]) }));
+                                    }
+                                });
+                                ui.add_space(6.0);
+                                let mut gekozen_groepen = u.groups.clone();
+                                let mut opties: Vec<String> = vec!["Blauw", "Rood", "Groen", "Geel", "Oranje", "Cyan", "HQ", "Marshal", "*"]
+                                    .into_iter()
+                                    .map(str::to_string)
+                                    .collect();
+                                for g in &u.groups {
+                                    if !opties.iter().any(|x| x == g) {
+                                        opties.push(g.clone());
+                                    }
+                                }
+                                let gresp = ui.add(
+                                    fastframe_ui::Combobox::multiple(("dlg-groepen", u.username.as_str()), &mut gekozen_groepen)
+                                        .items(opties.into_iter().map(|g| {
+                                            let lbl = g.clone();
+                                            (g, lbl)
+                                        }))
+                                        .create(|s| s.trim().to_string())
+                                        .placeholder(t("Kies of typ tag…"))
+                                        .width(260.0)
+                                        .size(fastframe_ui::Size::Small)
+                                        .cleanable(true),
+                                );
+                                if gresp.changed() && gekozen_groepen != u.groups {
+                                    gekozen_groepen.retain(|g| !g.trim().is_empty());
+                                    gekozen_groepen.dedup();
+                                    acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"groups": gekozen_groepen})), tf("groepen {} gewijzigd (telefoon verbindt opnieuw)", &[&u.username])));
+                                }
+                                ui.add_space(6.0);
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(RichText::new("ATAK:").small().color(p.zacht));
+                                    profiel_keuzes(ui, &self.profielen, &u.username, &mut acties);
+                                    if ui.small_button(format!("{} {}", egui_phosphor::regular::PAPER_PLANE_TILT, t("Stuur profiel"))).clicked() {
+                                        acties.push(("POST".into(), format!("/api/profielen/{}/toepassen", u.username), None, tf("profiel naar {} verstuurd", &[&u.username])));
+                                    }
+                                });
+                                ui.add_space(10.0);
+                                ui.horizontal_wrapped(|ui| {
+                                    if ui.add(fastframe_ui::Button::primary(format!("{} {}", egui_phosphor::regular::QR_CODE, t("QR / koppelen"))).small()).clicked() {
+                                        acties.push(("KOPPEL".into(), u.username.clone(), None, String::new()));
+                                        sluit_dlg = true;
+                                    }
+                                    if ui.add(fastframe_ui::Button::new(format!("{} {}", egui_phosphor::regular::PENCIL_SIMPLE, t("Hernoemen"))).small()).clicked() {
+                                        acties.push(("HERNOEM".into(), u.username.clone(), None, String::new()));
+                                        sluit_dlg = true;
+                                    }
+                                    if ui.add(fastframe_ui::Button::new(format!("{} {}", egui_phosphor::regular::KEY, t("Nieuw wachtwoord"))).small()).clicked() {
+                                        acties.push(("PASSWORD".into(), u.username.clone(), None, String::new()));
+                                        sluit_dlg = true;
+                                    }
+                                    if u.username != me && ui.add(fastframe_ui::Button::destructive(format!("{} {}", egui_phosphor::regular::TRASH, t("Verwijderen"))).small()).clicked() {
+                                        vraag = Some((u.username.clone(), tf("{} verwijderen? Certificaten worden ingetrokken en de telefoon wordt verbroken.", &[&u.username])));
+                                        sluit_dlg = true;
+                                    }
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        if ui.add(fastframe_ui::Button::ghost(t("Sluiten")).small()).clicked() {
+                                            sluit_dlg = true;
+                                        }
+                                    });
+                                });
+                            });
+                        if sluit_dlg || res.closed || !dlg_open {
+                            self.speler_open = None;
+                        }
+                    }
                     continue;
                 }
                 let online = online_users.contains(&u.username);
+                // Rows parting (respects reduced motion): subtiele scheiding rond de opengeklapte rij.
+                let part_t = ui.ctx().animate_bool_with_time(
+                    egui::Id::unique(("speler-part", &u.username)),
+                    open,
+                    if fastframe_ui::motion::reduced_motion(ui) { 0.0 } else { 0.16 },
+                );
+                if part_t > 0.01 {
+                    ui.add_space(part_t * 8.0);
+                }
                 let accent = if !u.active {
                     Some(p.rood)
                 } else if online {

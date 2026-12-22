@@ -49,6 +49,7 @@ pub const T: &[(&str, &str)] = &[
     ("Snelle acties", "Quick actions"),
     ("Iconen Kleur / Grijs wisselen", "Toggle Color / Grey icons"),
     ("Donker / Licht wisselen", "Toggle Dark / Light"),
+    ("Bewerk rol, groepen, status en ATAK-profiel van deze speler.", "Edit this player's role, groups, status, and ATAK profile."),
     ("SOS-taak bijgewerkt", "SOS task updated"),
     ("SOS-taken mogelijk verouderd", "SOS tasks may be out of date"),
     ("SOS-taken", "SOS tasks"),
