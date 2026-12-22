@@ -380,6 +380,8 @@ pub struct App {
     profiel_bekijk: Option<SpelerProfiel>,
     aanvragen: Vec<serde_json::Value>,
     speler_open: Option<String>,
+    /// Veldserver koppelen (code of adres, kant, deel posities met leiding).
+    veld_koppel: (String, String, bool),
 }
 
 fn web_basis() -> String {
@@ -599,6 +601,7 @@ impl App {
             profiel_bekijk: None,
             aanvragen: vec![],
             speler_open: None,
+            veld_koppel: (String::new(), "Blauw".into(), true),
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -1513,7 +1516,41 @@ impl App {
         });
         let q = self.verb_zoek.trim().to_lowercase();
         self.topologie_widget(ui, 230.0);
-        ui.add_space(10.0);
+        ui.add_space(8.0);
+        if self.me().is_some_and(|u| u.is_admin()) {
+            crate::stijl::kaartje(ui, Some(p.accent), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(format!("{} {}", egui_phosphor::regular::LINK, t("Veldserver koppelen"))).strong().color(p.tekst));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.veld_koppel.0)
+                            .desired_width(290.0)
+                            .hint_text("skirmtak://koppel?… · CODE@adres · https://veld.nl"),
+                    );
+                    egui::ComboBox::from_id_salt("veld-kant")
+                        .selected_text(&self.veld_koppel.1)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut self.veld_koppel.1, "Blauw".into(), "Blauw");
+                            ui.selectable_value(&mut self.veld_koppel.1, "Rood".into(), "Rood");
+                            ui.selectable_value(&mut self.veld_koppel.1, "Leiding".into(), "Leiding");
+                        });
+                    ui.checkbox(&mut self.veld_koppel.2, t("Deel met leiding"));
+                    if ui.add_enabled(!self.veld_koppel.0.trim().is_empty(), egui::Button::new(t("Koppelen"))).clicked() {
+                        let code = self.veld_koppel.0.trim().to_string();
+                        let kant = self.veld_koppel.1.clone();
+                        let deel = self.veld_koppel.2;
+                        self.actie(
+                            "POST",
+                            "/api/evenement/verbinden",
+                            Some(serde_json::json!({"code": code, "kant": kant, "deel_posities_met_leiding": deel})),
+                            t("veldserver-koppeling opgeslagen"),
+                            Some(Tab::Verbindingen),
+                        );
+                        self.veld_koppel.0.clear();
+                    }
+                });
+            });
+            ui.add_space(8.0);
+        }
         if !self.federatie.is_empty() {
             ui.add_space(4.0);
             ui.strong(t("🔗 Federatie"));

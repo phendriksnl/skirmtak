@@ -113,6 +113,97 @@ pub fn router() -> Router<Arc<App>> {
     Router::new()
         .route("/api/evenement/regels", get(lees))
         .route("/api/evenement/regels", put(bewaar))
+        .route("/api/evenement/verbinden", axum::routing::post(verbinden))
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VeldKoppel {
+    pub url: String,
+    pub host: String,
+    pub code: String,
+    pub kant: String,
+}
+
+/// Parse een veldserver-koppelcode (`skirmtak://koppel?...`, `CODE@host` of `https://host`).
+pub fn parse_koppelcode(invoer: &str, standaard_kant: &str) -> Result<VeldKoppel, String> {
+    let s = invoer.trim();
+    if s.is_empty() {
+        return Err("vul een code of adres van de veldserver in".into());
+    }
+    if let Some(q) = s.strip_prefix("skirmtak://koppel?") {
+        let mut host = String::new();
+        let mut code = String::new();
+        let mut kant = standaard_kant.to_string();
+        for pair in q.split('&') {
+            if let Some((k, v)) = pair.split_once('=') {
+                match k {
+                    "server" | "host" => host = v.trim().to_string(),
+                    "code" | "token" => code = v.trim().to_string(),
+                    "kant" => kant = v.trim().to_string(),
+                    _ => {}
+                }
+            }
+        }
+        if host.is_empty() {
+            return Err("server-adres ontbreekt in koppelcode".into());
+        }
+        let url = format!("wss://{}/api/federatie", host.trim_end_matches('/'));
+        return Ok(VeldKoppel { url, host, code, kant });
+    }
+    if let Some((code, host)) = s.split_once('@') {
+        let host = host.trim().trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/');
+        if host.is_empty() || code.trim().is_empty() {
+            return Err("ongeldige code@adres-notatie".into());
+        }
+        let url = format!("wss://{host}/api/federatie");
+        return Ok(VeldKoppel { url, host: host.to_string(), code: code.trim().to_string(), kant: standaard_kant.to_string() });
+    }
+    let clean = s
+        .trim_start_matches("wss://")
+        .trim_start_matches("ws://")
+        .trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .trim_end_matches('/')
+        .trim_end_matches("/api/federatie");
+    if clean.is_empty() || clean.contains(char::is_whitespace) {
+        return Err("ongeldig veldserver-adres".into());
+    }
+    let scheme = if s.starts_with("http://") || s.starts_with("ws://") { "ws" } else { "wss" };
+    Ok(VeldKoppel {
+        url: format!("{scheme}://{clean}/api/federatie"),
+        host: clean.to_string(),
+        code: String::new(),
+        kant: standaard_kant.to_string(),
+    })
+}
+
+async fn verbinden(State(app): State<Arc<App>>, _admin: Admin, Json(body): Json<serde_json::Value>) -> axum::response::Response {
+    use axum::response::IntoResponse;
+    let invoer = body["code"].as_str().unwrap_or("");
+    let kant = body["kant"].as_str().unwrap_or("");
+    let deel_leiding = body["deel_posities_met_leiding"].as_bool().unwrap_or(true);
+    match parse_koppelcode(invoer, kant) {
+        Ok(k) => {
+            app.evenement.zet(
+                k.host.clone(),
+                KoppelRegel {
+                    kant: k.kant.clone(),
+                    deel_posities_met_leiding: deel_leiding,
+                    ..Default::default()
+                },
+            );
+            tracing::info!("evenement: koppeling met veldserver '{}' opgeslagen (kant '{}')", k.host, k.kant);
+            Json(serde_json::json!({
+                "ok": true,
+                "host": k.host,
+                "url": k.url,
+                "kant": k.kant,
+                "has_code": !k.code.is_empty(),
+            }))
+            .into_response()
+        }
+        Err(e) => (axum::http::StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": e}))).into_response(),
+    }
 }
 
 #[cfg(test)]
@@ -140,5 +231,19 @@ mod tests {
         assert!(!mag_doorsturen(&blauw_a, &rood, EventSoort::MarkerKant));
         // Chat met kant vereist wederzijdse toestemming
         assert!(!mag_doorsturen(&blauw_a, &blauw_b, EventSoort::ChatKant));
+    }
+
+    #[test]
+    fn koppelcode_parser() {
+        let a = parse_koppelcode("skirmtak://koppel?server=veld.nl&code=ABC123&kant=Rood", "Blauw").unwrap();
+        assert_eq!(a.url, "wss://veld.nl/api/federatie");
+        assert_eq!(a.code, "ABC123");
+        assert_eq!(a.kant, "Rood");
+        let b = parse_koppelcode("XYZ@balls.pewpatrol.nl", "Blauw").unwrap();
+        assert_eq!(b.url, "wss://balls.pewpatrol.nl/api/federatie");
+        assert_eq!(b.code, "XYZ");
+        let c = parse_koppelcode("https://veld.example.org/", "Blauw").unwrap();
+        assert_eq!(c.url, "wss://veld.example.org/api/federatie");
+        assert!(parse_koppelcode("", "Blauw").is_err());
     }
 }
