@@ -161,6 +161,10 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/speler/{username}", get(speler_kaart_html))
         .route("/team", get(team_publiek_html))
         .route("/welkom", get(welkom_html))
+        .route("/todo", get(todo_html))
+        .route("/api/todo", get(todo_lijst_api).post(todo_add_api))
+        .route("/api/todo/{id}/status", post(todo_status_api))
+        .route("/api/todo/{id}", axum::routing::delete(todo_delete_api))
         .route("/aanvraag", get(aanvraag_pagina))
         .route("/api/aanvraag", post(nieuwe_aanvraag_api))
         .route("/api/aanvragen", get(aanvragen_lijst))
@@ -1338,6 +1342,7 @@ h1{{margin:0 0 6px;color:#f2a541;font-size:28px}}
   <a class="card" href="/team"><b>Teamoverzicht →</b><span>Maak kennis met spelers die hun profiel publiek hebben gezet.</span></a>
   <a class="card" href="/publiek"><b>Live stand (publiek) →</b><span>Privacy-veilig overzicht per team/sector (zonder exacte locaties).</span></a>
   <a class="card" href="/"><b>Webapp openen →</b><span>Log in voor de kaart, chat, spelerprofiel, datumprikker en ATAK/iTAK-downloads.</span></a>
+  <a class="card" href="/todo"><b>Beta TODO &amp; ideeën →</b><span>Checklist voor testers: vink af wat werkt of voeg zelf bugs en ideeën toe.</span></a>
 </div>
 <div class="steps">
   <h2>Snel starten in 3 stappen</h2>
@@ -1349,6 +1354,117 @@ h1{{margin:0 0 6px;color:#f2a541;font-size:28px}}
 </div>
 <div class="foot">Powered by SkirmTAK · {srv}</div>
 </div></body></html>"#
+    );
+    axum::response::Html(html).into_response()
+}
+
+async fn todo_lijst_api(State(app): State<Arc<App>>) -> Json<Vec<serde_json::Value>> {
+    Json(app.db.todo_lijst())
+}
+
+async fn todo_add_api(State(app): State<Arc<App>>, Json(body): Json<serde_json::Value>) -> Response {
+    let titel = body["titel"].as_str().unwrap_or("");
+    let beschr = body["beschrijving"].as_str().unwrap_or("");
+    let auteur = body["auteur"].as_str().unwrap_or("tester");
+    let cat = body["categorie"].as_str().unwrap_or("idee");
+    match app.db.add_todo(titel, beschr, auteur, cat) {
+        Ok(id) => Json(json!({"ok": true, "id": id})).into_response(),
+        Err(e) => bad(e.to_string()),
+    }
+}
+
+async fn todo_status_api(State(app): State<Arc<App>>, Path(id): Path<i64>, Json(body): Json<serde_json::Value>) -> Response {
+    let status = body["status"].as_str().unwrap_or("");
+    match app.db.set_todo_status(id, status) {
+        Ok(()) => ok(),
+        Err(e) => bad(e.to_string()),
+    }
+}
+
+async fn todo_delete_api(State(app): State<Arc<App>>, Admin(_a): Admin, Path(id): Path<i64>) -> Response {
+    match app.db.delete_todo(id) {
+        Ok(()) => ok(),
+        Err(e) => bad(e.to_string()),
+    }
+}
+
+/// Interactieve Beta-tester TODO / ideeën-pagina (`/todo`) — handig voor testers vanaf telefoon of desktop.
+async fn todo_html(State(app): State<Arc<App>>) -> Response {
+    let srv = esc(&app.cfg.hostname);
+    let html = format!(
+        r#"<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Beta TODO &amp; ideeën · {srv}</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="Beta TODO &amp; ideeën · {srv}">
+<meta property="og:description" content="Checklist voor testers: vink af, zet op bezig, of voeg nieuwe bugs en ideeën toe.">
+<style>
+body{{margin:0;background:#12161a;color:#e3e7ea;font-family:system-ui,-apple-system,sans-serif;padding:22px}}
+.wrap{{max-width:760px;margin:0 auto}}
+h1{{margin:0 0 4px;color:#f2a541}}.sub{{color:#9aa6ae;font-size:14px;margin:0 0 18px}}
+.form,.item{{background:#1b2228;border:1px solid #2e3a42;border-radius:12px;padding:14px;margin-bottom:10px}}
+.form input,.form textarea,.form select{{width:100%;box-sizing:border-box;background:#12161a;border:1px solid #2e3a42;color:#e3e7ea;border-radius:8px;padding:9px 11px;margin-top:6px;font-size:14px}}
+.row{{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}}
+button{{background:#232c33;border:1px solid #2e3a42;color:#e3e7ea;border-radius:7px;padding:6px 11px;font-size:13px;cursor:pointer;font-weight:600}}
+button.prim{{background:#f2a541;color:#1a1205;border:0}}
+button.on{{border-color:#7fb069;color:#7fb069}}
+.item.klaar{{opacity:.6}}.item.klaar b{{text-decoration:line-through}}
+.badge{{font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;background:#232c33;color:#9aa6ae;text-transform:uppercase}}
+.badge.bug{{background:#3a1f1e;color:#e5534b}}.badge.test{{background:#1c2d3a;color:#4aa3df}}.badge.ui{{background:#2b2418;color:#f2a541}}.badge.bezig{{background:#2b2418;color:#f2a541}}.badge.klaar{{background:#1f3020;color:#7fb069}}
+p{{margin:6px 0 0;color:#b8c2c9;font-size:13.5px;line-height:1.4}}
+</style></head><body><div class="wrap">
+<h1>Beta TODO &amp; ideeën</h1>
+<p class="sub">{srv} · Testchecklist voor vandaag — klik op een status of voeg je eigen idee/bug toe.</p>
+<div class="form">
+  <b>Nieuw idee, bug of verbeterpunt</b>
+  <input id="titel" placeholder="Korte titel (bijv. Knop op mobiel valt half weg)">
+  <textarea id="beschr" rows="2" placeholder="Optionele toelichting…"></textarea>
+  <div class="row">
+    <input id="auteur" style="flex:1;min-width:120px;margin:0" placeholder="Jouw naam (bijv. ian)">
+    <select id="cat" style="width:auto;margin:0">
+      <option value="idee">Idee</option>
+      <option value="bug">Bug</option>
+      <option value="ui">UI</option>
+      <option value="test">Test</option>
+    </select>
+    <button class="prim" onclick="add()">Toevoegen</button>
+  </div>
+</div>
+<div id="lijst">Laden…</div>
+<script>
+const esc = s => (s||'').replace(/[&<>"']/g, c => ({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}}[c]));
+async function laad(){{
+  const r = await fetch('/api/todo'); const items = await r.json();
+  document.getElementById('lijst').innerHTML = items.map(i => `
+    <div class="item ${{esc(i.status)}}">
+      <div class="row" style="margin:0;justify-content:space-between">
+        <div><span class="badge ${{esc(i.categorie)}}">${{esc(i.categorie)}}</span> <b>${{esc(i.titel)}}</b></div>
+        <span class="badge ${{esc(i.status)}}">${{esc(i.status)}}</span>
+      </div>
+      ${{i.beschrijving ? `<p>${{esc(i.beschrijving)}}</p>` : ''}}
+      <div class="row">
+        <small style="color:#6e7b84;margin-right:auto">door ${{esc(i.auteur||'tester')}}</small>
+        <button class="${{i.status==='open'?'on':''}}" onclick="setSt(${{i.id}},'open')">Open</button>
+        <button class="${{i.status==='bezig'?'on':''}}" onclick="setSt(${{i.id}},'bezig')">Bezig</button>
+        <button class="${{i.status==='klaar'?'on':''}}" onclick="setSt(${{i.id}},'klaar')">Klaar ✓</button>
+      </div>
+    </div>`).join('');
+}}
+async function setSt(id, status){{
+  await fetch('/api/todo/'+id+'/status', {{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{status}})}});
+  laad();
+}}
+async function add(){{
+  const titel = document.getElementById('titel').value.trim(); if(!titel) return;
+  await fetch('/api/todo', {{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{
+    titel, beschrijving: document.getElementById('beschr').value.trim(),
+    auteur: document.getElementById('auteur').value.trim() || 'tester',
+    categorie: document.getElementById('cat').value
+  }})}});
+  document.getElementById('titel').value=''; document.getElementById('beschr').value='';
+  laad();
+}}
+laad();
+</script></div></body></html>"#
     );
     axum::response::Html(html).into_response()
 }

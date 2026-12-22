@@ -102,6 +102,15 @@ CREATE TABLE IF NOT EXISTS rol_rechten (
     rol        TEXT PRIMARY KEY,
     rechten    TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS todo_items (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    titel        TEXT NOT NULL,
+    beschrijving TEXT NOT NULL DEFAULT '',
+    auteur       TEXT NOT NULL DEFAULT '',
+    categorie    TEXT NOT NULL DEFAULT 'idee',
+    status       TEXT NOT NULL DEFAULT 'open',
+    created      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
 "#;
 
 #[derive(Clone)]
@@ -828,6 +837,86 @@ impl Db {
         )?;
         Ok(())
     }
+
+    pub fn seed_todo_als_leeg(&self) {
+        let n: i64 = self.c().query_row("SELECT COUNT(*) FROM todo_items", [], |r| r.get(0)).unwrap_or(0);
+        if n > 0 {
+            return;
+        }
+        let seeds = [
+            ("Onboarding testen (/welkom & /aanvraag)", "Open op telefoon, check Open Graph preview en stuur een proefaanvraag in.", "test"),
+            ("Profiel, avatar-upload & /team testen", "Sleep een PNG/JPG op Account, vink publiek aan en check /team en /speler/<naam>.", "test"),
+            ("Spelers-tegels & Rollen & rechten testen", "Check server_admin vs admin, uitklapbare Opties en kleurbadges.", "test"),
+            ("Live Query-Builder (Overzicht → Query)", "Filter op team/rol/SOS, spring naar kaart en kopieer de SurrealQL-query.", "test"),
+            ("Kaartpakket-, Data Package- & .zip-viewer", "Open Bestanden → Bekijk op een veldkit en op een .zip-bestand.", "test"),
+            ("Mumble admin-console (Spraak)", "Probeer drag-and-drop tussen kanalen en Mute/Deafen/Kick.", "test"),
+            ("Meshtastic ATAK Plugin 1.1.42 testen", "Controleer of hij netjes in de plugin-updateserver verschijnt.", "test"),
+            ("Team & Agenda (datumprikker) op mobiel", "Check de nieuwe pill-tabs, badges en WhatsApp-deelknop.", "ui"),
+        ];
+        for (titel, beschr, cat) in seeds {
+            let _ = self.add_todo(titel, beschr, "skirmtak", cat);
+        }
+    }
+
+    pub fn todo_lijst(&self) -> Vec<serde_json::Value> {
+        self.seed_todo_als_leeg();
+        let c = self.c();
+        let Ok(mut st) = c.prepare(
+            "SELECT id, titel, beschrijving, auteur, categorie, status, created FROM todo_items ORDER BY CASE status WHEN 'bezig' THEN 0 WHEN 'open' THEN 1 ELSE 2 END, id DESC",
+        ) else {
+            return vec![];
+        };
+        st.query_map([], |r| {
+            Ok(serde_json::json!({
+                "id": r.get::<_, i64>(0)?,
+                "titel": r.get::<_, String>(1)?,
+                "beschrijving": r.get::<_, String>(2)?,
+                "auteur": r.get::<_, String>(3)?,
+                "categorie": r.get::<_, String>(4)?,
+                "status": r.get::<_, String>(5)?,
+                "created": r.get::<_, String>(6)?,
+            }))
+        })
+        .map(|rows| rows.filter_map(Result::ok).collect())
+        .unwrap_or_default()
+    }
+
+    pub fn add_todo(&self, titel: &str, beschrijving: &str, auteur: &str, categorie: &str) -> anyhow::Result<i64> {
+        let t: String = titel.trim().chars().take(120).collect();
+        if t.is_empty() {
+            bail!("titel mag niet leeg zijn");
+        }
+        let b: String = beschrijving.trim().chars().take(500).collect();
+        let a: String = auteur.trim().chars().take(40).collect();
+        let cat = match categorie.trim().to_lowercase().as_str() {
+            "bug" => "bug",
+            "ui" => "ui",
+            "test" => "test",
+            _ => "idee",
+        };
+        let c = self.c();
+        c.execute(
+            "INSERT INTO todo_items(titel, beschrijving, auteur, categorie, status) VALUES(?1, ?2, ?3, ?4, 'open')",
+            params![t, b, a, cat],
+        )?;
+        Ok(c.last_insert_rowid())
+    }
+
+    pub fn set_todo_status(&self, id: i64, status: &str) -> anyhow::Result<()> {
+        let st = match status.trim().to_lowercase().as_str() {
+            "open" => "open",
+            "bezig" => "bezig",
+            "klaar" => "klaar",
+            _ => bail!("ongeldige status"),
+        };
+        self.c().execute("UPDATE todo_items SET status=?1 WHERE id=?2", params![st, id])?;
+        Ok(())
+    }
+
+    pub fn delete_todo(&self, id: i64) -> anyhow::Result<()> {
+        self.c().execute("DELETE FROM todo_items WHERE id=?1", params![id])?;
+        Ok(())
+    }
 }
 
 pub fn random_token() -> String {
@@ -913,6 +1002,18 @@ mod tests {
         let m = db.alle_rol_rechten().into_iter().find(|v| v["rol"] == "marshal").unwrap();
         assert_eq!(m["aanvragen"], true);
         assert!(db.set_rol_rechten("onbekend", &serde_json::json!({})).is_err());
+    }
+
+    #[test]
+    fn todo_bord_flow() {
+        let db = Db::memory();
+        let seed = db.todo_lijst();
+        assert!(seed.len() >= 8);
+        let id = db.add_todo("Night mode kaart checken", "Contrast in donker bos.", "ian", "bug").unwrap();
+        db.set_todo_status(id, "bezig").unwrap();
+        db.set_todo_status(id, "klaar").unwrap();
+        assert!(db.set_todo_status(id, "fout").is_err());
+        db.delete_todo(id).unwrap();
     }
 
     #[test]
