@@ -31,6 +31,7 @@ mod blok;
 mod gpsd;
 mod metrics;
 mod profiel;
+mod scripts;
 mod stream;
 mod takproto;
 mod terug;
