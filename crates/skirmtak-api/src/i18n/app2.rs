@@ -373,4 +373,13 @@ pub const T: &[(&str, &str)] = &[
     ("Esc om te sluiten", "Esc to close"),
     ("Er zijn niet-opgeslagen wijzigingen.", "There are unsaved changes."),
     ("↺ Herstellen", "↺ Discard"),
+    // ui-polish: bel, zoeken, drop-overlay
+    ("Meldingen", "Notifications"),
+    ("Wissen", "Clear"),
+    ("Geen recente meldingen.", "No recent notifications."),
+    ("Zoek certificaat…", "Search certificate…"),
+    ("Geen certificaten gevonden.", "No certificates found."),
+    ("Zoek bestand…", "Search file…"),
+    ("Geen bestanden gevonden.", "No files found."),
+    ("⬇ Loslaten om plugin-APK te uploaden", "⬇ Drop to upload plugin APK"),
 ];

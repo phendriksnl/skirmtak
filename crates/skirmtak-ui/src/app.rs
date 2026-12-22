@@ -301,6 +301,11 @@ pub struct App {
     wallboard: bool,
     /// Laatst geladen/opgeslagen config voor de "niet opgeslagen"-balk (U7).
     config_opgeslagen: Option<Config>,
+    /// Geschiedenis voor de notificatiebel rechtsboven (tijd, tekst, fout).
+    melding_log: Vec<(String, String, bool)>,
+    bel_open: bool,
+    cert_zoek: String,
+    bestand_zoek: String,
 }
 
 fn web_basis() -> String {
@@ -492,6 +497,10 @@ impl App {
             api_docs: Default::default(),
             wallboard: false,
             config_opgeslagen: None,
+            melding_log: vec![],
+            bel_open: false,
+            cert_zoek: String::new(),
+            bestand_zoek: String::new(),
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -513,6 +522,10 @@ impl App {
         }
         if let Some(s) = self.status.clone() {
             if let Some(me) = &s.me {
+                let bel_lbl = if self.melding_log.is_empty() { "🔔".to_string() } else { format!("🔔 {}", self.melding_log.len()) };
+                if ui.small_button(bel_lbl).on_hover_text(t("Meldingen")).clicked() {
+                    self.bel_open = !self.bel_open;
+                }
                 if !crate::stijl::smal(ui.ctx()) {
                     ui.label(RichText::new(&me.username).strong().color(p.tekst));
                 }
@@ -551,10 +564,13 @@ impl App {
         let start = ctx.input(|i| i.time);
         let duur = if fout { 10.0 } else { 4.5 };
         self.toast_id += 1;
-        self.toasts.push(crate::stijl::Toast { id: self.toast_id, tekst, fout, start, eind: start + duur });
+        self.toasts.push(crate::stijl::Toast { id: self.toast_id, tekst: tekst.clone(), fout, start, eind: start + duur });
         if self.toasts.len() > 8 {
             self.toasts.remove(0);
         }
+        let tijd = chrono::Local::now().format("%H:%M:%S").to_string();
+        self.melding_log.insert(0, (tijd, tekst, fout));
+        self.melding_log.truncate(40);
     }
 
     /// Actie met melding en daarna een tab verversen.
@@ -1228,10 +1244,12 @@ impl App {
 
     fn nieuwe_marker(&mut self, ctx: &egui::Context) {
         let Some(n) = &mut self.nieuw else { return };
-        let mut open = true;
+        let mut sluit = false;
         let mut plaats = false;
         let mut wijs = false;
-        egui::Window::new(t("📍 Nieuwe marker")).open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("marker-modal")).show(ctx, |ui| {
+            ui.set_max_width(380.0);
+            ui.heading(t("📍 Nieuwe marker"));
             if let Some(p) = n.pos {
                 ui.label(RichText::new(format!("{:.5}, {:.5}", p.y(), p.x())).monospace().weak());
             }
@@ -1240,15 +1258,22 @@ impl App {
                     ui.selectable_value(&mut n.soort, i, t(naam));
                 }
             });
-            ui.add(egui::TextEdit::singleline(&mut n.naam).hint_text(t("naam (bijv. Doel Alpha)")));
-            ui.add(egui::TextEdit::singleline(&mut n.opmerking).hint_text(t("opmerking")));
+            ui.add(egui::TextEdit::singleline(&mut n.naam).hint_text(t("naam (bijv. Doel Alpha)")).desired_width(f32::INFINITY));
+            ui.add(egui::TextEdit::singleline(&mut n.opmerking).hint_text(t("opmerking")).desired_width(f32::INFINITY));
             ui.label(RichText::new(t("Verschijnt op de kaart van alle telefoons.")).small().weak());
+            ui.add_space(6.0);
             ui.horizontal(|ui| {
                 plaats = ui.add_enabled(!n.naam.trim().is_empty(), egui::Button::new(t("Plaatsen"))).clicked();
                 ui.separator();
                 wijs = ui.button(t("👉 Aanwijzen")).on_hover_text(t("Digitale aanwijzer (SPI): verschijnt 5 minuten bij iedereen, vorige verdwijnt. Geen naam nodig.")).clicked();
+                if ui.button(t("Annuleren")).clicked() {
+                    sluit = true;
+                }
             });
         });
+        if modal.should_close() {
+            sluit = true;
+        }
         if wijs {
             if let Some(p) = n.pos {
                 let body = serde_json::json!({"uid": "SKIRMTAK-HQ.SPI1", "name": "HQ aanwijzer", "cot_type": "b-m-p-s-p-i", "lat": p.y(), "lon": p.x(), "remarks": n.opmerking, "stale_s": 300, "to": "all"});
@@ -1263,7 +1288,7 @@ impl App {
                 self.actie("POST", "/api/marker", Some(body), t("marker geplaatst"), None);
             }
             self.nieuw = None;
-        } else if !open {
+        } else if sluit {
             self.nieuw = None;
         }
     }
@@ -1593,40 +1618,66 @@ impl App {
     }
 
     fn certificaten_tab(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        let p = crate::stijl::Palet::van(ui);
+        ui.horizontal_wrapped(|ui| {
             ui.heading(t("Certificaten"));
-            if ui.button("⟳").clicked() {
+            if ui.button("⟳").on_hover_text(t("Verversen")).clicked() {
                 self.ververs(Tab::Certificaten);
             }
-        });
-        ui.label(RichText::new(t("Intrekken werkt direct: de telefoon wordt verbroken en komt er met dit certificaat niet meer in.")).small().weak());
-        let mut intrekken = None;
-        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-            egui::Grid::new("certs").striped(true).num_columns(6).show(ui, |ui| {
-                for h in ["gebruiker", "apparaat", "uitgegeven", "geldig tot", "serienummer", ""] {
-                    ui.strong(t(h));
-                }
-                ui.end_row();
-                for c in &self.certs {
-                    ui.label(&c.username);
-                    ui.label(c.uid.as_deref().unwrap_or(t("pakket/handmatig")));
-                    ui.label(datum(&c.issued));
-                    ui.label(datum(&c.expires));
-                    ui.label(RichText::new(&c.serial[..12.min(c.serial.len())]).monospace().weak());
-                    match &c.revoked {
-                        Some(r) => {
-                            ui.label(RichText::new(tf("ingetrokken {}", &[&datum(r)])).color(rood()));
-                        }
-                        None => {
-                            if ui.small_button(t("intrekken")).clicked() {
-                                intrekken = Some((c.serial.clone(), c.username.clone()));
-                            }
-                        }
-                    }
-                    ui.end_row();
-                }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add(egui::TextEdit::singleline(&mut self.cert_zoek).hint_text(t("Zoek certificaat…")).desired_width(200.0));
             });
         });
+        ui.label(RichText::new(t("Intrekken werkt direct: de telefoon wordt verbroken en komt er met dit certificaat niet meer in.")).small().weak());
+        let q = self.cert_zoek.trim().to_lowercase();
+        let certs: Vec<_> = self
+            .certs
+            .iter()
+            .filter(|c| {
+                q.is_empty()
+                    || c.username.to_lowercase().contains(&q)
+                    || c.uid.as_deref().unwrap_or("").to_lowercase().contains(&q)
+                    || c.serial.to_lowercase().contains(&q)
+            })
+            .cloned()
+            .collect();
+        let mut intrekken = None;
+        if certs.is_empty() {
+            ui.add_space(4.0);
+            crate::stijl::kaartje(ui, None, |ui| {
+                ui.label(RichText::new(t("Geen certificaten gevonden.")).color(p.zacht));
+            });
+        } else {
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                egui::Grid::new("certs").striped(true).num_columns(6).show(ui, |ui| {
+                    for h in ["gebruiker", "apparaat", "uitgegeven", "geldig tot", "serienummer", ""] {
+                        ui.strong(t(h));
+                    }
+                    ui.end_row();
+                    for c in &certs {
+                        ui.horizontal(|ui| {
+                            crate::stijl::stip(ui, if c.revoked.is_none() { p.groen } else { p.rood }, 3.5);
+                            ui.label(&c.username);
+                        });
+                        ui.label(c.uid.as_deref().unwrap_or(t("pakket/handmatig")));
+                        ui.label(datum(&c.issued));
+                        ui.label(datum(&c.expires));
+                        ui.label(RichText::new(&c.serial[..12.min(c.serial.len())]).monospace().weak());
+                        match &c.revoked {
+                            Some(r) => {
+                                ui.label(RichText::new(tf("ingetrokken {}", &[&datum(r)])).color(rood()));
+                            }
+                            None => {
+                                if ui.small_button(t("intrekken")).clicked() {
+                                    intrekken = Some((c.serial.clone(), c.username.clone()));
+                                }
+                            }
+                        }
+                        ui.end_row();
+                    }
+                });
+            });
+        }
         if let Some((s, u)) = intrekken {
             let path = format!("/api/certs/{s}/revoke");
             self.vraag = Some((
@@ -1706,29 +1757,48 @@ impl App {
             ui.add_space(12.0);
             self.plugins_blok(ui);
             ui.add_space(12.0);
-            ui.label(RichText::new(t("📦 Bestanden op de server")).heading());
-            egui::Grid::new("files").striped(true).num_columns(6).show(ui, |ui| {
-                for h in ["naam", "grootte", "van", "wanneer", "zichtbaar", ""] {
-                    ui.strong(t(h));
-                }
-                ui.end_row();
-                for f in &self.files {
-                    ui.label(&f.name);
-                    ui.label(format!("{:.1} kB", f.size as f64 / 1024.0));
-                    ui.label(f.uploader.as_deref().unwrap_or("–"));
-                    ui.label(datum(&f.created));
-                    ui.label(&f.tool);
-                    ui.horizontal(|ui| {
-                        if ui.small_button("⬇").clicked() {
-                            ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/files/{}", f.hash))));
-                        }
-                        if ui.small_button(RichText::new("🗑").color(rood())).clicked() {
-                            weg = Some(f.hash.clone());
-                        }
-                    });
-                    ui.end_row();
-                }
+            let p = crate::stijl::Palet::van(ui);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(t("📦 Bestanden op de server")).heading());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add(egui::TextEdit::singleline(&mut self.bestand_zoek).hint_text(t("Zoek bestand…")).desired_width(200.0));
+                });
             });
+            let q = self.bestand_zoek.trim().to_lowercase();
+            let files: Vec<_> = self
+                .files
+                .iter()
+                .filter(|f| q.is_empty() || f.name.to_lowercase().contains(&q) || f.uploader.as_deref().unwrap_or("").to_lowercase().contains(&q))
+                .cloned()
+                .collect();
+            if files.is_empty() {
+                crate::stijl::kaartje(ui, None, |ui| {
+                    ui.label(RichText::new(t("Geen bestanden gevonden.")).color(p.zacht));
+                });
+            } else {
+                egui::Grid::new("files").striped(true).num_columns(6).show(ui, |ui| {
+                    for h in ["naam", "grootte", "van", "wanneer", "zichtbaar", ""] {
+                        ui.strong(t(h));
+                    }
+                    ui.end_row();
+                    for f in &files {
+                        ui.label(&f.name);
+                        ui.label(format!("{:.1} kB", f.size as f64 / 1024.0));
+                        ui.label(f.uploader.as_deref().unwrap_or("–"));
+                        ui.label(datum(&f.created));
+                        ui.label(&f.tool);
+                        ui.horizontal(|ui| {
+                            if ui.small_button("⬇").clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/files/{}", f.hash))));
+                            }
+                            if ui.small_button(RichText::new("🗑").color(rood())).clicked() {
+                                weg = Some(f.hash.clone());
+                            }
+                        });
+                        ui.end_row();
+                    }
+                });
+            }
         });
         if let Some(h) = weg {
             self.actie("DELETE", &format!("/api/files/{h}"), None, t("bestand verwijderd"), Some(Tab::Bestanden));
@@ -2394,10 +2464,14 @@ impl App {
         let mut opslaan = false;
         let mut herstel = false;
         if gewijzigd {
+            let ctrl_s = ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::S));
+            if ctrl_s {
+                opslaan = true;
+            }
             crate::stijl::kaartje(ui, Some(p.accent), |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(t("Er zijn niet-opgeslagen wijzigingen.")).strong().color(p.accent));
-                    if ui.button(RichText::new(t("💾 Opslaan")).strong()).clicked() {
+                    if ui.button(RichText::new(t("💾 Opslaan")).strong()).on_hover_text("Ctrl+S").clicked() {
                         opslaan = true;
                     }
                     if ui.button(t("↺ Herstellen")).clicked() {
@@ -2806,13 +2880,14 @@ impl App {
         if self.credentials.is_empty() {
             return;
         }
-        let mut open = true;
         let mut sluit = false;
         let basis = self.net.basis.clone();
         let token = self.net.token.clone();
-        egui::Window::new(tf("🪪 Inloggegevens ({})", &[&self.credentials.len()])).open(&mut open).default_width(520.0).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("credentials-modal")).show(ctx, |ui| {
+            ui.set_max_width(540.0);
+            ui.heading(tf("🪪 Inloggegevens ({})", &[&self.credentials.len()]));
             ui.label(RichText::new(t("Stuur dit via Signal/WhatsApp. Wachtwoorden zie je maar één keer.")).color(Color32::from_rgb(240, 180, 60)));
-            egui::ScrollArea::vertical().max_height(560.0).show(ui, |ui| {
+            egui::ScrollArea::vertical().max_height(520.0).show(ui, |ui| {
                 for c in &self.credentials {
                     ui.separator();
                     ui.horizontal(|ui| {
@@ -2844,7 +2919,7 @@ impl App {
             });
             sluit = ui.button(t("Sluiten")).clicked();
         });
-        if !open || sluit {
+        if modal.should_close() || sluit {
             self.credentials.clear();
         }
     }
@@ -2960,17 +3035,26 @@ impl App {
 
     fn bulk_venster(&mut self, ctx: &egui::Context) {
         let Some(b) = &mut self.bulk else { return };
-        let mut open = true;
+        let mut sluit = false;
         let mut verstuur = None;
-        egui::Window::new(t("➕ Meerdere spelers toevoegen")).open(&mut open).default_width(480.0).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("bulk-modal")).show(ctx, |ui| {
+            ui.set_max_width(500.0);
+            ui.heading(t("➕ Meerdere spelers toevoegen"));
             if let Some(list) = b.ui(ui, true) {
                 verstuur = Some(list);
             }
+            ui.add_space(6.0);
+            if ui.button(t("Annuleren")).clicked() {
+                sluit = true;
+            }
         });
+        if modal.should_close() {
+            sluit = true;
+        }
         if let Some(list) = verstuur {
             self.net.post("/api/users/bulk", list, Msg::Bulk);
         }
-        if !open {
+        if sluit {
             self.bulk = None;
         }
     }
@@ -3245,6 +3329,74 @@ impl eframe::App for App {
         self.bulk_venster(&ctx);
         self.vraag_venster(&ctx);
         self.hernoem_venster(&ctx);
+        // Notificatiebel-paneel (U8): geschiedenis van recente meldingen.
+        if self.bel_open && ingelogd {
+            let mut wis = false;
+            let mut dicht = false;
+            egui::Area::new(egui::Id::unique("skirmtak-bel"))
+                .order(egui::Order::Foreground)
+                .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-12.0, 44.0))
+                .show(&ctx, |ui| {
+                    egui::Frame::popup(ui.style())
+                        .fill(p.vlak)
+                        .stroke(egui::Stroke::new(1.0, p.rand))
+                        .corner_radius(egui::CornerRadius::same(10))
+                        .inner_margin(egui::Margin::same(10))
+                        .show(ui, |ui| {
+                            ui.set_width(320.0);
+                            ui.horizontal(|ui| {
+                                ui.strong(t("Meldingen"));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.small_button("×").clicked() {
+                                        dicht = true;
+                                    }
+                                    if !self.melding_log.is_empty() && ui.small_button(t("Wissen")).clicked() {
+                                        wis = true;
+                                    }
+                                });
+                            });
+                            ui.separator();
+                            if self.melding_log.is_empty() {
+                                ui.label(RichText::new(t("Geen recente meldingen.")).color(p.zacht));
+                            } else {
+                                egui::ScrollArea::vertical().id_salt("bel-scroll").max_height(300.0).show(ui, |ui| {
+                                    for (tijd, txt, fout) in &self.melding_log {
+                                        ui.horizontal_top(|ui| {
+                                            crate::stijl::stip(ui, if *fout { p.rood } else { p.groen }, 3.5);
+                                            ui.label(RichText::new(tijd).small().monospace().color(p.zacht));
+                                            ui.add(egui::Label::new(RichText::new(txt).color(p.tekst)).wrap());
+                                        });
+                                    }
+                                });
+                            }
+                        });
+                });
+            if wis {
+                self.melding_log.clear();
+            }
+            if dicht {
+                self.bel_open = false;
+            }
+        }
+        // Fullscreen drag-and-drop overlay (U10) bij het slepen van bestanden (bijv. plugin-APK).
+        if ctx.input(|i| !i.raw.hovered_files.is_empty()) {
+            let r = ctx.content_rect();
+            egui::Area::new(egui::Id::unique("skirmtak-drop"))
+                .order(egui::Order::Foreground)
+                .fixed_pos(r.min)
+                .show(&ctx, |ui| {
+                    let painter = ui.painter();
+                    painter.rect_filled(r, 0.0, Color32::from_black_alpha(180));
+                    painter.rect_stroke(r.shrink(20.0), 16.0, egui::Stroke::new(3.0, p.accent), egui::StrokeKind::Inside);
+                    painter.text(
+                        r.center(),
+                        egui::Align2::CENTER_CENTER,
+                        t("⬇ Loslaten om plugin-APK te uploaden"),
+                        egui::FontId::proportional(24.0),
+                        p.accent,
+                    );
+                });
+        }
         crate::stijl::toon_toasts(&ctx, &mut self.toasts);
         // an egui window or popup open? Then the iframe (which lies on top of the canvas) must go away.
         // Toasts float in a corner, so don't hide the whole Flows editor for a toast.
