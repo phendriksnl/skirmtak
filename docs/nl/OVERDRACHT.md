@@ -9,7 +9,8 @@
 |---|---|---|
 | **Prod (`app.pewpatrol.nl`)** | **`skirmtak 0.1.13`** (47,3 MB static, **4,60 MB gzipped wasm**, topologiegraaf, zip/kaartpakket-viewers, Live Queries + SurrealQL Query-Builder, spelerprofielen + `/speler`, `/aanvraag` wachtrij, 6-rollen matrix `server_admin` vs `admin`, veldserver koppelen, Mumble admin-console, 13-pagina *Docs*-tab, gepimpte *API-explorer*, **74/74 tests groen**) | `active`, **MQTT/TLS 8883** bevestigd (`TLSv1.3`), `.vorig` bewaard |
 | **Demo (`pewpatrol-demo.barfu.nl`)** | **`skirmtak 0.1.13`** (`demo / demo`, simulatie + mesh + PMR + `/publiek`) | `active` |
-| **Beta (`beta.pewpatrol.nl`, CT 147)** | Branch **`sprint17-avatars-tegels`**: eigen avatar-upload (`POST /api/me/avatar`), opt-in publieke `/team` & `/welkom` onboarding-pagina (Open Graph/Schema.org voor WhatsApp), *Team & Agenda* UI-polish, profielkleuren/badges in *Spelers*, **Meshtastic ATAK Plugin `1.1.42`** geüpload | `active`, HTTP `200` |
+| **Beta (`beta.pewpatrol.nl`, CT 147)** | **`main` (`483566c`, Sprint 19, 75/75 tests groen)**: `/welkom`, opt-in `/team`, `/todo` (testerbord, 8 start-taken), `/avatar` mobiele upload + drag-and-drop, `/api/team/skirms.ics` (iCal), Open Graph op `/publiek`, *Team & Agenda* UI-polish, `Db::mag()` afgedwongen op `aanvragen` / `mumble_admin` / `flows_scripts` / `veld_koppelen`, `--slim` build-optie, Rhai `run_hook()`, **Meshtastic ATAK Plugin `1.1.42`** geüpload | `active`, HTTP `200` |
+| **GitHub `main`** | **`25059d2`** (bevat alles op beta + **Sprint 20**: `docs/nl/MOBIELE-APP.md`, `docs/img/roadmap/mobile-app-ui.svg`, `experiments/mobile-poc/` met 3/3 tests groen) | gepusht |
 | **CoreMP135 (`10.10.10.132:8085`)** | `skirmtak-demo` (23 MB static `armv7`, `--no-default-features`, **11,7 MB RAM**) + `skirmtak-lcd` (`crates/skirmtak-lcd/`, 426 KB static `armv7`, **0,74 MB RAM**) | `active`, **321 / 441 MB RAM vrij**, tabs **STATUS / QR / POORT / INFO** op `/dev/fb1` |
 | **GitHub Releases** | **`v0.1.13`** (`x86_64` 47,3 MB, `aarch64` 44,5 MB, `SHA256SUMS`, **74/74 tests groen**) | `Latest` |
 | **Websites & roadmaps** | `skirmtak.com`, `skirmtak.com/download/`, `roadmap.skirmtak.com`, `pewpatrol.nl`, `roadmap.pewpatrol.nl`, `pewpatrol.nl/evenement.html`, **`hendriks.pm/projecten/skirmtak/`** | HTTP `200`, voorzien van verse live `.webp`-screenshots |
@@ -54,21 +55,17 @@
 | [UI-PLAN.md](UI-PLAN.md) & [UI-WIDGETS.md](UI-WIDGETS.md) | UI-patronen uit P2000 (MIT), vertoon (MIT) en kaartpraat (`UNLICENSED`, eerst licentie kiezen of herschrijven) |
 | Roadmaps | 3D-veld met Gaussian splatting ([Brush](https://github.com/ArthurBrussee/brush), Apache-2.0), evenementmodus, telefonie, NABV + `airsoftmap.nl`, commandostructuur, **directe USB RTL-SDR**, ZeroTier/Zenoh, CoreMP135, modernere ATAK-CIV-client (lange termijn) |
 
-## Volgende sprints
+## Volgende sprints (na `main` `25059d2`)
 
-1. **Sprint 3 afronden:**
-   - **U7:** formulieren met "niet opgeslagen"-balk + Ctrl+S / undo-redo.
-   - **U10:** drag-and-drop overlay voor bestanden.
-   - **F1:** **Wallboard** (`#wallboard` voor een tv bij de commandopost: klok, online per team, SOS, kaart, ticker).
-   - **F2:** offline luchtfoto-tegels in de webapp uit de bestaande veld-MBTiles (`/tegels/veld/{slug}/{z}/{x}/{y}`).
-   - **F4:** chat in tabbladen (Alle / team / groep / privé) met ongelezen-tellers.
-   - **F12:** omroep-sjablonen (`CEASE FIRE`, `START`, `ENDEX`, `NOG 5 MIN`).
-2. **Sprint 4:** **F5** (terugkijken met heatmap), **F8** (gastaccounts via QR), **F9** (publieke privacy-kaart `<5`, geen callsigns), **F10** (speldag-kaartjes + iCal).
+1. **Release `v0.1.14` (alles van Sprints 17–20):** taggen, `scripts/build.sh` (`x86_64` + `aarch64` + `SHA256SUMS`), GitHub Release, en uitrollen naar prod (`app.pewpatrol.nl`, CT 142) + `pewpatrol/SKIRMTAK_VERSIE` ophogen.
+2. **Feedback uit `/todo` op `beta.pewpatrol.nl`:** openstaande testpunten/bugs oppakken.
 3. **Koppelingen & opruimwerk:**
-   - **Flows:** 5 rode EdgeLinkd-laadmeldingen (`serialport`/`cbor`) en header-titel "EdgeLinkd" → "SkirmTAK Flows" opruimen in de fork.
-   - **CoreMP135:** demo-spelers- en ENDEX-knop toevoegen aan `crates/skirmtak-lcd/`; DHCP-reservering voor `be:78:b8:f6:8d:59` weer vastzetten (staat nu op `.164` i.p.v. `.144`).
-   - **Evenementmodus** (regels per koppeling, kanten, scorebord) & **Telefonie** (proefkoppeling met `rustpbx` op `bee` CT 100).
-   - Optioneel: overstap naar **egui 0.38 + wgpu** (vectortegels, `egui_webview`, `egui-phosphor`).
+   - **Veldserver live koppelen:** de `skirmtak://koppel?…`-code uit `POST /api/evenement/verbinden` direct een live federatie-WebSocket laten openen zonder herstart.
+   - **Flows:** 5 rode EdgeLinkd-laadmeldingen (`serialport`/`cbor`) en header-titel `"EdgeLinkd"` → `"SkirmTAK Flows"` opruimen in de fork; evt. `sprint4-webview` (`bodyLen: 236`) onderzoeken.
+   - **CoreMP135:** demo-spelers- en `ENDEX`-knop toevoegen aan `crates/skirmtak-lcd/`; DHCP-reservering voor `be:78:b8:f6:8d:59` weer vastzetten (staat nu op `.164` i.p.v. `.144`).
+   - **Telefonie:** proefkoppeling met `rustpbx` op `bee` CT 100.
+   - **Mobiele app (Fase B):** `skirmtak-client` + UniFFI + Android Jetpack Compose MVP (MapLibre + offline MBTiles + `ForegroundService` GPS + Hold-to-SOS).
+   - **Fotoalbums per speeldag:** foto's uploaden (EXIF-GPS strippen) met camera-icoon op replay-tijdlijn.
 
 ## Wacht op jouw teken
 
