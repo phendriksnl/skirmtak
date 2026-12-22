@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#12161a">
 <meta property="og:title" content="SkirmTAK: a complete TAK server in one binary">
 <meta property="og:description" content="Copy one file, open a browser, scan a QR code. A TAK server built with airsoft teams in mind.">
-<meta property="og:image" content="https://skirmtak.com/img/replay.webp">
+<meta property="og:image" content="https://skirmtak.com/img/overzicht-live.webp">
 <meta property="og:url" content="https://skirmtak.com/">
 <meta property="og:type" content="website">
 <link rel="canonical" href="https://skirmtak.com/">
@@ -39,11 +39,41 @@
     </div>
     <div class="cijfers">
       <div class="cijfer"><b>1 file</b><span>static Linux binary for x86_64 and ARM64, web app built in</span></div>
-      <div class="cijfer"><b>~26 MB</b><span>including the web command post, field data and every module below</span></div>
+      <div class="cijfer"><b>~50 MB</b><span>with the new web app, built-in Flows engine, field data and every module below (25 MB without Flows)</span></div>
       <div class="cijfer"><b>~15 MB</b><span>of RAM when idle: a €4 VPS or a Raspberry Pi is plenty</span></div>
       <div class="cijfer"><b>MIT / Apache-2.0</b><span>use it, fork it, lift parts into your own project</span></div>
     </div>
   </div>
+
+  <section id="screenshots">
+    <h2>Inside v0.1.2</h2>
+    <p class="lead">The new dark-slate &amp; amber web app (with light and system themes), live Overview dashboard,
+      command post chat cards, map clustering, mobile layers popover and built-in Node-RED-style Flows — all inside one binary.</p>
+    <figure>
+      <img src="img/overzicht-live.webp" alt="SkirmTAK Overview dashboard showing 8 online players (Blue 5, Red 6), an active 911 Alert, 3 LoRa mesh nodes, live PMR446 CH7 activity and team-coloured recent chat cards" width="1400" height="860">
+      <figcaption>Live Overview dashboard on the demo server: KPI cards, active SOS alert, PMR446 channel status, LoRa mesh count and team-coloured recent chat.</figcaption>
+    </figure>
+    <div class="twee" style="margin-top:18px">
+      <figure style="margin:0">
+        <img src="img/kaart-live.webp" alt="Aerial map of an airsoft field with spawns, players, dark label pill backdrops, an active alert and large zoom buttons" loading="lazy" width="1400" height="860">
+        <figcaption>Live aerial map with spawns, dark label backdrops, active alert and touch-friendly zoom buttons (imagery: Kadaster / PDOK).</figcaption>
+      </figure>
+      <figure style="margin:0">
+        <img src="img/commandopost-live.webp" alt="Command post chat with team-coloured left borders, search box, filter chips (All, Private, HQ, SOS), broadcast composer and active emergencies" loading="lazy" width="1400" height="860">
+        <figcaption>Command post: team-coloured chat cards, search &amp; filter chips, broadcast composer and active emergencies.</figcaption>
+      </figure>
+    </div>
+    <div class="twee" style="margin-top:18px;align-items:start">
+      <figure style="margin:0">
+        <img src="img/roadmap/flows-tab.webp" alt="Built-in Flows editor tab inside the SkirmTAK web app showing a Node-RED-compatible flow" loading="lazy" width="1400" height="860">
+        <figcaption>Built-in Flows (EdgeLink, Node-RED in Rust): drag blocks, hit Deploy, and it runs inside SkirmTAK (admins only).</figcaption>
+      </figure>
+      <figure style="margin:0;max-width:340px;justify-self:center">
+        <img src="img/mobiel-lagen.webp" alt="Mobile view (390px) of the SkirmTAK map with scrollable navigation and a compact Layers popover" loading="lazy" width="390" height="844">
+        <figcaption>Phone view (390 px): scrollable nav bar, compact Layers popover and clustered airsoft fields.</figcaption>
+      </figure>
+    </div>
+  </section>
 
   <section id="start">
     <h2>Up and running in minutes</h2>
@@ -110,7 +140,7 @@ chmod +x skirmtak-x86_64
 
   <section id="features">
     <h2>What's inside</h2>
-    <p class="lead">Everything below lives in the same binary and the same web app, and each part can be switched off. Two honest
+    <p class="lead">Everything below lives in the same binary and the same web app (including Flows since v0.1.2), and each part can be switched off. Two honest
       exceptions: video runs through MediaMTX next to the binary, and the radio receiver talks to the SDR stick via
       <code>rtl_tcp</code> or SoapySDR.</p>
     <div class="raster">
@@ -141,10 +171,10 @@ chmod +x skirmtak-x86_64
         <li>Field server ↔ central server with store-and-forward</li>
         <li>Own GPS position via gpsd</li>
       </ul></div>
-      <div class="kaart"><h3>🔗 Integrations</h3><ul>
+      <div class="kaart"><h3>🔗 Integrations &amp; Flows</h3><ul>
+        <li>Built-in <strong>Flows</strong> engine (EdgeLink, Node-RED in Rust, admins only)</li>
         <li>REST API with tokens, FreeTAKServer-compatible routes</li>
-        <li>Server-Sent Events, signed webhooks, built-in MQTT broker</li>
-        <li>Node-RED and Home Assistant examples</li>
+        <li>Server-Sent Events, signed webhooks, built-in MQTT broker (TLS 8883)</li>
         <li>Prometheus metrics; video via MediaMTX</li>
       </ul></div>
       <div class="kaart"><h3>🧰 Admin</h3><ul>

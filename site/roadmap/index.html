@@ -96,7 +96,7 @@
 </section>
 
 <section id="flows">
-  <h2>Flows: build your own integrations <span class="stand s-test">experimental</span></h2>
+  <h2>Flows: build your own integrations <span class="stand s-klaar">in v0.1.2</span></h2>
   <div class="tekst">
     <p>Every team wants something different: a siren when someone calls "medic", a scoreboard that updates when an objective
       falls, a Discord message at ENDEX, a lamp at the command post. Instead of building each of these into SkirmTAK, we are
@@ -124,7 +124,7 @@
 </section>
 
 <section id="app">
-  <h2>A cleaner web app <span class="stand s-idee">planned</span></h2>
+  <h2>A cleaner web app <span class="stand s-bezig">Sprint 1–2 live</span></h2>
   <div class="tekst">
     <p>The web app (Rust, egui, WebAssembly) grew to 15 tabs in one bar at the top. The next version gets a clear structure,
       using widgets from egui itself and well-kept community crates (all MIT/Apache and working in the browser), and
@@ -218,7 +218,7 @@
 </section>
 
 <section id="binary">
-  <h2>Everything in one static binary <span class="stand s-bezig">in progress</span></h2>
+  <h2>Everything in one static binary <span class="stand s-klaar">v0.1.2</span></h2>
   <div class="tekst">
     <p>SkirmTAK already ships as one file per CPU (x86_64 and aarch64), statically linked with musl. It runs on any Linux
       from a VPS to a Raspberry Pi, without installing anything. We want to keep it that way with flows built in, and we
@@ -228,7 +228,7 @@
     <tr><th>Step</th><th>Status</th></tr>
     <tr><td>EdgeLink engine + editor API inside the server, <code>/flows/</code> behind the admin login</td><td><span class="stand s-test">works</span></td></tr>
     <tr><td>Editor files (7 MB compressed) embedded in the binary</td><td><span class="stand s-test">works</span></td></tr>
-    <tr><td>Static musl build with flows for x86_64 and aarch64 (QuickJS is C, TLS via rustls)</td><td><span class="stand s-bezig">testing</span></td></tr>
+    <tr><td>Static musl build with flows for x86_64 and aarch64 (QuickJS is C, TLS via rustls)</td><td><span class="stand s-klaar">done (v0.1.2)</span></td></tr>
     <tr><td>Serve editor files straight from memory, no unpacking</td><td><span class="stand s-idee">next</span></td></tr>
     <tr><td>Build the editor from source with nix instead of downloading it</td><td><span class="stand s-idee">next</span></td></tr>
     <tr><td>Offer our EdgeLink patches upstream</td><td><span class="stand s-idee">next</span></td></tr>
