@@ -105,6 +105,7 @@ Code comments and some docs are still in Dutch; the web app, the guide and the m
 | [Meshtastic](docs/MESHTASTIC.md) | LoRa gateway, 5G + LoRa |
 | [Federation](docs/FEDERATION.md) | field server ↔ central server |
 | [Event mode](docs/EVENTS.md) | concept: organiser server, every team links its own, sides, scoreboard |
+| [Telephony](docs/TELEPHONY.md) | idea: SIP next to Mumble, SOS phone round, DECT, field telephones |
 | [API](docs/API.md) | REST, events, webhooks, MQTT, Node-RED, Home Assistant |
 | [Team](docs/TEAM.md) | calendar, date poll, carpool |
 | [Flows](docs/FLOWS.md) | built-in Node-RED-style flow editor (experimental, branch `flows`) |
