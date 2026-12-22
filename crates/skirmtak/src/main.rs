@@ -87,6 +87,8 @@ pub struct App {
     pub gasten: gast::GastBeheer,
     /// Aparte ingest-variabelen (UDP/TCP/HTTP → Wallboard, MQTT, Chat, CoT).
     pub ingest: ingest::IngestStore,
+    /// Gedeeld shutdown-signaal voor achtergrondtaken (`true` = netjes stoppen).
+    pub shutdown: tokio::sync::watch::Sender<bool>,
 }
 
 #[derive(Parser)]
@@ -367,6 +369,7 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
         evenement: Default::default(),
         gasten: Default::default(),
         ingest: Default::default(),
+        shutdown: tokio::sync::watch::channel(false).0,
     }))
 }
 
@@ -402,8 +405,8 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
         federatie::spawn(app.clone());
         events::spawn(app.clone());
         mqtt::spawn(app.clone());
-        iroh_net::spawn_if_enabled(app.cfg.data_dir.clone());
-        zenoh_bus::spawn_if_enabled(app.mqtt.prefix().to_string());
+        iroh_net::spawn_if_enabled(app.cfg.data_dir.clone(), app.shutdown.subscribe());
+        zenoh_bus::spawn_if_enabled(app.mqtt.prefix().to_string(), app.shutdown.subscribe());
         app.mesh.spawn(app.hub.clone(), app.mqtt.clone());
         let mut tasks = tokio::task::JoinSet::new();
         let l = app.cfg.listen.clone();
@@ -465,6 +468,7 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
             _ = tokio::signal::ctrl_c() => false,
             _ = app.restart.notified() => true,
         };
+        let _ = app.shutdown.send(true);
         tasks.abort_all();
         Ok::<bool, anyhow::Error>(restart)
     })?;

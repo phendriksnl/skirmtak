@@ -1460,7 +1460,8 @@ async fn veld_tegel(
 ) -> Response {
     let y_str = y_ext.split('.').next().unwrap_or(&y_ext);
     let Ok(y) = y_str.parse::<u32>() else { return StatusCode::BAD_REQUEST.into_response() };
-    let Some(data) = app.kaarten.tegel(&slug, z, x, y) else {
+    let kaarten = app.kaarten.clone();
+    let Some(data) = tokio::task::spawn_blocking(move || kaarten.tegel(&slug, z, x, y)).await.ok().flatten() else {
         return StatusCode::NOT_FOUND.into_response();
     };
     let mime = if data.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" };

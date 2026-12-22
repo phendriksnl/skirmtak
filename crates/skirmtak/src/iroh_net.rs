@@ -77,12 +77,14 @@ pub mod imp {
         Ok((endpoint, gossip, node_id))
     }
 
-    pub fn spawn(data_dir: std::path::PathBuf) {
+    pub fn spawn(data_dir: std::path::PathBuf, mut shutdown: tokio::sync::watch::Receiver<bool>) {
         tokio::spawn(async move {
             match start_endpoint(&data_dir).await {
-                Ok((_ep, _gossip, node_id)) => {
+                Ok((ep, _gossip, node_id)) => {
                     tracing::info!("iroh P2P + gossip active as node {node_id}");
-                    std::future::pending::<()>().await;
+                    let _ = shutdown.changed().await;
+                    tracing::info!("iroh: shutting down cleanly");
+                    ep.close().await;
                 }
                 Err(e) => tracing::warn!("iroh: failed to start: {e:#}"),
             }
@@ -90,11 +92,11 @@ pub mod imp {
     }
 }
 
-pub fn spawn_if_enabled(data_dir: std::path::PathBuf) {
+pub fn spawn_if_enabled(data_dir: std::path::PathBuf, shutdown: tokio::sync::watch::Receiver<bool>) {
     #[cfg(feature = "iroh")]
-    imp::spawn(data_dir);
+    imp::spawn(data_dir, shutdown);
     #[cfg(not(feature = "iroh"))]
-    let _ = data_dir;
+    let _ = (data_dir, shutdown);
 }
 
 async fn status(State(app): State<Arc<App>>, _admin: Admin) -> Json<IrohStatus> {

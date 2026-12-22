@@ -144,15 +144,22 @@ async fn zet_var(State(app): State<Arc<App>>, _admin: Admin, Path(key): Path<Str
 /// Start één UDP- of TCP-ingest-listener (`udp://127.0.0.1:9100` of `tcp://127.0.0.1:9101`).
 #[allow(dead_code)]
 pub fn spawn_listener(app: Arc<App>, regel: IngestRegel) {
+    let mut shutdown = app.shutdown.subscribe();
     if let Some(addr) = regel.bron.strip_prefix("udp://").map(str::to_string) {
         tokio::spawn(async move {
             match tokio::net::UdpSocket::bind(&addr).await {
                 Ok(sock) => {
                     tracing::info!("ingest UDP {} on {addr} -> {}", regel.naam, regel.doel);
                     let mut buf = vec![0u8; MAX_BYTES];
-                    while let Ok((n, _)) = sock.recv_from(&mut buf).await {
-                        if let Ok(raw) = std::str::from_utf8(&buf[..n]) {
-                            route(&app, &regel, raw);
+                    loop {
+                        tokio::select! {
+                            _ = shutdown.changed() => break,
+                            res = sock.recv_from(&mut buf) => {
+                                let Ok((n, _)) = res else { break };
+                                if let Ok(raw) = std::str::from_utf8(&buf[..n]) {
+                                    route(&app, &regel, raw);
+                                }
+                            }
                         }
                     }
                 }
@@ -164,15 +171,21 @@ pub fn spawn_listener(app: Arc<App>, regel: IngestRegel) {
             match tokio::net::TcpListener::bind(&addr).await {
                 Ok(listener) => {
                     tracing::info!("ingest TCP {} on {addr} -> {}", regel.naam, regel.doel);
-                    while let Ok((stream, _)) = listener.accept().await {
-                        let (a, r) = (app.clone(), regel.clone());
-                        tokio::spawn(async move {
-                            use tokio::io::{AsyncBufReadExt, BufReader};
-                            let mut lines = BufReader::new(stream).lines();
-                            while let Ok(Some(line)) = lines.next_line().await {
-                                route(&a, &r, &line);
+                    loop {
+                        tokio::select! {
+                            _ = shutdown.changed() => break,
+                            res = listener.accept() => {
+                                let Ok((stream, _)) = res else { break };
+                                let (a, r) = (app.clone(), regel.clone());
+                                tokio::spawn(async move {
+                                    use tokio::io::{AsyncBufReadExt, BufReader};
+                                    let mut lines = BufReader::new(stream).lines();
+                                    while let Ok(Some(line)) = lines.next_line().await {
+                                        route(&a, &r, &line);
+                                    }
+                                });
                             }
-                        });
+                        }
                     }
                 }
                 Err(e) => tracing::warn!("ingest TCP {}: {e}", regel.naam),

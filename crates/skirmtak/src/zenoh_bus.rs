@@ -36,23 +36,25 @@ pub fn key_expr(prefix: &str, soort: &str, id: &str) -> String {
 }
 
 #[cfg(feature = "zenoh")]
-pub fn spawn(prefix: String) {
+pub fn spawn(prefix: String, mut shutdown: tokio::sync::watch::Receiver<bool>) {
     tokio::spawn(async move {
         match zenoh::open(zenoh::Config::default()).await {
             Ok(session) => {
                 tracing::info!("zenoh bus active (prefix {prefix}, zid {})", session.zid());
-                std::future::pending::<()>().await;
+                let _ = shutdown.changed().await;
+                tracing::info!("zenoh: closing session cleanly");
+                let _ = session.close().await;
             }
             Err(e) => tracing::warn!("zenoh: failed to open session: {e}"),
         }
     });
 }
 
-pub fn spawn_if_enabled(prefix: String) {
+pub fn spawn_if_enabled(prefix: String, shutdown: tokio::sync::watch::Receiver<bool>) {
     #[cfg(feature = "zenoh")]
-    spawn(prefix);
+    spawn(prefix, shutdown);
     #[cfg(not(feature = "zenoh"))]
-    let _ = prefix;
+    let _ = (prefix, shutdown);
 }
 
 async fn status(State(app): State<Arc<App>>, _admin: Admin) -> Json<ZenohStatus> {
