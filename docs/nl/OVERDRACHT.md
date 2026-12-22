@@ -1,95 +1,77 @@
-# Overdracht & actuele stand (22-12-2026)
+# Overdracht & actuele stand (22-12-2026 — v0.2.0 / Sprint 33)
 
-> Kort, actueel overzicht zodat we direct door kunnen met de volgende sprints. Alle code staat op GitHub (behalve
-> de homelab-repo, die blijft lokaal).
+> Actueel overzicht zodat elke volgende sessie direct verder kan. Alle code staat op GitHub (`phendriksnl/skirmtak`).
+> De homelab-repo blijft uitsluitend lokaal.
 
-## Wat draait er live?
+## 1. Wat draait er live?
 
 | Omgeving | Versie / inhoud | Status |
 |---|---|---|
-| **Prod (`app.pewpatrol.nl`)** | **`skirmtak 0.1.13`** (47,3 MB static, **4,60 MB gzipped wasm**, topologiegraaf, zip/kaartpakket-viewers, Live Queries + SurrealQL Query-Builder, spelerprofielen + `/speler`, `/aanvraag` wachtrij, 6-rollen matrix `server_admin` vs `admin`, veldserver koppelen, Mumble admin-console, 13-pagina *Docs*-tab, gepimpte *API-explorer*, **74/74 tests groen**) | `active`, **MQTT/TLS 8883** bevestigd (`TLSv1.3`), `.vorig` bewaard |
-| **Demo (`pewpatrol-demo.barfu.nl`)** | **`skirmtak 0.1.13`** (`demo / demo`, simulatie + mesh + PMR + `/publiek`) | `active` |
-| **Beta (`beta.pewpatrol.nl`, CT 147)** | **`main` (`483566c`, Sprint 19, 75/75 tests groen)**: `/welkom`, opt-in `/team`, `/todo` (testerbord, 8 start-taken), `/avatar` mobiele upload + drag-and-drop, `/api/team/skirms.ics` (iCal), Open Graph op `/publiek`, *Team & Agenda* UI-polish, `Db::mag()` afgedwongen op `aanvragen` / `mumble_admin` / `flows_scripts` / `veld_koppelen`, `--slim` build-optie, Rhai `run_hook()`, **Meshtastic ATAK Plugin `1.1.42`** geüpload | `active`, HTTP `200` |
-| **GitHub `main` bij aanvang Sprint 21** | **`7123cc4`** (inclusief Sprint 20 en overdracht) | zie hieronder voor de ontwikkelbranch |
-| **CoreMP135 (`10.10.10.132:8085`)** | `skirmtak-demo` (23 MB static `armv7`, `--no-default-features`, **11,7 MB RAM**) + `skirmtak-lcd` (`crates/skirmtak-lcd/`, 426 KB static `armv7`, **0,74 MB RAM**) | `active`, **321 / 441 MB RAM vrij**, tabs **STATUS / QR / POORT / INFO** op `/dev/fb1` |
-| **GitHub Releases** | **`v0.1.13`** (`x86_64` 47,3 MB, `aarch64` 44,5 MB, `SHA256SUMS`, **74/74 tests groen**) | `Latest` |
-| **Websites & roadmaps** | `skirmtak.com`, `skirmtak.com/download/`, `roadmap.skirmtak.com`, `pewpatrol.nl`, `roadmap.pewpatrol.nl`, `pewpatrol.nl/evenement.html`, **`hendriks.pm/projecten/skirmtak/`** | HTTP `200`, voorzien van verse live `.webp`-screenshots |
+| **Prod (`app.pewpatrol.nl`, CT 142)** | **`skirmtak v0.2.0`** (`b179ba9`, **Sprints 1–31**): FastFrame v0.20.0 UI, Wallboards (`/api/wallboards` + `/wallboard/{scherm}`), TAK LifeState, blijvende SOS-taken, OpenMANET/Deck `PrioriteitOutbox`, MAVLink CRC-16/X.25 + optionele UDP-listener (`SKIRMTAK_MAVLINK_UDP`), ronde foto-avatars, `patrick` = `server_admin` | `active`, HTTPS `200`, **MQTT/TLS `8883` OK**, backup `/usr/local/bin/pewpatrol.vorig` |
+| **Beta (`beta.pewpatrol.nl`, CT 147)** | **`skirmtak v0.2.0`** (`b179ba9`, inclusief `demo / demo`, simulatie, mesh, PMR, `/publiek`, **Meshtastic ATAK Plugin `1.1.42`**) | `active`, HTTP `200`, backup `/usr/local/bin/pewpatrol.voor-v020` |
+| **GitHub Release** | **[`v0.2.0`](https://github.com/phendriksnl/skirmtak/releases/tag/v0.2.0)** (`x86_64` 47 MB, `aarch64` 44 MB, `SHA256SUMS`) | `Latest` |
+| **GitHub `main`** | **`6225d28`** (bevat **`v0.2.0`** + **Sprint 32** + **Sprint 33**) — **0 compilerwaarschuwingen**, **85/85 servertests**, **3/3 API-/vertaaltests** | gepusht, gitleaks schoon |
+| **CoreMP135 (`10.10.10.132:8085`)** | `skirmtak-demo` (23 MB static `armv7`, `--no-default-features`) + `skirmtak-lcd` (`320×240` touchscreen) | `active` |
+| **Actiepunten-site** | `https://actiepunten.pewpatrol.nl/` (rapporten, pdf’s, klikmodel, Sprint 21 & 22) | HTTP `200`, `noindex, noarchive` |
 
-## Releases & wat er in zit
+> **Let op:** Sprints 32 & 33 staan al schoon op `main` (`6225d28`), nog niet uitgerold naar beta/prod (klaar voor **`v0.2.1`**).
 
-- **UI-refresh (Sprint 1 & 2, live in `v0.1.3`):**
-  - `crates/skirmtak-ui/src/stijl.rs`: donker leisteen + amber `#f2a541`, plus licht en systeemthema.
-  - Inklapbare linkernavigatie (`Panel::left`) met groepen (*Veld*, *Spelers*, *Radio & meer*, *Beheer*, *Mijn account*) en schuifbare mobiele balk (`< 640 px`).
-  - Smalle bovenbalk met klikbare `⚠ N SOS`-badge, live-stip, online-teller, kijkersbadge en taalknop.
-  - `app/overzicht.rs`: live KPI-dashboard (`ONLINE` met teambadges, `NOODMELDINGEN`, `MESH (LORA)`, `PMR446 · SPRAAK`), recente berichten in teamkleur (met callsign→team-lookup) en snelle acties.
-  - `app/api_docs.rs`: interactieve **API-explorer** (geïnspireerd op `p2000.barfu.nl`, MIT) — *Tokens*, *Aan de slag*, *REST* met live `▶`-knop, *Live (WS/SSE)*, *MQTT (TLS 8883)*, *Webhooks (HMAC-SHA256)* en *FTS-compat*.
-  - `kaart.rs`: clustering van velden (`zoom < 10.5`) en spelers (`zoom < 13.0`, met rode `!` SOS-badge), label-achtergrond, grote `+`/`−`-zoomknoppen, mobiele `⚙ Lagen`-knop en uitgebreide **MIL-STD-2525-symbolen** (infanterie-X, verkenning-streep, pantser-ovaal, mortier-stip, medic-kruis, HQ-staf, drone/UAV).
-  - Spelers & Verbindingen: zoeken, sorteren, statusstippen, teambadges, lege toestanden.
-  - Commandopost: berichtkaartjes in teamkleur, zoeken & filterchips (`Alle`, `Privé`, `HQ`, `SOS`).
-  - Stacked floating toasts + echte `egui::Modal`s (`vraag_venster`, `hernoem_venster`).
-- **Flows (EdgeLink, Node-RED in Rust):** ingebouwd op `/flows/` (alleen beheerders) en in het tabblad Flows. Fork: `phendriksnl/edgelinkd` (branch `skirmtak`, 3 patches).
-- **CoreMP135 touchscreen-app (`crates/skirmtak-lcd/`):** losse `embedded-graphics` + `qrcode`-crate voor 320×240 RGB565 (`/dev/fb1`) + `EP0110M09`.
+---
 
-## Vastgelegde ideeën & conceptdocumenten
+## 2. Sprints 21–33 (overzicht)
 
-| Document | Onderwerp |
-|---|---|
-| [BEHEER-UPDATE.md](BEHEER-UPDATE.md) | `superadmin`/onderhoudsrol (opt-in, auditlog), ZeroTier-beheer & in-app update-mechanisme (basis nu live in `v0.1.6`!) |
-| [RADIO-RT950.md](RADIO-RT950.md) | Radtel RT-950 PRO & custom firmware ideeën (met wettelijke PMR446/CB/amateur-noot) |
-| [HARDWARE.md](HARDWARE.md) | Externe hardware-ideeën: ESP32 capture points, bom-prop, tripwire, Shelly-sirene, trackers, smartwatch, Pelicase field-in-a-box |
-| [RHAI.md](RHAI.md) | Optionele `--features rhai`: puur-Rust sandboxed spelregels, alle functies/variabelen, voorbeelden & Flows-vergelijking (`GET/POST /api/scripts*`) |
-| [VELDPAKKET-AI.md](VELDPAKKET-AI.md) | Gebruikersgids: met AI objecten/zones voor een kaartpakket maken, inladen & toekomstmuziek (3D/Gaussian splatting) |
-| [NOMODEM-ESP32.md](NOMODEM-ESP32.md) | Onderzoeksnotitie `jonathanmuller/NoModem`: receive-only 4G-dekkingsscanner via ingest, beperkingen, regelgeving & AGPL-3.0 |
-| [MOBIELE-APP.md](MOBIELE-APP.md) | Architectuur, UI-concept (`docs/img/roadmap/mobile-app-ui.svg`) & pure-Rust PoC (`experiments/mobile-poc/`) |
-| [ARCHITECTUUR-AUDIT.md](ARCHITECTUUR-AUDIT.md) | Tokio / `mpsc` / `spawn_blocking` / `await_holding_lock` audit (0 waarschuwingen) |
-| [EGUI-WIDGETS-IDEEEN.md](EGUI-WIDGETS-IDEEEN.md) | `DragAndDrop` team-bord, `ProgressBar`, `zoom_factor` schaalknop, `CompletionPopup`, sparklines, `DatePickerButton` |
-| `experiments/surrealdb-poc/` | Losse SurrealDB 3.3 workspace (BSL 1.1): **grafen (`RELATE`)** & **Live Queries (`LIVE SELECT`)** |
-| `deploy/wireshark/` | Wireshark Lua-dissectors (`skirmtak_cot.lua` & `skirmtak_ingest.lua`) |
-| **Fotoalbums per speeldag** | Idee op roadmaps: spelers uploaden foto's bij een event (EXIF-GPS strippen), camera-icoon op replay-tijdlijn |
-| **Branch `sprint4-webview`** | WIP `egui_webview 0.3` (popup tekent al over Flows heen, maar Node-RED binnenin bleef hangen op `bodyLen: 236` — bewust niet in `main`) |
-| [EVENEMENT.md](EVENEMENT.md) / `../EVENTS.md` | Evenementmodus: organisatie draait evenementserver, teams koppelen teamserver, **kanten (rood/blauw)**, marshals, scorebord |
-| [NABV.md](NABV.md) / `../NABV.md` | Landelijke bond (NABV) als rootserver: velden, teams, OIDC-lidmaatschap & inschrijf-API (AVG-minimalisatie, geen live GPS-tracks naar de bond) |
-| [TELEFONIE.md](TELEFONIE.md) / `../TELEPHONY.md` | SIP naast Mumble (`rustpbx` draait al op `bee` CT 100!): SOS-belronde, DECT voor marshals, luidsprekers, veldtelefoon als doel, Whisper |
-| [ZEROTIER-ZENOH.md](ZEROTIER-ZENOH.md) | ZeroTier (naast SkirmTAK i.v.m. `nonfree/`-licentie) & Zenoh (Apache-2.0 OF EPL-2.0) als sensor-/telemetriebus |
-| [COREMP135.md](COREMP135.md) | Live resultaten & `armv7-unknown-linux-musleabihf`-buildhandleiding (Nix `zig-rw` workaround, `--no-default-features`) |
-| [UI-PLAN.md](UI-PLAN.md) & [UI-WIDGETS.md](UI-WIDGETS.md) | UI-patronen uit P2000 (MIT), vertoon (MIT) en kaartpraat (`UNLICENSED`, eerst licentie kiezen of herschrijven) |
-| Roadmaps | 3D-veld met Gaussian splatting ([Brush](https://github.com/ArthurBrussee/brush), Apache-2.0), evenementmodus, telefonie, NABV + `airsoftmap.nl`, commandostructuur, **directe USB RTL-SDR**, ZeroTier/Zenoh, CoreMP135, modernere ATAK-CIV-client (lange termijn) |
+- **Sprint 21 (`sprint21-veldpost-agenda`):** mobiele veldpost, live WebSocket-herstel (`LIVE_READY` / `LIVE_HEARTBEAT`), `db.rs::insert_cots` transactierollback, historie-metrics, drie automatische Rhai-hooks (`on_ingest`, `on_emergency`, `on_tick`), `agenda_schaduw` SurrealDB 3.3 proef, 143 Engelse vertalingen, `--slim` build (`21,5 MB` vs `47,5 MB`). Zie [SPRINT21.md](SPRINT21.md).
+- **Sprint 22 (`sprint22-sos`):** blijvende **SOS-taken** in SQLite (`GET /api/sos`, `POST /api/sos/{id}/bevestig|afronden`), gescheiden van het toestelsignaal, als zwevende overlay rechtsboven. Zie [SPRINT22.md](SPRINT22.md).
+- **Sprint 23–25 (`fastframe-ui` + `fastframe-ui-editor` v0.20.0, MIT):**
+  - 4 looks (**FastFrame**, **Signal**, **shadcn**, **Studio**) & **30+ kleurthema’s** (eigen `SkirmTAK` + built-in + 21 presets zoals Catppuccin, Gruvbox, Tokyo Night, Solarized, Everforest, Flexoki, macOS Classic).
+  - **Gekleurde zijmenu-iconen als standaard** (`Kleur / Grijs` keuze in *Account → Uiterlijk & Thema*).
+  - **CodeEditor** (`fastframe-ui-editor`) in **Rhai-scripts**, **API-explorer** en **Live Query-Builder** (regelnummers, syntaxkleuren, `Ctrl+F`).
+  - **Rol-badges met icoon** (`server_admin`, `admin`, `marshal`, `team_lead`, `user`, `kijker` + veldrollen).
+  - **Breadcrumbs** (`Instellingen`, `API`, `Docs`, `Account`).
+  - **Wallboard `Carousel`** + **Vertoon-stijl projecten & schermkoppeling**.
+  - **`Combobox::multiple`** (rechten per rol & groepen/tags per speler met vrij typen).
+  - **`Dialog` / `AlertDialog::destructive`** (o.a. `Opties` op Spelers-kaarten, naam wijzigen, spelerkaart, Query-Builder, bevestigingsvraag).
+  - **`DescriptionList`**, **`Form`** (nieuwe speler aanmelden), **`GridLayout`** (`localStorage` op Overzicht), **`Message`/`Bubble` alignment** (Commandopost-chat), **`Progress`** (PDOK-tegeldownloads), **alle 38 `Toggle`-schuifjes**, **`Toolbar`s** (*Spelers*, *Verbindingen*, *Certificaten*, *Bestanden*), **`Command Palette` (`Ctrl+K`)**, **`StatusBar`**, **`AvatarGroup`**, **compacte LinkedIn-stijl Spelers-kaarten**, **`ColorPicker`**, **Account header wash + `Scrollable`**, **rows parting (`reduced_motion`)**.
+  - **Ronde foto-avatars** (wasm-safe `avatar_inbox` wachtrij zonder `parking_lot` panic!) + **avatar-uploadfix** (`?token=` + `Authorization: Bearer`).
+  - Zie [FASTFRAME.md](FASTFRAME.md).
+- **Sprint 26 (Fase B):** Wallboard-projecten in SQLite (`GET/PUT /api/wallboards`), **`Opslaan naar server`** + **`Kiosk-URL kopiëren`** (`/wallboard/{scherm}`).
+- **Sprint 27:** **TAK LifeState** (`ACTIEF / HIT / SPAWN / MEDIC / PAUZE`) in SQLite (`speler_status`), API (`GET /api/lifestate`, `POST /api/me/status`, `POST /api/users/{u}/status`), 1-tap balk in *Account* en badges op *Spelers*-kaarten.
+- **Sprint 28:** OpenMANET / Deck **`PrioriteitOutbox`** (SOS → chat → markers → nieuwste positie per UID), SQLite-opslag voor evenementkoppelingen (`evenement_koppelingen`) en deterministische **drie-server 90s uitvalproef**. Zie [SPRINT28.md](SPRINT28.md).
+- **Sprint 29 & 31:** pure-Rust **MAVLink v1/v2 `GLOBAL_POSITION_INT` → CoT drone-brug** met **CRC-16/X.25** validatie en optionele UDP-listener (`SKIRMTAK_MAVLINK_UDP`). Zie [SPRINT29-MAVLINK.md](SPRINT29-MAVLINK.md).
+- **Sprint 30:** optimalisatie- & schoonmaakronde (**0 compilerwaarschuwingen** in `skirmtak`, `skirmtak-api` en `skirmtak-ui`).
+- **Sprint 32:** **PDOK (8 cm + BRT) + OpenTopoMap + Esri World (Satellite & Topo)** uit `joshuafuller/ATAK-Maps` (MIT) direct in elke connectie-`.zip` + metrische/accu-defaults + **ATAK-Maps kaart** in *Bestanden* + **Docker / Podman / Unraid / Kubernetes** pakket (`Dockerfile`, `docker-compose.yml`, `deploy/docker/*`, [DOCKER.md](DOCKER.md)).
+- **Sprint 33:** **ExCheck live checklists** (SQLite + API + *Overzicht*-paneel met `Progress` & `Toggle`) + **WebTAK-stijl Browser-GPS (`Track Location`)** (`POST /api/me/location` + 1-klik kaart in *Account*).
 
-## Sprint 22
+---
 
-Ontwikkelbranch `sprint22-sos` volgt op `sprint21-veldpost-agenda` (`10da9cc`).
-Zie [SOS-taken](SPRINT22.md) voor de bediening, opslag en resterende veldproeven.
+## 3. Roadmap, open voorstellen & ideeën
 
-## Werkvolgorde vanaf Sprint 21
+### Kortetermijn (`v0.2.1` & daarna)
+1. **Release `v0.2.1`** bouwen en uitrollen naar beta/prod (brengt Sprint 32 & 33 live).
+2. **Mission Planning Editor & Mission Packages** (`/api/missions`, waypoints/objectives, fasen, briefing en 1-klik `.zip` export met `MANIFEST/manifest.xml`).
+3. **Geo-getagde foto’s (GeoCam-stijl)** — foto’s uploaden met GPS-coördinaat en live preview-pin op de kaart.
+4. **Commandopost `SplitView`** (`fastframe_ui::SplitView` — kanalenlijst links, `MessageScroller` + datum-`Marker`s rechts).
+5. **`Table` met `.attached()` toolbar** op *Certificaten*, *Verbindingen* en *Bestanden*.
+6. **Volledige `vertoon`-editor integratie** (`vertoon-model` + `vertoon-editor`, MIT) voor rijkere Wallboard-slides en meerschermbeheer.
 
-De [webuitgave](https://actiepunten.pewpatrol.nl/) bevat beide documenten als webtekst en pdf
-en het interactieve klikmodel. De generator staat in `pewpatrol/scripts/actiepunten.cjs`.
-De cijfers in het rapport zijn de nulmeting op `7123cc4`. Op `sprint21-veldpost-agenda`
-zijn de vertalingen aangevuld, test- en buildfeatures gelijkgetrokken en de tellingen
-van verbindingen en spelerposities apart benoemd. **Beta is inmiddels bijgewerkt vanaf de ontwikkelbranch**
-(standaardbuild zonder Rhai); de Sprint 19-regel bovenaan beschrijft de vorige situatie.
-Zie [testresultaten en grenzen](SPRINT21.md) voor de actuele stand.
+### Middellang (architectuur & veldproeven)
+1. **Live drie-server / OpenMANET veldproef** (2 teamservers + 1 evenementserver over echt netwerk met 90 s pakketverlies).
+2. **Ingebouwde Simulatie-modus** (geïsoleerd testkanaal voor 30/150/300 gesimuleerde toestellen).
+3. **WebTAK-functies uitbreiden:** tekentools / range rings op de browserkaart, routes-tool en `IN / OUT / BOTH` groepsrichtingen.
+4. **Zeven dagen SQLite vs. SurrealDB agendavergelijking** (SQLite blijft leidend; SurrealDB `BSL-1.1` buiten MIT/Apache-hoofdbuild).
+5. **Volledige `Db::mag()`-handhaving** op alle endpoints + privacy-audit op iCal-notities en anonieme `/todo`-wijzigingen.
+6. **Actiepunten-website** (`https://actiepunten.pewpatrol.nl`) bijwerken naar de `v0.2.0` / Sprint 33 stand.
 
-Lees het [architectuurrapport](ARCHITECTUURRAPPORT-2026-12.md) en het
-[actieplan richting 0.2](ACTIEPLAN-0.2.md) voor de voorgestelde volgorde en releasecriteria.
-Er is een [klikbaar UI-concept](VELDPOST-CONCEPT.html) met fictieve gegevens.
-SQLite blijft leidend tijdens de [aparte agendaproef](../../experiments/surrealdb-poc/README.md).
-Reticulum/LXMF is een onderzoeksoptie. De onderstaande wensenlijst geeft geen toestemming voor uitrol.
+### Langere termijn / onderzoek
+- **Eigen mobiele app (UniFFI):** gedeelde Rust-kern uit `experiments/mobile-poc/`, Android (Jetpack Compose + MapLibre), later iOS (SwiftUI), BLE/USB LoRa, Mumble en **Bluetooth-knop voor LifeState**.
+- **Garmin Connect IQ / TAKWatch-koppeling** voor snelle positie/status aan de pols.
+- **Meshtastic preset-gids in *Docs*** (`EU_868`, `TAK` vs `TAK_TRACKER` vs `ROUTER`, `MEDIUM_FAST`) + 1-klik **Vx/Mumble** in verbindingspakket.
+- **Reticulum / LXMF:** eerst licentievoorwaarden en radioregels beoordelen vóór enige integratie.
+- **Flows / EdgeLinkd-fork** verder afronden (`github.com/phendriksnl/edgelinkd`, branch `skirmtak`).
 
-## Eerdere wensenlijst (na `main` `25059d2`)
+---
 
-1. **Release `v0.1.14` (alles van Sprints 17–20):** taggen, `scripts/build.sh` (`x86_64` + `aarch64` + `SHA256SUMS`), GitHub Release, en uitrollen naar prod (`app.pewpatrol.nl`, CT 142) + `pewpatrol/SKIRMTAK_VERSIE` ophogen.
-2. **Feedback uit `/todo` op `beta.pewpatrol.nl`:** openstaande testpunten/bugs oppakken.
-3. **Koppelingen & opruimwerk:**
-   - **Veldserver live koppelen:** de `skirmtak://koppel?…`-code uit `POST /api/evenement/verbinden` direct een live federatie-WebSocket laten openen zonder herstart.
-   - **Flows:** 5 rode EdgeLinkd-laadmeldingen (`serialport`/`cbor`) en header-titel `"EdgeLinkd"` → `"SkirmTAK Flows"` opruimen in de fork; evt. `sprint4-webview` (`bodyLen: 236`) onderzoeken.
-   - **CoreMP135:** demo-spelers- en `ENDEX`-knop toevoegen aan `crates/skirmtak-lcd/`; DHCP-reservering voor `be:78:b8:f6:8d:59` weer vastzetten (staat nu op `.164` i.p.v. `.144`).
-   - **Telefonie:** proefkoppeling met `rustpbx` op `bee` CT 100.
-   - **Mobiele app (Fase B):** `skirmtak-client` + UniFFI + Android Jetpack Compose MVP (MapLibre + offline MBTiles + `ForegroundService` GPS + Hold-to-SOS).
-   - **Fotoalbums per speeldag:** foto's uploaden (EXIF-GPS strippen) met camera-icoon op replay-tijdlijn.
-
-## Wacht op jouw teken
-
-- **MX-records** voor `skirmtak.com` en `pewpatrol.nl`.
-- **Plugins** uploaden naar prod.
-- **Homelab-repo** commits blijven lokaal (niet pushen).
+## 4. Open blokkades / aandachtspunten
+- **Android-toolchain** (`adb`, `gradle`, `kotlinc`, `java`) nog niet geïnstalleerd op de werkplek.
+- **TAK.gov-plugincatalogus** vereist eigen login; productieplugins en MX-records vereisen expliciete toestemming.
+- **Productie/beta SSH:** beta = `root@10.10.20.147` (CT 147), prod = `root@10.10.20.142` (CT 142), servicenaam `pewpatrol`, DB `/var/lib/pewpatrol/data/pewpatrol.db`.
