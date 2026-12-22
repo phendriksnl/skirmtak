@@ -154,9 +154,14 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/me/package", get(my_package))
         .route("/api/me/password", post(my_password))
         .route("/api/me/profiel", get(my_profiel).put(set_my_profiel))
-        .route("/api/profielen", get(profielen_lijst))
-        .route("/api/profielen/{username}", get(profiel_een).put(set_profiel_admin))
+        .route("/api/spelerprofielen", get(profielen_lijst))
+        .route("/api/spelerprofielen/{username}", get(profiel_een).put(set_profiel_admin))
         .route("/speler/{username}", get(speler_kaart_html))
+        .route("/aanvraag", get(aanvraag_pagina))
+        .route("/api/aanvraag", post(nieuwe_aanvraag_api))
+        .route("/api/aanvragen", get(aanvragen_lijst))
+        .route("/api/aanvragen/{id}/goedkeuren", post(aanvraag_goedkeuren))
+        .route("/api/aanvragen/{id}/afwijzen", post(aanvraag_afwijzen))
         .route("/api/enrollment-package", get(enrollment_package))
         .route("/api/koppel", post(koppel_nieuw))
         .route("/koppel/{code}", get(koppel_pagina))
@@ -1150,6 +1155,104 @@ h1{{margin:0;font-size:24px}}
         esc(&titel),
         esc(&user.username),
         esc(&app.cfg.name),
+    );
+    axum::response::Html(html).into_response()
+}
+
+/// Publieke aanvraag voor een nieuw account (`POST /api/aanvraag`). Wordt door een beheerder goedgekeurd.
+async fn nieuwe_aanvraag_api(State(app): State<Arc<App>>, Json(body): Json<serde_json::Value>) -> Response {
+    let username = body["username"].as_str().unwrap_or("");
+    let naam = body["naam"].as_str().unwrap_or("");
+    let opmerking = body["opmerking"].as_str().unwrap_or("");
+    let team = body["team"].as_str().unwrap_or("");
+    match app.db.nieuwe_aanvraag(username, naam, opmerking, team) {
+        Ok(id) => {
+            tracing::info!("nieuwe accountaanvraag #{id} voor '{}'", username.trim().to_lowercase());
+            Json(json!({"ok": true, "id": id})).into_response()
+        }
+        Err(e) => bad(e.to_string()),
+    }
+}
+
+async fn aanvragen_lijst(State(app): State<Arc<App>>, Admin(_a): Admin) -> Json<Vec<serde_json::Value>> {
+    Json(app.db.account_aanvragen())
+}
+
+async fn aanvraag_goedkeuren(State(app): State<Arc<App>>, Admin(a): Admin, Path(id): Path<i64>) -> Response {
+    let Some((username, team, status)) = app.db.aanvraag_by_id(id) else {
+        return err(StatusCode::NOT_FOUND, "aanvraag niet gevonden");
+    };
+    if status != "open" {
+        return bad("aanvraag is al behandeld");
+    }
+    let pw = random_password();
+    let groups: Vec<String> = if team.trim().is_empty() { vec![] } else { vec![team.trim().to_string()] };
+    if let Err(e) = app.db.add_user(&username, &pw, "user", &groups) {
+        return bad(e.to_string());
+    }
+    let _ = app.db.set_aanvraag_status(id, "goedgekeurd");
+    tracing::info!("accountaanvraag #{id} ({username}) goedgekeurd door {}", a.username);
+    Json(json!({"ok": true, "username": username, "password": pw, "groups": groups})).into_response()
+}
+
+async fn aanvraag_afwijzen(State(app): State<Arc<App>>, Admin(a): Admin, Path(id): Path<i64>) -> Response {
+    let Some((username, _, _)) = app.db.aanvraag_by_id(id) else {
+        return err(StatusCode::NOT_FOUND, "aanvraag niet gevonden");
+    };
+    let _ = app.db.set_aanvraag_status(id, "afgewezen");
+    tracing::info!("accountaanvraag #{id} ({username}) afgewezen door {}", a.username);
+    ok()
+}
+
+/// Eenvoudig publiek aanvraagformulier (`/aanvraag`) om te delen in Signal/WhatsApp/Discord.
+async fn aanvraag_pagina(State(app): State<Arc<App>>) -> Response {
+    let srv = esc(&app.cfg.name);
+    let html = format!(
+        r#"<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Account aanvragen · {srv}</title>
+<style>
+body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#12161a;color:#e3e7ea;font-family:system-ui,-apple-system,sans-serif;padding:20px}}
+.card{{width:100%;max-width:420px;background:#1b2228;border:1px solid #2e3a42;border-radius:14px;padding:26px;box-shadow:0 16px 40px rgba(0,0,0,.4)}}
+h1{{margin:0 0 6px;font-size:22px;color:#f2a541}}
+p{{margin:0 0 18px;color:#9aa6ae;font-size:14px;line-height:1.45}}
+label{{display:block;font-size:12px;color:#9aa6ae;margin:10px 0 4px;font-weight:600}}
+input,textarea{{width:100%;box-sizing:border-box;background:#12161a;border:1px solid #2e3a42;border-radius:8px;padding:10px 12px;color:#e3e7ea;font-size:14px}}
+button{{margin-top:16px;width:100%;background:#f2a541;color:#1a1205;border:0;border-radius:8px;padding:11px;font-weight:700;font-size:14px;cursor:pointer}}
+#msg{{margin-top:12px;font-size:13px;min-height:18px}}
+</style></head><body><div class="card">
+<h1>Account aanvragen</h1>
+<p>Vraag hier een account aan voor <b>{srv}</b>. Een beheerder beoordeelt je aanvraag en stuurt je de inloggegevens.</p>
+<form id="f">
+<label>Gewenst callsign (kleine letters, cijfers, - of _)</label>
+<input id="u" required pattern="[a-z0-9_-]{{1,32}}" placeholder="bijv. viper">
+<label>Je naam (optioneel)</label>
+<input id="n" placeholder="bijv. Jan">
+<label>Team / groep (optioneel)</label>
+<input id="t" placeholder="bijv. Blauw of Rood">
+<label>Opmerking (optioneel)</label>
+<textarea id="o" rows="3" placeholder="Wie ben je / via wie speel je mee?"></textarea>
+<button type="submit">Aanvraag versturen</button>
+</form>
+<div id="msg"></div>
+<script>
+document.getElementById('f').onsubmit = async (e) => {{
+  e.preventDefault();
+  const msg = document.getElementById('msg');
+  msg.style.color = '#9aa6ae'; msg.textContent = 'Versturen…';
+  const r = await fetch('/api/aanvraag', {{
+    method: 'POST', headers: {{'Content-Type':'application/json'}},
+    body: JSON.stringify({{
+      username: document.getElementById('u').value.trim().toLowerCase(),
+      naam: document.getElementById('n').value.trim(),
+      team: document.getElementById('t').value.trim(),
+      opmerking: document.getElementById('o').value.trim()
+    }})
+  }});
+  const d = await r.json().catch(() => ({{}}));
+  if (r.ok) {{ msg.style.color = '#7fb069'; msg.textContent = 'Aanvraag verstuurd! Een beheerder bekijkt hem snel.'; document.getElementById('f').reset(); }}
+  else {{ msg.style.color = '#e5534b'; msg.textContent = d.error || 'Mislukt, probeer het opnieuw.'; }}
+}};
+</script></div></body></html>"#
     );
     axum::response::Html(html).into_response()
 }

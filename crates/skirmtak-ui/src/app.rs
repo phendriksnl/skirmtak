@@ -201,6 +201,9 @@ pub enum Msg {
     MijnProfielOpgeslagen(Res<SpelerProfiel>),
     /// Spelerprofiel van iemand anders (voor de profielkaart-modal).
     BekijkProfiel(Res<SpelerProfiel>),
+    /// Account-aanvragen (admin-wachtrij).
+    Aanvragen(Res<Vec<serde_json::Value>>),
+    AanvraagKlaar(Res<serde_json::Value>),
 }
 
 enum Live {
@@ -375,6 +378,8 @@ pub struct App {
     mijn_profiel: SpelerProfiel,
     profiel_open: Option<String>,
     profiel_bekijk: Option<SpelerProfiel>,
+    aanvragen: Vec<serde_json::Value>,
+    speler_open: Option<String>,
 }
 
 fn web_basis() -> String {
@@ -592,6 +597,8 @@ impl App {
             mijn_profiel: Default::default(),
             profiel_open: None,
             profiel_bekijk: None,
+            aanvragen: vec![],
+            speler_open: None,
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -696,6 +703,9 @@ impl App {
             Tab::Spelers => {
                 n.get("/api/users", Msg::Users);
                 n.get("/api/profielen", Msg::Profielen);
+                if self.me().is_some_and(|u| u.is_admin()) {
+                    n.get("/api/aanvragen", Msg::Aanvragen);
+                }
             }
             Tab::Certificaten => n.get("/api/certs", Msg::Certs),
             Tab::Bestanden => {
@@ -1041,6 +1051,20 @@ impl App {
                     self.profiel_bekijk = Some(p);
                 }
                 Msg::BekijkProfiel(Err(_)) => {}
+                Msg::Aanvragen(Ok(v)) => {
+                    self.aanvragen = v;
+                }
+                Msg::Aanvragen(Err(_)) => {}
+                Msg::AanvraagKlaar(Ok(v)) => {
+                    if let (Some(u), Some(pw)) = (v["username"].as_str(), v["password"].as_str()) {
+                        self.melden(&format!("Account '{u}' aangemaakt · wachtwoord: {pw}"), false, ctx);
+                        ctx.copy_text(format!("{u} / {pw}"));
+                    } else {
+                        self.melden(t("aanvraag bijgewerkt"), false, ctx);
+                    }
+                    self.ververs(Tab::Spelers);
+                }
+                Msg::AanvraagKlaar(Err(e)) => self.melden(&e, true, ctx),
                 Msg::Team(r) => match r {
                     Ok(t) => self.team = Some(t),
                     Err(e) => self.melden(format!("team: {e}"), true, ctx),
@@ -1178,6 +1202,12 @@ impl App {
                         if ui.add(knop).clicked() || enter {
                             self.net.post("/api/login", LoginRequest { username: self.login.0.trim().to_lowercase(), password: self.login.1.clone() }, Msg::Login);
                         }
+                        ui.add_space(6.0);
+                        ui.vertical_centered(|ui| {
+                            if ui.add(egui::Button::new(RichText::new(t("Nog geen account? Vraag er een aan")).small().color(p.zacht)).frame(false)).clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(format!("{}/aanvraag", self.net.basis)));
+                            }
+                        });
                         if let Some(h) = self.status.as_ref().map(|s| s.login_hint.clone()).filter(|h| !h.is_empty()) {
                             ui.add_space(10.0);
                             ui.label(RichText::new(h).small().color(p.groen));
@@ -1670,6 +1700,11 @@ impl App {
             if ui.selectable_label(self.team_bord_open, format!("{} Team-bord", egui_phosphor::regular::COLUMNS)).on_hover_text(t("Sleep spelers tussen Blauw, Rood, Marshal en EHBO")).clicked() {
                 self.team_bord_open = !self.team_bord_open;
             }
+            if ui.button(format!("{} Aanvraaglink", egui_phosphor::regular::USER_PLUS)).on_hover_text(t("Kopieer publieke link waarop nieuwe spelers een account kunnen aanvragen")).clicked() {
+                let url = format!("{}/aanvraag", self.net.basis);
+                ui.ctx().copy_text(url);
+                self.melden(t("aanvraaglink gekopieerd"), false, ui.ctx());
+            }
             if ui.button(t("📦 Inschrijfpakket (zonder certificaat)")).on_hover_text(t("Truststore + serverinstellingen; ATAK vraagt zelf gebruikersnaam en wachtwoord")).clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/enrollment-package")));
             }
@@ -1678,6 +1713,45 @@ impl App {
             });
         });
         ui.label(RichText::new(t("Groepen bepalen wie elkaar ziet: zelfde groep = elkaars posities. * = commandopost (ziet alles). Leeg = __ANON__.")).small().weak());
+        let open_aanvragen: Vec<_> = self.aanvragen.iter().filter(|a| a["status"].as_str() == Some("open")).cloned().collect();
+        if !open_aanvragen.is_empty() && self.me().is_some_and(|u| u.is_admin()) {
+            ui.add_space(4.0);
+            crate::stijl::kaartje(ui, Some(p.accent), |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(format!("{} Openstaande account-aanvragen", egui_phosphor::regular::USER_PLUS)).strong().color(p.tekst));
+                    crate::stijl::badge(ui, &open_aanvragen.len().to_string(), crate::stijl::leesbaar_op(p.accent), p.accent);
+                });
+                ui.add_space(4.0);
+                for a in &open_aanvragen {
+                    let id = a["id"].as_i64().unwrap_or(0);
+                    let u = a["username"].as_str().unwrap_or("?");
+                    let naam = a["naam"].as_str().unwrap_or("");
+                    let team = a["team"].as_str().unwrap_or("");
+                    let opm = a["opmerking"].as_str().unwrap_or("");
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new(format!("@{u}")).strong().color(p.tekst));
+                        if !naam.is_empty() {
+                            ui.label(RichText::new(naam).color(p.zacht));
+                        }
+                        if !team.is_empty() {
+                            crate::stijl::badge(ui, team, crate::stijl::leesbaar_op(kaart::team_kleur(team)), kaart::team_kleur(team));
+                        }
+                        if !opm.is_empty() {
+                            ui.label(RichText::new(format!("“{opm}”")).small().color(p.zacht));
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.small_button(RichText::new(t("Afwijzen")).color(p.rood)).clicked() {
+                                self.net.post(&format!("/api/aanvragen/{id}/afwijzen"), serde_json::json!({}), Msg::AanvraagKlaar);
+                            }
+                            if ui.small_button(RichText::new(format!("{} {}", egui_phosphor::regular::CHECK, t("Goedkeuren"))).color(p.groen)).clicked() {
+                                self.net.post(&format!("/api/aanvragen/{id}/goedkeuren"), serde_json::json!({}), Msg::AanvraagKlaar);
+                            }
+                        });
+                    });
+                }
+            });
+            ui.add_space(4.0);
+        }
         if self.team_bord_open {
             let mut verplaats: Option<(String, String)> = None;
             let kolommen = [("Blauw", p.blauw), ("Rood", p.rood), ("Marshal", p.accent), ("EHBO", p.groen)];
@@ -1749,96 +1823,148 @@ impl App {
         });
         let mut acties: Vec<(String, String, Option<serde_json::Value>, String)> = vec![];
         let mut vraag: Option<(String, String)> = None;
-        let sort_hdr = |ui: &mut egui::Ui, sort: &mut (u8, bool), kol: u8, label: &'static str| {
-            let pijl = if sort.0 == kol { if sort.1 { " ▲" } else { " ▼" } } else { "" };
-            if ui.add(egui::Button::new(RichText::new(format!("{}{pijl}", t(label))).strong().color(p.tekst)).frame(false)).clicked() {
-                if sort.0 == kol {
+        let sort_knop = |ui: &mut egui::Ui, sort: &mut (u8, bool), kol: u8, label: &'static str| {
+            let actief = sort.0 == kol;
+            let pijl = if actief { if sort.1 { " ▲" } else { " ▼" } } else { "" };
+            if ui.selectable_label(actief, format!("{}{pijl}", t(label))).clicked() {
+                if actief {
                     sort.1 = !sort.1;
                 } else {
                     *sort = (kol, true);
                 }
             }
         };
-        egui::ScrollArea::vertical().auto_shrink([false, true]).max_height((ui.available_height() - 90.0).max(160.0)).show(ui, |ui| {
-            egui::Grid::new("users").striped(true).num_columns(7).show(ui, |ui| {
-                sort_hdr(ui, &mut self.speler_sort, 0, "naam / callsign");
-                sort_hdr(ui, &mut self.speler_sort, 1, "rol");
-                sort_hdr(ui, &mut self.speler_sort, 2, "groepen");
-                ui.strong(t("ATAK-team"));
-                ui.strong(t("ATAK-rol"));
-                sort_hdr(ui, &mut self.speler_sort, 5, "actief");
-                ui.label("");
-                ui.end_row();
-                // iedereen: standaard voor alle telefoons
-                ui.label(RichText::new(t("iedereen")).italics()).on_hover_text(t("Standaard voor alle telefoons; per speler overschrijven"));
-                ui.label("");
-                ui.label("");
-                profiel_keuzes(ui, &self.profielen, "*", &mut acties);
-                ui.label("");
-                if ui.small_button(t("📲 nu toepassen")).on_hover_text(t("Profiel nu naar alle verbonden telefoons sturen (ATAK vraagt om te downloaden). Anders bij de volgende verbinding.")).clicked() {
-                    acties.push(("POST".into(), "/api/profielen/*/toepassen".into(), None, t("profiel verstuurd").into()));
-                }
-                ui.end_row();
-                if users.is_empty() {
-                    ui.label(RichText::new(t("Geen spelers gevonden.")).color(p.zacht));
-                    ui.end_row();
-                }
-                for u in &users {
-                    ui.horizontal(|ui| {
-                        let online = online_users.contains(&u.username);
-                        crate::stijl::stip(ui, if online { p.groen } else { p.zacht.gamma_multiply(0.5) }, 3.5);
-                        ui.strong(&u.username);
-                    });
-                    let mut rol = u.role.clone();
-                    egui::ComboBox::from_id_salt(("rol", &u.username)).selected_text(if rol == "kijker" { t("kijker") } else { rol.as_str() }).show_ui(ui, |ui| {
-                        ui.selectable_value(&mut rol, "user".into(), "user");
-                        ui.selectable_value(&mut rol, "admin".into(), "admin");
-                        ui.selectable_value(&mut rol, "kijker".into(), t("kijker"));
-                    });
-                    if rol != u.role {
-                        acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"role": rol})), tf("rol {} gewijzigd", &[&u.username])));
-                    }
-                    let gt = self.groepen_tekst.entry(u.username.clone()).or_default();
-                    let r = ui.add_sized([140.0, 24.0], egui::TextEdit::singleline(gt).hint_text(t("Blauw, Rood, *")));
-                    if r.lost_focus() && groepen(gt) != u.groups {
-                        acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"groups": groepen(gt)})), tf("groepen {} gewijzigd (telefoon verbindt opnieuw)", &[&u.username])));
-                    }
-                    profiel_keuzes(ui, &self.profielen, &u.username, &mut acties);
-                    let mut actief = u.active;
-                    if ui.checkbox(&mut actief, "").changed() {
-                        acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"active": actief})), if actief { tf("{} aan", &[&u.username]) } else { tf("{} uit", &[&u.username]) }));
-                    }
-                    ui.horizontal(|ui| {
-                        if ui.small_button(egui_phosphor::regular::IDENTIFICATION_CARD).on_hover_text(t("Spelerkaart / profiel bekijken")).clicked() {
-                            self.profiel_open = Some(u.username.clone());
-                            self.profiel_bekijk = None;
-                            self.net.get(&format!("/api/profielen/{}", u.username), Msg::BekijkProfiel);
-                        }
-                        if ui.small_button("✏").on_hover_text(t("Naam wijzigen (telefoon blijft gekoppeld)")).clicked() {
-                            acties.push(("HERNOEM".into(), u.username.clone(), None, String::new()));
-                        }
-                        if ui.small_button(t("🔑 nieuw wachtwoord")).clicked() {
-                            acties.push(("PASSWORD".into(), u.username.clone(), None, String::new()));
-                        }
-                        if ui.small_button("📲").on_hover_text(t("ATAK-team, -rol en callsign nu naar de telefoon sturen (anders bij de volgende verbinding)")).clicked() {
-                            acties.push(("POST".into(), format!("/api/profielen/{}/toepassen", u.username), None, tf("profiel naar {} verstuurd", &[&u.username])));
-                        }
-                        if ui.small_button(t("📱 koppelen")).on_hover_text(t("QR-codes voor ATAK en iTAK en een link om door te sturen (eenmalige code, 24 uur)")).clicked() {
-                            acties.push(("KOPPEL".into(), u.username.clone(), None, String::new()));
-                        }
-                        if ui.small_button("📦 ATAK").on_hover_text(t("Zip met certificaat en instellingen: openen in ATAK (Import) en klaar")).clicked() {
-                            ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/users/{}/package", u.username))));
-                        }
-                        if ui.small_button("📦 iTAK").on_hover_text(t("Zip voor iPhone/iPad: delen naar iTAK of Servers → + → Upload Server Package")).clicked() {
-                            ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/users/{}/itak", u.username))));
-                        }
-                        if u.username != me && ui.small_button(RichText::new("🗑").color(rood())).clicked() {
-                            vraag = Some((u.username.clone(), tf("{} verwijderen? Certificaten worden ingetrokken en de telefoon wordt verbroken.", &[&u.username])));
-                        }
-                    });
-                    ui.end_row();
-                }
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(t("Sorteren:")).small().color(p.zacht));
+            sort_knop(ui, &mut self.speler_sort, 0, "naam");
+            sort_knop(ui, &mut self.speler_sort, 1, "rol");
+            sort_knop(ui, &mut self.speler_sort, 2, "groepen");
+            sort_knop(ui, &mut self.speler_sort, 5, "actief");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                crate::stijl::badge(ui, &format!("{} {}", users.len(), t("spelers")), p.zacht, p.vlak2);
             });
+        });
+        ui.add_space(4.0);
+        egui::ScrollArea::vertical().auto_shrink([false, true]).max_height((ui.available_height() - 95.0).max(180.0)).show(ui, |ui| {
+            egui::CollapsingHeader::new(RichText::new(format!("{} {}", egui_phosphor::regular::GLOBE, t("Standaard ATAK-profiel voor iedereen"))).color(p.zacht))
+                .id_salt("speler-iedereen-profiel")
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        profiel_keuzes(ui, &self.profielen, "*", &mut acties);
+                        if ui.small_button(format!("{} {}", egui_phosphor::regular::DEVICE_MOBILE, t("nu toepassen"))).on_hover_text(t("Profiel nu naar alle verbonden telefoons sturen.")).clicked() {
+                            acties.push(("POST".into(), "/api/profielen/*/toepassen".into(), None, t("profiel verstuurd").into()));
+                        }
+                    });
+                });
+            ui.add_space(4.0);
+            if users.is_empty() {
+                crate::stijl::lege_staat(ui, egui_phosphor::regular::USERS_THREE, t("Geen spelers gevonden"), t("Pas je zoekterm aan of voeg spelers toe."));
+            }
+            for u in &users {
+                let online = online_users.contains(&u.username);
+                let open = self.speler_open.as_deref() == Some(u.username.as_str());
+                let accent = if !u.active {
+                    Some(p.rood)
+                } else if online {
+                    Some(p.groen)
+                } else {
+                    None
+                };
+                crate::stijl::kaartje(ui, accent, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        crate::stijl::stip(ui, if online { p.groen } else { p.zacht.gamma_multiply(0.45) }, 4.0);
+                        ui.label(RichText::new(&u.username).strong().color(if u.active { p.tekst } else { p.zacht }));
+                        let rol_lbl = if u.role == "kijker" { t("kijker") } else { u.role.as_str() };
+                        crate::stijl::badge(
+                            ui,
+                            rol_lbl,
+                            if u.role == "admin" { crate::stijl::leesbaar_op(p.accent) } else { p.zacht },
+                            if u.role == "admin" { p.accent } else { p.vlak2 },
+                        );
+                        for g in &u.groups {
+                            let k = kaart::team_kleur(g);
+                            crate::stijl::badge(ui, g, crate::stijl::leesbaar_op(k), k);
+                        }
+                        if !u.active {
+                            crate::stijl::badge(ui, "UIT", Color32::WHITE, p.rood);
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let opt_lbl = if open {
+                                format!("{} {}", egui_phosphor::regular::CARET_UP, t("Sluit"))
+                            } else {
+                                format!("{} {}", egui_phosphor::regular::CARET_DOWN, t("Opties"))
+                            };
+                            if ui.selectable_label(open, opt_lbl).clicked() {
+                                self.speler_open = if open { None } else { Some(u.username.clone()) };
+                            }
+                            if ui.small_button(egui_phosphor::regular::IDENTIFICATION_CARD).on_hover_text(t("Spelerkaart / profiel bekijken")).clicked() {
+                                self.profiel_open = Some(u.username.clone());
+                                self.profiel_bekijk = None;
+                                self.net.get(&format!("/api/spelerprofielen/{}", u.username), Msg::BekijkProfiel);
+                            }
+                        });
+                    });
+                    if open {
+                        ui.add_space(6.0);
+                        ui.separator();
+                        ui.add_space(4.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new(t("Rol:")).small().color(p.zacht));
+                            let mut rol = u.role.clone();
+                            egui::ComboBox::from_id_salt(("rol", &u.username))
+                                .selected_text(if rol == "kijker" { t("kijker") } else { rol.as_str() })
+                                .show_ui(ui, |ui| {
+                                    ui.selectable_value(&mut rol, "user".into(), "user");
+                                    ui.selectable_value(&mut rol, "admin".into(), "admin");
+                                    ui.selectable_value(&mut rol, "kijker".into(), t("kijker"));
+                                });
+                            if rol != u.role {
+                                acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"role": rol})), tf("rol {} gewijzigd", &[&u.username])));
+                            }
+                            ui.label(RichText::new(t("Groepen:")).small().color(p.zacht));
+                            let gt = self.groepen_tekst.entry(u.username.clone()).or_default();
+                            let r = ui.add_sized([150.0, 24.0], egui::TextEdit::singleline(gt).hint_text(t("Blauw, Rood, *")));
+                            if r.lost_focus() && groepen(gt) != u.groups {
+                                acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"groups": groepen(gt)})), tf("groepen {} gewijzigd (telefoon verbindt opnieuw)", &[&u.username])));
+                            }
+                            let mut actief = u.active;
+                            if ui.checkbox(&mut actief, t("Actief")).changed() {
+                                acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"active": actief})), if actief { tf("{} aan", &[&u.username]) } else { tf("{} uit", &[&u.username]) }));
+                            }
+                        });
+                        ui.add_space(4.0);
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new("ATAK:").small().color(p.zacht));
+                            profiel_keuzes(ui, &self.profielen, &u.username, &mut acties);
+                            if ui.small_button(format!("{} {}", egui_phosphor::regular::PAPER_PLANE_TILT, t("Stuur profiel"))).on_hover_text(t("ATAK-team, -rol en callsign nu naar de telefoon sturen")).clicked() {
+                                acties.push(("POST".into(), format!("/api/profielen/{}/toepassen", u.username), None, tf("profiel naar {} verstuurd", &[&u.username])));
+                            }
+                        });
+                        ui.add_space(6.0);
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.small_button(format!("{} {}", egui_phosphor::regular::QR_CODE, t("QR / koppelen"))).on_hover_text(t("QR-codes voor ATAK en iTAK en een eenmalige koppel-link")).clicked() {
+                                acties.push(("KOPPEL".into(), u.username.clone(), None, String::new()));
+                            }
+                            if ui.small_button(format!("{} ATAK .zip", egui_phosphor::regular::PACKAGE)).clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/users/{}/package", u.username))));
+                            }
+                            if ui.small_button(format!("{} iTAK .zip", egui_phosphor::regular::PACKAGE)).clicked() {
+                                ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/users/{}/itak", u.username))));
+                            }
+                            if ui.small_button(format!("{} {}", egui_phosphor::regular::PENCIL_SIMPLE, t("Hernoemen"))).clicked() {
+                                acties.push(("HERNOEM".into(), u.username.clone(), None, String::new()));
+                            }
+                            if ui.small_button(format!("{} {}", egui_phosphor::regular::KEY, t("Nieuw wachtwoord"))).clicked() {
+                                acties.push(("PASSWORD".into(), u.username.clone(), None, String::new()));
+                            }
+                            if u.username != me && ui.small_button(RichText::new(format!("{} {}", egui_phosphor::regular::TRASH, t("Verwijderen"))).color(p.rood)).clicked() {
+                                vraag = Some((u.username.clone(), tf("{} verwijderen? Certificaten worden ingetrokken en de telefoon wordt verbroken.", &[&u.username])));
+                            }
+                        });
+                    }
+                });
+                ui.add_space(4.0);
+            }
         });
         for (m, p, b, w) in acties {
             if m == "PASSWORD" {

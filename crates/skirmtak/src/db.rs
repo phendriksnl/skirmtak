@@ -88,6 +88,15 @@ CREATE TABLE IF NOT EXISTS speler_profielen (
     avatar_kleur TEXT NOT NULL DEFAULT '#f2a541',
     updated      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
+CREATE TABLE IF NOT EXISTS account_aanvragen (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    username   TEXT NOT NULL UNIQUE,
+    naam       TEXT NOT NULL DEFAULT '',
+    opmerking  TEXT NOT NULL DEFAULT '',
+    team       TEXT NOT NULL DEFAULT '',
+    status     TEXT NOT NULL DEFAULT 'open',
+    created    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
 "#;
 
 #[derive(Clone)]
@@ -692,6 +701,70 @@ impl Db {
         )?;
         Ok(self.speler_profiel(&u))
     }
+
+    pub fn nieuwe_aanvraag(&self, username: &str, naam: &str, opmerking: &str, team: &str) -> anyhow::Result<i64> {
+        let u = username.trim().to_lowercase();
+        valid_username(&u)?;
+        if self.user(&u).is_some() {
+            bail!("dit callsign bestaat al");
+        }
+        let n_open: i64 = self
+            .c()
+            .query_row("SELECT COUNT(*) FROM account_aanvragen WHERE status='open'", [], |r| r.get(0))
+            .unwrap_or(0);
+        if n_open >= 200 {
+            bail!("te veel openstaande aanvragen");
+        }
+        let naam: String = naam.trim().chars().take(60).collect();
+        let opm: String = opmerking.trim().chars().take(300).collect();
+        let team: String = team.trim().chars().take(40).collect();
+        let c = self.c();
+        c.execute(
+            "INSERT INTO account_aanvragen(username, naam, opmerking, team, status) VALUES(?1, ?2, ?3, ?4, 'open')",
+            params![u, naam, opm, team],
+        )
+        .map_err(|_| anyhow::anyhow!("er bestaat al een aanvraag voor dit callsign"))?;
+        Ok(c.last_insert_rowid())
+    }
+
+    pub fn account_aanvragen(&self) -> Vec<serde_json::Value> {
+        let c = self.c();
+        let Ok(mut st) = c.prepare(
+            "SELECT id, username, naam, opmerking, team, status, created FROM account_aanvragen ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END, id DESC LIMIT 100",
+        ) else {
+            return vec![];
+        };
+        st.query_map([], |r| {
+            Ok(serde_json::json!({
+                "id": r.get::<_, i64>(0)?,
+                "username": r.get::<_, String>(1)?,
+                "naam": r.get::<_, String>(2)?,
+                "opmerking": r.get::<_, String>(3)?,
+                "team": r.get::<_, String>(4)?,
+                "status": r.get::<_, String>(5)?,
+                "created": r.get::<_, String>(6)?,
+            }))
+        })
+        .map(|rows| rows.filter_map(Result::ok).collect())
+        .unwrap_or_default()
+    }
+
+    pub fn aanvraag_by_id(&self, id: i64) -> Option<(String, String, String)> {
+        self.c()
+            .query_row(
+                "SELECT username, team, status FROM account_aanvragen WHERE id=?1",
+                params![id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()
+            .ok()
+            .flatten()
+    }
+
+    pub fn set_aanvraag_status(&self, id: i64, status: &str) -> anyhow::Result<()> {
+        self.c().execute("UPDATE account_aanvragen SET status=?1 WHERE id=?2", params![status, id])?;
+        Ok(())
+    }
 }
 
 pub fn random_token() -> String {
@@ -754,6 +827,17 @@ mod tests {
         assert!(db
             .set_speler_profiel(&SpelerProfiel { username: "viper".into(), avatar_url: "javascript:alert(1)".into(), ..Default::default() })
             .is_err());
+    }
+
+    #[test]
+    fn account_aanvraag_flow() {
+        let db = Db::memory();
+        let id = db.nieuwe_aanvraag("nieuw-lid", "Jan", "Vriend van Glenn", "Blauw").unwrap();
+        assert!(db.nieuwe_aanvraag("nieuw-lid", "Jan", "", "").is_err(), "dubbel");
+        assert_eq!(db.account_aanvragen().len(), 1);
+        assert_eq!(db.aanvraag_by_id(id).unwrap().2, "open");
+        db.set_aanvraag_status(id, "goedgekeurd").unwrap();
+        assert_eq!(db.aanvraag_by_id(id).unwrap().2, "goedgekeurd");
     }
 
     #[test]
