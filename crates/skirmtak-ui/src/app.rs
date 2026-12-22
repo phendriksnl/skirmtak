@@ -14,6 +14,7 @@ use std::sync::mpsc::{channel, Receiver};
 use walkers::{HttpTiles, Map, MapMemory, Position};
 
 mod api_docs;
+mod docs;
 mod flows;
 mod overzicht;
 mod team;
@@ -38,12 +39,13 @@ pub enum Tab {
     Video,
     Instellingen,
     Api,
+    Docs,
     Flows,
     Account,
 }
 
 impl Tab {
-    const ADMIN: [Tab; 16] = [
+    const ADMIN: [Tab; 17] = [
         Tab::Overzicht,
         Tab::Kaart,
         Tab::Team,
@@ -58,6 +60,7 @@ impl Tab {
         Tab::Video,
         Tab::Instellingen,
         Tab::Api,
+        Tab::Docs,
         Tab::Flows,
         Tab::Account,
     ];
@@ -79,6 +82,7 @@ impl Tab {
             Tab::Video => i::VIDEO_CAMERA,
             Tab::Instellingen => i::GEAR,
             Tab::Api => i::CODE,
+            Tab::Docs => i::BOOK_OPEN,
             Tab::Flows => i::GIT_BRANCH,
             Tab::Account => i::USER_CIRCLE,
         }
@@ -99,6 +103,7 @@ impl Tab {
             Tab::Video => "Video",
             Tab::Instellingen => "Instellingen",
             Tab::Api => "API",
+            Tab::Docs => "Docs",
             Tab::Flows => "Flows",
             Tab::Account => "Mijn account",
         })
@@ -109,7 +114,7 @@ const NAV_GROEPEN_ADMIN: [(&str, &[Tab]); 4] = [
     ("Veld", &[Tab::Overzicht, Tab::Kaart, Tab::Commandopost, Tab::Team]),
     ("Spelers", &[Tab::Spelers, Tab::Verbindingen, Tab::Certificaten, Tab::Bestanden]),
     ("Radio & meer", &[Tab::Pmr, Tab::Mesh, Tab::Spraak, Tab::Video, Tab::Flows]),
-    ("Beheer", &[Tab::Instellingen, Tab::Api]),
+    ("Beheer", &[Tab::Instellingen, Tab::Api, Tab::Docs]),
 ];
 const NAV_GROEPEN_USER: [(&str, &[Tab]); 2] = [
     ("Veld", &[Tab::Kaart, Tab::Team]),
@@ -324,6 +329,8 @@ pub struct App {
     wb: wallboard::WallboardUi,
     /// Actieve tab in Instellingen (0..=5).
     inst_tab: u8,
+    /// Actieve pagina in de Documentatie-tab.
+    doc_pagina: docs::DocPagina,
 }
 
 fn web_basis() -> String {
@@ -527,6 +534,7 @@ impl App {
             update_info: None,
             wb: Default::default(),
             inst_tab: 0,
+            doc_pagina: Default::default(),
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -3510,6 +3518,7 @@ impl eframe::App for App {
                     Tab::Spraak => self.spraak_tab(ui),
                     Tab::Instellingen => self.instellingen_tab(ui),
                     Tab::Api => self.api_tab(ui),
+                    Tab::Docs => self.docs_tab(ui),
                     Tab::Flows => self.flows_tab(ui),
                     Tab::Account => self.account_tab(ui),
                 }
