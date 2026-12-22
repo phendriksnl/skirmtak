@@ -10,6 +10,13 @@ rm -rf public && mkdir -p public/guide public/compare public/download public/img
 cp index.html style.css favicon.svg robots.txt sitemap.xml public/
 cp download/index.html public/download/
 cp img/*.webp public/img/
+# roadmap (also at roadmap.skirmtak.com): page + images from docs/img
+mkdir -p public/roadmap public/img/roadmap
+cp roadmap/index.html public/roadmap/
+cp ../docs/img/roadmap/*.webp ../docs/img/roadmap/*.svg public/img/roadmap/
+for f in lookalike-hand-home.webp concept-vest.webp concept-sketch.webp architecture.svg \
+         screen-home.png screen-menu.png screen-pair.png screen-map.png screen-network.png screen-alert.png \
+         screen-radio.png screen-link.png screen-ai.png; do cp "../docs/img/field-node/$f" public/img/roadmap/; done
 
 render() { # bron, doel, titel, beschrijving, pad, nl-bron, vlag
   pandoc -f gfm -t html5 --syntax-highlighting=none --lua-filter=links.lua --template=doc.html \
