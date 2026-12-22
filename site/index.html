@@ -46,9 +46,10 @@
   </div>
 
   <section id="screenshots">
-    <h2>Inside v0.1.2</h2>
+    <h2>Inside v0.1.3</h2>
     <p class="lead">The new dark-slate &amp; amber web app (with light and system themes), live Overview dashboard,
-      command post chat cards, map clustering, mobile layers popover and built-in Node-RED-style Flows — all inside one binary.</p>
+      command post chat cards, interactive API explorer, extended MIL-STD-2525 symbols, map clustering, mobile layers
+      popover, built-in Node-RED-style Flows — and a 426 KB touchscreen app for portable ARMv7 field nodes.</p>
     <figure>
       <img src="img/overzicht-live.webp" alt="SkirmTAK Overview dashboard showing 8 online players (Blue 5, Red 6), an active 911 Alert, 3 LoRa mesh nodes, live PMR446 CH7 activity and team-coloured recent chat cards" width="1400" height="860">
       <figcaption>Live Overview dashboard on the demo server: KPI cards, active SOS alert, PMR446 channel status, LoRa mesh count and team-coloured recent chat.</figcaption>
@@ -71,6 +72,16 @@
       <figure style="margin:0;max-width:340px;justify-self:center">
         <img src="img/mobiel-lagen.webp" alt="Mobile view (390px) of the SkirmTAK map with scrollable navigation and a compact Layers popover" loading="lazy" width="390" height="844">
         <figcaption>Phone view (390 px): scrollable nav bar, compact Layers popover and clustered airsoft fields.</figcaption>
+      </figure>
+    </div>
+    <div class="twee" style="margin-top:18px;align-items:start">
+      <figure style="margin:0">
+        <img src="img/api-explorer.webp" alt="Interactive API explorer tab with coloured GET/POST/WS/SSE/MQTT badges, copyable examples and live Run buttons" loading="lazy" width="1400" height="860">
+        <figcaption>Interactive API explorer (inspired by p2000.barfu.nl): Tokens, REST with live ▶ probe, WebSocket/SSE, MQTT TLS 8883, HMAC Webhooks and FTS-compat.</figcaption>
+      </figure>
+      <figure style="margin:0;max-width:420px;justify-self:center">
+        <img src="img/coremp135-lcd.webp" alt="Live 320x240 LCD touchscreen menu running on an M5Stack CoreMP135 showing STATUS, QR, POORT and INFO tabs" loading="lazy" width="640" height="480">
+        <figcaption>CoreMP135 320×240 touchscreen menu (<code>crates/skirmtak-lcd</code>, 426 KB static ARMv7, 0.74 MB RAM) next to the 11.7 MB server.</figcaption>
       </figure>
     </div>
   </section>

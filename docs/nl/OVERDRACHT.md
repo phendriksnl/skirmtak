@@ -64,8 +64,8 @@ Uit `docs/nl/UI-PLAN.md` §7.1 (zonder brekende crate-upgrade naar egui 0.38, du
   Gebaseerd op `rustpbx` / `rsipstack` (MIT, Rust).
 - **ZeroTier + Zenoh:** `docs/nl/ZEROTIER-ZENOH.md`. Eerlijke noot over ZeroTier-licentie (`nonfree/`) en binary-grootte
   van Zenoh (EPL-2.0 OR Apache-2.0).
-- **CoreMP135 demo-veldnode:** `docs/nl/COREMP135.md`. Bevat de twee concrete `armv7-unknown-linux-musleabihf`-buildbevindingen.
-  **Geverifieerd:** `--no-default-features` bouwt schoon als **23 MB statische ARMv7-binary** (`stripped`).
+- **MIL-STD-2525-symbolen:** uitgebreid in `crates/skirmtak-ui/src/kaart.rs::symbool` (infanterie-X, verkenning-streep, pantser-ovaal, mortier-stip, medic-kruis, HQ-staf, drone/UAV).
+- **CoreMP135 touchscreen-menu (`crates/skirmtak-lcd/`):** live op `/dev/fb1` (426 KB static ARMv7, 0,74 MB RAM) naast `skirmtak-demo` (11,7 MB RAM).
 
 ## Nog te doen / volgende stappen
 

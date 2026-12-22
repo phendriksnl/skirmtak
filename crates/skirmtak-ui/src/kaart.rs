@@ -361,10 +361,39 @@ fn symbool(p: &egui::Painter, pos: Pos2, cot_type: &str, k: Color32) {
             None
         }
     };
-    if let (Some(r), true) = (kader, cot_type.contains("-U-C-I")) {
+    if let Some(r) = kader {
         let ks = Stroke::new(1.3, Color32::BLACK);
-        p.line_segment([r.left_top(), r.right_bottom()], ks);
-        p.line_segment([r.right_top(), r.left_bottom()], ks);
+        if cot_type.contains("-U-C-I") {
+            // Infanterie: kruis
+            p.line_segment([r.left_top(), r.right_bottom()], ks);
+            p.line_segment([r.right_top(), r.left_bottom()], ks);
+        } else if cot_type.contains("-U-C-R") {
+            // Verkenning: schuine streep (cavalry / recon)
+            p.line_segment([r.left_bottom(), r.right_top()], ks);
+        } else if cot_type.contains("-U-C-A") || cot_type.contains("-E-V") {
+            // Pantser / voertuig: ovaal
+            p.rect_stroke(r.shrink2(egui::vec2(2.0, 2.0)), 4.0, ks, egui::StrokeKind::Middle);
+        } else if cot_type.contains("-U-C-F") {
+            // Vuursteun / mortier: stip in het midden
+            p.circle_filled(r.center(), 2.4, Color32::BLACK);
+        } else if cot_type.contains("-U-S-M") || cot_type.contains("-M-") {
+            // Medic / geneeskundig: kruis
+            let c = r.center();
+            p.line_segment([c + egui::vec2(-3.5, 0.0), c + egui::vec2(3.5, 0.0)], Stroke::new(1.8, Color32::BLACK));
+            p.line_segment([c + egui::vec2(0.0, -3.5), c + egui::vec2(0.0, 3.5)], Stroke::new(1.8, Color32::BLACK));
+        } else if cot_type.contains("-U-C-H") {
+            // HQ / commandopost: vlaggenmast links onderaan
+            p.line_segment([r.left_top(), r.left_bottom() + egui::vec2(0.0, 10.0)], Stroke::new(1.6, Color32::BLACK));
+        } else if cot_type.contains("-A-M-F-Q") {
+            // Drone / UAV: vleugels
+            let c = r.center();
+            p.line_segment([c + egui::vec2(-5.0, -1.5), c + egui::vec2(5.0, -1.5)], Stroke::new(1.5, Color32::BLACK));
+            p.line_segment([c + egui::vec2(0.0, -3.0), c + egui::vec2(0.0, 2.5)], Stroke::new(1.5, Color32::BLACK));
+        }
+    }
+    // Squad/HQ-staf linksboven bij bekende headquarters-eenheden
+    if cot_type.contains("-U-C-H") && kader.is_none() {
+        p.line_segment([pos + egui::vec2(-6.0, -6.0), pos + egui::vec2(-6.0, 12.0)], Stroke::new(1.6, Color32::WHITE));
     }
 }
 

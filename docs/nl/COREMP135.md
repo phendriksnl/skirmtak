@@ -1,6 +1,16 @@
 # CoreMP135 als draagbare demo-veldnode
 
-> Stand: **onderzoek / voorbereiding** (22-12-2026).
+> Stand: **draait live als concept** (22-12-2026)!
+
+![Live uitgelezen 320×240 LCD-schermpje (/dev/fb1) van de CoreMP135 met het SkirmTAK-touchscreenmenu](../img/roadmap/coremp135-lcd.webp)
+
+## Live resultaat (22-12-2026)
+
+| Onderdeel | Binary | RAM (RSS) | Status |
+|---|---|---|---|
+| `skirmtak-demo.service` | 23 MB statisch `armv7` (`--no-default-features`) | **11,7 MB** | `active` (`:8085` web, `:8089` CoT TLS, `:8443` Marti, `:8446` Enroll, `:64738` Mumble) |
+| `skirmtak-lcd.service` (`crates/skirmtak-lcd/`) | **426 KB** statisch `armv7` (`embedded-graphics` + `qrcode`) | **0,74 MB** | `active` (`/dev/fb1` 320×240 + `EP0110M09` touch: tabs **STATUS**, **QR**, **POORT**, **INFO**) |
+| Totaal | ~23,4 MB | **~12,4 MB** | **321 / 441 MB RAM vrij** |
 
 Het idee: de M5Stack CoreMP135 meenemen naar speeldagen en demo's (bijvoorbeeld bij de organisatie) als
 zelfstandige SkirmTAK-veldnode met een eigen touchscreen-menu op het ingebouwde LCD-scherm.

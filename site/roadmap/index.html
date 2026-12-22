@@ -361,10 +361,11 @@
       licence). <a href="https://github.com/eclipse-zenoh/zenoh">Zenoh</a> (Apache-2.0 OR EPL-2.0) fits sensor telemetry,
       radio/battery status and queryable state — first via MQTT/Flows, or later as an optional feature flag. Notes (Dutch):
       <a href="https://github.com/phendriksnl/skirmtak/blob/ui/docs/nl/ZEROTIER-ZENOH.md">docs/nl/ZEROTIER-ZENOH.md</a>.</p></div>
-    <div class="kaart"><h3>📟 CoreMP135 demo field node</h3><p>A portable M5Stack CoreMP135 (armv7) with a 320×240 touchscreen menu
-      to bring to fields and demos: status, pairing QR code, demo players and ENDEX button. Verified static build:
-      23 MB stripped ARMv7 binary without Flows (<code>--no-default-features</code>). Notes (Dutch):
-      <a href="https://github.com/phendriksnl/skirmtak/blob/ui/docs/nl/COREMP135.md">docs/nl/COREMP135.md</a>.</p></div>
+    <div class="kaart"><h3>📟 CoreMP135 demo field node <span class="stand s-klaar">running</span></h3><p>Live on a portable M5Stack CoreMP135 (armv7):
+      a 23 MB static server without Flows (<strong>11.7 MB RAM</strong>) plus a <strong>426 KB</strong> 320×240 touchscreen menu
+      (<code>crates/skirmtak-lcd</code>, <strong>0.74 MB RAM</strong>) with <b>STATUS</b>, <b>QR</b>, <b>POORT</b> and <b>INFO</b> tabs.
+      Notes (Dutch): <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/COREMP135.md">docs/nl/COREMP135.md</a>.</p>
+      <img src="/img/roadmap/coremp135-lcd.webp" alt="Live 320x240 LCD screenshot of the CoreMP135 SkirmTAK touchscreen menu" style="width:100%;height:auto;border-radius:8px;margin-top:8px;border:1px solid var(--rand)" width="640" height="480" loading="lazy"></div>
     <div class="kaart"><h3>🧭 Mission data sync</h3><p>ATAK Data Sync / missions, so a briefing package with markers, routes and files
       reaches every phone and stays in sync during the game.</p></div>
   </div>
