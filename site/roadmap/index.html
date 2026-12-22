@@ -304,6 +304,12 @@
       <p>A USB sound card with a Kenwood 2-pin plug on a handheld radio: what the radio hears goes to Mumble, and what
         someone says in the Mumble radio channel goes out on the radio. Receive and transmit work today; next is a
         hardware PTT button on the field node.</p></div>
+    <div class="kaart"><h3>🔌 Direct RTL-SDR over USB <span class="stand s-idee">planned</span></h3>
+      <p>Today SkirmTAK reads the SDR through <code>rtl_tcp</code> or <code>exec:rx_sdr</code>. Driving the USB stick directly
+        from Rust (pure-Rust USB via <code>nusb</code> or an optional <code>rusb</code>/libusb feature) makes it plug-and-play:
+        plug the dongle in, pick it in the web app, and tune gain, PPM, squelch and channels with no extra daemon. Honest note:
+        Linux still needs a small udev rule for non-root USB access; static musl builds keep working without C libusb when
+        pure Rust is used.</p></div>
   </div>
   <div class="let"><b>Transmitting:</b> on PMR446 only a type-approved PMR446 radio (fixed antenna, 0.5 W) may transmit.
     Popular cheap dual-band radios are not approved for PMR446: listening is fine, transmitting there is not.</div>
