@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 620" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="14">
+  <defs>
+    <marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6770"/></marker>
+    <style>
+      .root { fill: #eef4fb; stroke: #3d7fc4; stroke-width: 2.5; }
+      .veld { fill: #fff6ea; stroke: #e08a1e; stroke-width: 2.5; }
+      .team { fill: #ffffff; stroke-width: 2.2; }
+      .blauw { stroke: #3d7fc4; } .rood { stroke: #c94a43; }
+      .op { stroke: #5b6770; stroke-width: 2; fill: none; marker-end: url(#p); marker-start: url(#p); }
+      .kop { font-weight: 700; fill: #1d262c; font-size: 16px; }
+      .sub { fill: #4d5960; font-size: 13px; }
+      .nee { fill: #a9322c; font-size: 12.5px; font-weight: 600; }
+      .ja { fill: #2f6e33; font-size: 12.5px; font-weight: 600; }
+    </style>
+  </defs>
+  <rect width="1200" height="620" fill="#fbfbf9"/>
+  <text x="30" y="38" font-size="22" font-weight="700" fill="#1d262c">Three-tier command structure &amp; permissions (concept)</text>
+  <text x="30" y="60" class="sub">Least-privilege by design: safety (CEASE FIRE / SOS) always gets through; live GPS never leaves the field for the association.</text>
+
+  <rect x="260" y="88" width="680" height="122" rx="14" class="root"/>
+  <text x="282" y="116" class="kop">1. Root server (optional, e.g. NABV / national association)</text>
+  <text x="282" y="138" class="sub">Role: bond_beheer · Field directory (inspired by airsoftmap.nl), weekend calendar, Open-Meteo weather, big events</text>
+  <text x="282" y="160" class="ja">✓ Register fields · OIDC membership &amp; sign-up tokens · approved results · aggregated safety stats</text>
+  <text x="282" y="182" class="nee">✗ No live GPS tracks · no internal team chat · cannot override ENDEX</text>
+
+  <line x1="600" y1="210" x2="600" y2="254" class="op"/>
+  <text x="614" y="238" class="sub">OIDC / REST (no passwords stored at fields)</text>
+
+  <rect x="170" y="258" width="860" height="134" rx="14" class="veld"/>
+  <text x="192" y="286" class="kop">2. Field / event server (organiser, e.g. Balls &amp; Arrows)</text>
+  <text x="192" y="308" class="sub">Roles: veld_eigenaar · spelleider (HQ) · marshal · ehbo · superadmin (opt-in remote maintenance + SHA256 updates)</text>
+  <text x="192" y="332" class="ja">✓ Sees all teams on this field · clock, phases, START / CEASE FIRE / ENDEX · sides (Red/Blue) · scoreboard · audit log</text>
+  <text x="192" y="354" class="sub">EHBO role: active SOS/medic + exact location only (no tactical chat) · Guest accounts by QR at the gate</text>
+  <text x="192" y="374" class="nee">✗ Cannot read internal team chat or edit accounts on a team server</text>
+
+  <line x1="390" y1="392" x2="320" y2="442" class="op"/>
+  <line x1="810" y1="392" x2="880" y2="442" class="op"/>
+  <text x="220" y="424" class="sub">wss:// one link · enforced rules</text>
+  <text x="860" y="424" class="sub">wss:// one link · enforced rules</text>
+
+  <rect x="60" y="446" width="500" height="138" rx="14" class="team blauw"/>
+  <text x="82" y="474" class="kop">3. Team server: PewPatrol (Blue side)</text>
+  <text x="82" y="496" class="sub">Roles: team_beheer · team_lead (CO) · squad_lead (SL) · medic · speler · kijker</text>
+  <text x="82" y="518" class="ja">✓ Own accounts, CA, voice (Mumble), PMR446, LoRa, Flows</text>
+  <text x="82" y="538" class="ja">✓ Chooses what to share with its side (minimum: SOS + ENDEX)</text>
+  <text x="82" y="560" class="nee">✗ Never sees Red side positions or chat</text>
+
+  <rect x="640" y="446" width="500" height="138" rx="14" class="team rood"/>
+  <text x="662" y="474" class="kop">3. Team server: Team Red (Red side)</text>
+  <text x="662" y="496" class="sub">Same open-source SkirmTAK software, own rules &amp; servers</text>
+  <text x="662" y="518" class="ja">✓ Can unlink anytime (team_beheer overrule button)</text>
+  <text x="662" y="538" class="ja">✓ Teams on the same side share positions &amp; side channel if agreed</text>
+  <text x="662" y="560" class="nee">✗ Cannot alter scoreboard or ENDEX on the field server</text>
+</svg>

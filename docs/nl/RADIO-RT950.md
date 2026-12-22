@@ -2,6 +2,8 @@
 
 > Stand: **idee / brainstorm** (22-12-2026).
 
+![Conceptimpressie van een robuuste portofoon met kleurenscherm op een luchtfoto: tactisch kompas naar een doel en teamstatus](../img/roadmap/rt950-concept.webp)
+
 De **Radtel RT-950 PRO** heeft een interessante hardware-basis: GPS, APRS, Bluetooth, kleurenscherm,
 spectrum-analyzer en brede RX (AM/FM/USB/LSB/CW + 27 MHz).
 

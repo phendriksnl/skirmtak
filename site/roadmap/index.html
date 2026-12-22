@@ -166,7 +166,8 @@
     <div class="kaart"><h3>🎟 Guest accounts</h3><p>Walk-ins at a game day scan a QR, pick a callsign and play; the account cleans itself up afterwards.</p></div>
     <div class="kaart"><h3>🌍 Public live map, privately</h3><p>Spectators see counts per sector ("&lt;5", rounded) or delayed positions, never callsigns.</p></div>
     <div class="kaart"><h3>📅 Game days as cards</h3><p>"12 coming · 3 maybe", colour by date, iCal feed, your own field first.</p></div>
-    <div class="kaart"><h3>📸 Team photo albums</h3><p>After a game day, players upload photos to that event (resized automatically, optional EXIF-GPS stripping). Photos show up as camera icons on the replay timeline; optionally share a selection on the team site.</p></div>
+    <div class="kaart"><h3>📸 Team photo albums</h3><p>After a game day, players upload photos to that event (resized automatically, optional EXIF-GPS stripping). Photos show up as camera icons on the replay timeline; optionally share a selection on the team site.</p>
+      <img src="/img/roadmap/photo-album.webp" alt="Concept: rugged tablet in an airsoft safe zone showing team heatmap trails, camera pins and game-day photo thumbnails" style="width:100%;height:auto;border-radius:8px;margin-top:8px;border:1px solid var(--rand)" loading="lazy"></div>
     <div class="kaart"><h3>💭 Matrix bridge</h3><p>A chat room per team or event that you can continue in Element. Only if people ask for it.</p></div>
   </div>
   <p class="klein">Planned in four sprints of about a week: (1) style, navigation, message cards, toasts; (2) map, tables, filters,
@@ -196,7 +197,8 @@
     <div class="kaart"><h3>🎖 Command structure &amp; roles</h3><p>Three-tier permissions (root / field / team server):
       association manages registry &amp; OIDC (no live GPS), game control &amp; marshals run clock/ENDEX/sides (no internal
       team chat), EHBO sees emergencies only, team/squad leads coordinate their side. Safety messages always get through,
-      with an audit log. Details (Dutch): <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/COMMANDO.md">docs/nl/COMMANDO.md</a>.</p></div>
+      with an audit log. Details (Dutch): <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/COMMANDO.md">docs/nl/COMMANDO.md</a>.</p>
+      <img class="licht" src="/img/roadmap/nabv-command.svg" alt="Diagram: three-tier command structure for root, field and team servers" style="width:100%;height:auto;border-radius:8px;margin-top:8px;background:#fbfbf9" loading="lazy"></div>
   </div>
   <p class="klein">Missing pieces: rules per link, team namespaces (<code>viper@team</code>), sides, a marshal role, the scoreboard, clock and
     phases. Roughly two to three weeks for a first version to test at a real event. Details:
@@ -319,7 +321,13 @@
       <p>Ideas for radios with GPS, APRS, Bluetooth, colour screen and spectrum scan: APRS positions onto the SkirmTAK map,
         exported channel lists, and (if an open MCU/firmware exists) one-tap SOS/medic beacon, tactical compass to objectives,
         silent HQ alerts and team presets. Same legal note: listening is fine, transmitting on PMR446 requires a type-approved
-        PMR446 radio. Notes (Dutch): <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/RADIO-RT950.md">docs/nl/RADIO-RT950.md</a>.</p></div>
+        PMR446 radio. Notes (Dutch): <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/RADIO-RT950.md">docs/nl/RADIO-RT950.md</a>.</p>
+      <img src="/img/roadmap/rt950-concept.webp" alt="Concept of a generic rugged radio with a tactical compass arrow on its color screen" style="width:100%;height:auto;border-radius:8px;margin-top:8px;border:1px solid var(--rand)" loading="lazy"></div>
+    <div class="kaart"><h3>🧰 External hardware &amp; field props <span class="stand s-idee">idea</span></h3>
+      <p>Connected over built-in MQTT (TLS 8883) and Flows: ESP32 capture points, objective bomb props, medic/respawn stations,
+        tripwires, field weather &amp; chrono links, Shelly sirens/beacons, trackers, smartwatch glances, LED-matrix/e-ink team
+        boards and a waterproof Pelicase field-in-a-box. Notes (Dutch): <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/HARDWARE.md">docs/nl/HARDWARE.md</a>.</p>
+      <img src="/img/roadmap/hardware-props.webp" alt="Concept: capture point box, bomb prop with countdown and a Pelicase field-in-a-box" style="width:100%;height:auto;border-radius:8px;margin-top:8px;border:1px solid var(--rand)" loading="lazy"></div>
   </div>
   <div class="let"><b>Transmitting:</b> on PMR446 only a type-approved PMR446 radio (fixed antenna, 0.5 W) may transmit.
     Popular cheap dual-band radios are not approved for PMR446: listening is fine, transmitting there is not.</div>

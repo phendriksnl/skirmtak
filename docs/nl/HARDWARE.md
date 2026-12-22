@@ -3,6 +3,8 @@
 > Stand: **idee / brainstorm** (22-12-2026). Allemaal te koppelen via de ingebouwde MQTT-broker (ook TLS 8883),
 > Flows (EdgeLink) en de REST/WS-API.
 
+![Conceptimpressie: ESP32 capture point box, airsoft bom-prop met keypad en aftelklok, en een waterdichte Pelicase field-in-a-box](../img/roadmap/hardware-props.webp)
+
 ## 1. Spelrekwisieten (ESP32 + MQTT / LoRa)
 
 - **Slimme vlaggen / capture points:** knop voor Blauw/Rood + LED-ring + buzzer. Indrukken → direct over MQTT naar

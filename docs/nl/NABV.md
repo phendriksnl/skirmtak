@@ -2,6 +2,8 @@
 
 > Stand: **concept / idee** (22-12-2026). Bouwt voort op [Evenementmodus](EVENEMENT.md).
 
+![Schema: drielaags commandostructuur en rechtenmatrix voor rootserver, veldserver en teamservers](../img/roadmap/nabv-command.svg)
+
 ## Het idee
 
 Een getrapte federatie over heel Nederland (en later daarbuiten):

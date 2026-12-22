@@ -3,6 +3,8 @@
 > Stand: **concept / idee** (22-12-2026). Voor later uitbouwen. Bouwt voort op [Evenementmodus](EVENEMENT.md) en
 > [NABV als rootserver](NABV.md).
 
+![Schema: drielaags commandostructuur en rechtenmatrix voor rootserver, veldserver en teamservers](../img/roadmap/nabv-command.svg)
+
 ## 1. De drie lagen
 
 | Laag | Rollen | Ziet | Mag doen | Mag **niet** |
