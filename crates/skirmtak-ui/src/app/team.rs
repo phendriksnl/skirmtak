@@ -136,18 +136,27 @@ impl App {
             self.ververs(Tab::Team);
         }
         ui.ctx().request_repaint_after(std::time::Duration::from_secs(5));
+        let p = crate::stijl::Palet::van(ui);
+        let tel = |st: &str| self.team.as_ref().map(|t| t.skirms.iter().filter(|s| s.status == st).count()).unwrap_or(0);
+        let (b, k) = (tel("bevestigd"), tel("kandidaat"));
+        crate::stijl::pagina_kop(
+            ui,
+            egui_phosphor::regular::CALENDAR_DOTS,
+            t("Team & Agenda"),
+            Some(t("Bevestigde skirms, carpool, datumprikker en de live veldenagenda.")),
+        );
         ui.horizontal_wrapped(|ui| {
-            ui.heading(t("📅 Team"));
-            ui.add_space(12.0);
-            let tel = |st: &str| self.team.as_ref().map(|t| t.skirms.iter().filter(|s| s.status == st).count()).unwrap_or(0);
-            let (b, k) = (tel("bevestigd"), tel("kandidaat"));
-            for (w, naam) in [
-                (Weergave::Bevestigd, tf("✅ Bevestigd ({})", &[&b])),
-                (Weergave::Prikker, tf("🗳 Datumprikker ({})", &[&k])),
-                (Weergave::Agenda, t("📆 Veldenagenda").to_string()),
-                (Weergave::Nieuw, t("➕ Eigen datum").to_string()),
+            for (w, icoon, naam) in [
+                (Weergave::Bevestigd, egui_phosphor::regular::CHECK_CIRCLE, tf("Bevestigd ({})", &[&b])),
+                (Weergave::Prikker, egui_phosphor::regular::LIST_CHECKS, tf("Datumprikker ({})", &[&k])),
+                (Weergave::Agenda, egui_phosphor::regular::CALENDAR, t("Veldenagenda").to_string()),
+                (Weergave::Nieuw, egui_phosphor::regular::PLUS_CIRCLE, t("Eigen datum").to_string()),
             ] {
-                if ui.selectable_label(self.team_ui.weergave == w, naam).clicked() {
+                let actief = self.team_ui.weergave == w;
+                let btn = egui::Button::new(RichText::new(format!("{icoon} {naam}")).strong().color(if actief { p.accent } else { p.tekst }))
+                    .fill(if actief { p.accent_bg } else { Color32::TRANSPARENT })
+                    .corner_radius(egui::CornerRadius::same(7));
+                if ui.add(btn).clicked() {
                     self.team_ui.weergave = w;
                 }
             }
@@ -175,35 +184,43 @@ impl App {
     }
 
     fn kop(&self, ui: &mut egui::Ui, s: &Skirm) {
+        let p = crate::stijl::Palet::van(ui);
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(wanneer(s)).strong().size(16.0));
-            ui.label(RichText::new(&s.titel).strong().size(16.0));
-            ui.label(RichText::new(format!("@ {}", s.locatie)).weak());
+            crate::stijl::badge(ui, &wanneer(s), crate::stijl::leesbaar_op(p.accent), p.accent);
+            ui.label(RichText::new(&s.titel).strong().size(15.5).color(p.tekst));
+            crate::stijl::badge(ui, &format!("{} {}", egui_phosphor::regular::MAP_PIN, kort(s)), p.zacht, p.vlak2);
             if s.prijs.is_some() {
-                ui.label(prijs(s));
+                crate::stijl::badge(ui, &prijs(s), p.tekst, p.vlak2);
             }
-            if let Some(p) = &s.plekken {
-                let vol = p == "vol";
-                ui.label(RichText::new(plekken_tekst(p)).small().color(if vol { rood() } else { Color32::GRAY }));
+            if let Some(pl) = &s.plekken {
+                let vol = pl == "vol";
+                crate::stijl::badge(ui, &plekken_tekst(pl), if vol { Color32::WHITE } else { crate::stijl::leesbaar_op(p.groen) }, if vol { p.rood } else { p.groen });
             }
         });
         if !s.notitie.is_empty() {
-            ui.label(RichText::new(&s.notitie).italics());
+            ui.label(RichText::new(&s.notitie).small().italics().color(p.zacht));
         }
     }
 
     fn bevestigd(&mut self, ui: &mut egui::Ui, team: &skirmtak_api::TeamOverzicht, kijker: bool) {
+        let p = crate::stijl::Palet::van(ui);
         let me = self.me().map(|u| u.username.clone()).unwrap_or_default();
         let lijst: Vec<&Skirm> = team.skirms.iter().filter(|s| s.status == "bevestigd" || s.status == "afgelast").collect();
         if lijst.is_empty() {
-            ui.label(t("Er is nog geen skirm bevestigd. Kies in de 🗳 Datumprikker welke datums je kunt; een beheerder zet de beste datum vast."));
+            crate::stijl::lege_staat(
+                ui,
+                egui_phosphor::regular::CALENDAR_PLUS,
+                t("Nog geen skirm bevestigd"),
+                t("Kies in de Datumprikker welke datums je kunt; een beheerder zet de beste datum vast."),
+            );
             return;
         }
         for s in lijst {
-            egui::Frame::group(ui.style()).inner_margin(10).show(ui, |ui| {
+            let accent = if s.status == "afgelast" { p.rood } else { p.groen };
+            crate::stijl::kaartje(ui, Some(accent), |ui| {
                 ui.set_width(ui.available_width());
                 if s.status == "afgelast" {
-                    ui.label(RichText::new(t("🚫 AFGELAST")).color(rood()).strong());
+                    crate::stijl::badge(ui, t("AFGELAST"), Color32::WHITE, p.rood);
                 }
                 self.kop(ui, s);
                 if s.status == "bevestigd" {
