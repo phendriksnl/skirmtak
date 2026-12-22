@@ -164,14 +164,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     ui.add(egui::TextEdit::singleline(&mut w.wachtwoord2).password(true).hint_text(t("nog een keer")).desired_width(240.0));
                 }
                 3 => {
-                    ui.checkbox(&mut w.req.public_view, t("Openbaar meekijken (kaart zonder login, met vertraging)"));
+                    crate::stijl::schakelaar(ui, &mut w.req.public_view, t("Openbaar meekijken (kaart zonder login, met vertraging)"));
                     if w.req.public_view {
                         ui.horizontal(|ui| {
                             ui.label(t("vertraging"));
                             ui.add(egui::DragValue::new(&mut w.req.public_delay_s).range(0..=3600).suffix(" s"));
                         });
                     }
-                    ui.checkbox(&mut w.req.pmr_enabled, t("PMR446-ontvanger (SDR: Flipper One SDR-module of RTL-SDR)"));
+                    crate::stijl::schakelaar(ui, &mut w.req.pmr_enabled, t("PMR446-ontvanger (SDR: Flipper One SDR-module of RTL-SDR)"));
                     if w.req.pmr_enabled {
                         ui.add(egui::TextEdit::singleline(&mut w.req.pmr_source).desired_width(320.0));
                         ui.label(RichText::new(t("rtl_tcp://host:1234 of exec:rx_sdr -f {center} -s {rate} -F CF32 -")).small().weak());

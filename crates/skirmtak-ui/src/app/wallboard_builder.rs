@@ -183,8 +183,8 @@ impl App {
                         }
                     }
                     ui.separator();
-                    ui.checkbox(&mut self.wb_builder.raster, "Raster");
-                    ui.checkbox(&mut self.wb_builder.snap, "Snap");
+                    crate::stijl::schakelaar(ui, &mut self.wb_builder.raster, "Raster");
+                    crate::stijl::schakelaar(ui, &mut self.wb_builder.snap, "Snap");
                     ui.separator();
                     for s in [
                         BlokSoort::Tekst,

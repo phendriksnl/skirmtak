@@ -507,6 +507,15 @@ pub fn toon_toasts(ctx: &egui::Context, toasts: &mut Vec<Toast>) {
     }
 }
 
+/// FastFrame schuifschakelaar (toggle switch) in plaats van een klassiek vinkje.
+pub fn schakelaar(ui: &mut egui::Ui, aan: &mut bool, label: &str) -> egui::Response {
+    if label.is_empty() {
+        ui.add(fastframe_ui::Toggle::without_label(aan).small())
+    } else {
+        ui.add(fastframe_ui::Toggle::new(aan, label).small())
+    }
+}
+
 /// FastFrame breadcrumb-pad voor diepere subpagina's; geeft de aangeklikte stap terug.
 pub fn breadcrumb(ui: &mut egui::Ui, id_salt: impl std::hash::Hash + std::fmt::Debug + 'static, items: &[&str]) -> Option<usize> {
     if items.is_empty() {

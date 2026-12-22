@@ -242,7 +242,7 @@ impl App {
                         }
                         ui.separator();
                         let mut ing = mijn.ingeschreven;
-                        if ui.checkbox(&mut ing, t("ingeschreven en betaald bij het veld")).changed() {
+                        if crate::stijl::schakelaar(ui, &mut ing, t("ingeschreven en betaald bij het veld")).changed() {
                             self.stem(s.id, json!({"ingeschreven": ing}), t("opgeslagen"));
                         }
                     });
@@ -489,7 +489,7 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             for l in &locaties {
                 let mut aan = !self.team_ui.verborgen.contains(l);
-                if ui.checkbox(&mut aan, l).changed() {
+                if crate::stijl::schakelaar(ui, &mut aan, l).changed() {
                     if aan {
                         self.team_ui.verborgen.remove(l);
                     } else {
@@ -498,7 +498,7 @@ impl App {
                 }
             }
             ui.separator();
-            ui.checkbox(&mut self.team_ui.alleen_weekend, t("alleen weekend"));
+            crate::stijl::schakelaar(ui, &mut self.team_ui.alleen_weekend, t("alleen weekend"));
         });
         ui.separator();
         let lijst: Vec<&Skirm> = team

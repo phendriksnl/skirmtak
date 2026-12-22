@@ -227,7 +227,7 @@ impl App {
                 ui.end_row();
             });
             ui.add_space(4.0);
-            ui.checkbox(&mut self.mijn_profiel.publiek, t("Toon mijn profiel in het publieke teamoverzicht (/team)"));
+            crate::stijl::schakelaar(ui, &mut self.mijn_profiel.publiek, t("Toon mijn profiel in het publieke teamoverzicht (/team)"));
             ui.add_space(6.0);
             let url = format!("{}/speler/{}", self.net.basis, username);
             let wa_url = format!("https://wa.me/?text={}", format!("Bekijk mijn SkirmTAK spelerkaart ({}): {}", titel, url).replace(' ', "%20"));

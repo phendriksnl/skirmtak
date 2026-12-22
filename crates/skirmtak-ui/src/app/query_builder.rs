@@ -87,8 +87,8 @@ impl App {
             .overlay_closable(true)
             .show(ctx, &mut open, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.checkbox(&mut self.qb.live, "LIVE SELECT");
-                ui.checkbox(&mut self.qb.alleen_sos, t("Alleen SOS"));
+                crate::stijl::schakelaar(ui, &mut self.qb.live, "LIVE SELECT");
+                crate::stijl::schakelaar(ui, &mut self.qb.alleen_sos, t("Alleen SOS"));
                 egui::ComboBox::from_id_salt("qb-team")
                     .selected_text(if self.qb.team.is_empty() { t("Alle teams") } else { self.qb.team.as_str() })
                     .show_ui(ui, |ui| {

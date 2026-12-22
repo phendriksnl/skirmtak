@@ -195,7 +195,7 @@ impl App {
                         ui.selectable_value(&mut t.snelheid, s, l);
                     }
                     ui.separator();
-                    ui.checkbox(&mut t.heatmap, crate::i18n::t("heatmap"));
+                    crate::stijl::schakelaar(ui, &mut t.heatmap, crate::i18n::t("heatmap"));
                     ui.label(RichText::new(klok(t.t)).monospace().strong());
                 });
                 let (b, e) = (t.begin(), t.eind());

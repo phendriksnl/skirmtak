@@ -1461,8 +1461,8 @@ impl App {
                     if self.kaart_lagen_open {
                         ui.separator();
                         ui.horizontal_wrapped(|ui| {
-                            ui.checkbox(&mut self.v.sporen, t("sporen"));
-                            ui.checkbox(&mut self.v.velden, t("airsoftvelden"));
+                            crate::stijl::schakelaar(ui, &mut self.v.sporen, t("sporen"));
+                            crate::stijl::schakelaar(ui, &mut self.v.velden, t("airsoftvelden"));
                         });
                         egui::ComboBox::from_id_salt("naar-veld-m").selected_text(t("ga naar veld…")).width((max_w - 20.0).min(260.0)).show_ui(ui, |ui| {
                             for f in &velden_cfg {
@@ -1500,8 +1500,8 @@ impl App {
                             ui.selectable_value(&mut self.v.bron, Bron::Offline, t("offline"));
                         }
                         ui.separator();
-                        ui.checkbox(&mut self.v.sporen, t("sporen"));
-                        ui.checkbox(&mut self.v.velden, t("airsoftvelden"));
+                        crate::stijl::schakelaar(ui, &mut self.v.sporen, t("sporen"));
+                        crate::stijl::schakelaar(ui, &mut self.v.velden, t("airsoftvelden"));
                         ui.separator();
                         egui::ComboBox::from_id_salt("naar-veld").selected_text(t("ga naar veld…")).show_ui(ui, |ui| {
                             for f in &velden_cfg {
@@ -1601,7 +1601,7 @@ impl App {
                     }
                     if kaart::is_speler(&c) {
                         let mut v = self.volg.as_deref() == Some(c.uid.as_str());
-                        if ui.checkbox(&mut v, t("🎯 volgen op de kaart")).changed() {
+                        if crate::stijl::schakelaar(ui, &mut v, t("🎯 volgen op de kaart")).changed() {
                             self.volg = v.then(|| c.uid.clone());
                         }
                     }
@@ -1696,7 +1696,7 @@ impl App {
                             ui.selectable_value(&mut self.veld_koppel.1, "Rood".into(), "Rood");
                             ui.selectable_value(&mut self.veld_koppel.1, "Leiding".into(), "Leiding");
                         });
-                    ui.checkbox(&mut self.veld_koppel.2, t("Deel met leiding"));
+                    crate::stijl::schakelaar(ui, &mut self.veld_koppel.2, t("Deel met leiding"));
                     if ui.add_enabled(!self.veld_koppel.0.trim().is_empty(), egui::Button::new(t("Koppelen"))).clicked() {
                         let code = self.veld_koppel.0.trim().to_string();
                         let kant = self.veld_koppel.1.clone();
@@ -2363,7 +2363,7 @@ impl App {
                                 acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"groups": gekozen_groepen})), tf("groepen {} gewijzigd (telefoon verbindt opnieuw)", &[&u.username])));
                             }
                             let mut actief = u.active;
-                            if ui.checkbox(&mut actief, t("Actief")).changed() {
+                            if crate::stijl::schakelaar(ui, &mut actief, t("Actief")).changed() {
                                 acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"active": actief})), if actief { tf("{} aan", &[&u.username]) } else { tf("{} uit", &[&u.username]) }));
                             }
                         });
@@ -3112,7 +3112,7 @@ impl App {
                     }
                 });
                 ui.add(egui::TextEdit::multiline(&mut app.omroep.1).hint_text(t("tekst, bijv. CEASE FIRE")).desired_rows(2).desired_width(f32::INFINITY));
-                ui.checkbox(&mut app.omroep.2, t("zeker weten"));
+                crate::stijl::schakelaar(ui, &mut app.omroep.2, t("zeker weten"));
                 let (lat, lon) = app.kaart.detached().map(|pt| (pt.y(), pt.x())).unwrap_or((0.0, 0.0));
                 ui.horizontal_wrapped(|ui| {
                     let knop = egui::Button::new(RichText::new(t("📣 Omroepen")).strong().color(Color32::WHITE)).fill(p.rood);
@@ -3723,7 +3723,7 @@ impl App {
                 ui.add_space(6.0);
                 egui::Grid::new("cfg-gpsd").num_columns(2).show(ui, |ui| {
                     ui.label("GPS via gpsd").on_hover_text(t("GPS-muis of modem-GNSS (Flipper One, Raspberry Pi): de server staat dan op ieders kaart"));
-                    ui.checkbox(&mut c.gpsd.enabled, t("aan"));
+                    crate::stijl::schakelaar(ui, &mut c.gpsd.enabled, t("aan"));
                     ui.end_row();
                     veld(ui, t("gpsd-adres"), t("host:poort, standaard 127.0.0.1:2947"), &mut c.gpsd.adres);
                     veld(ui, t("naam op de kaart"), t("Leeg = servernaam"), &mut c.gpsd.callsign);
@@ -3767,13 +3767,13 @@ impl App {
                     ui.add(egui::DragValue::new(&mut c.cot.history_days).range(0..=3650));
                     ui.end_row();
                     ui.label(t("laatste stand sturen bij verbinden"));
-                    ui.checkbox(&mut c.cot.replay_on_connect, "");
+                    crate::stijl::schakelaar(ui, &mut c.cot.replay_on_connect, "");
                     ui.end_row();
                     ui.label(t("TCP alleen na login"));
-                    ui.checkbox(&mut c.cot.tcp_requires_auth, "");
+                    crate::stijl::schakelaar(ui, &mut c.cot.tcp_requires_auth, "");
                     ui.end_row();
                     ui.label("TAK Protocol v1 (protobuf)").on_hover_text(t("ATAK schakelt na verbinden over op protobuf: kleinere berichten, minder accu en data. Uit = altijd XML."));
-                    ui.checkbox(&mut c.cot.protobuf, "");
+                    crate::stijl::schakelaar(ui, &mut c.cot.protobuf, "");
                     ui.end_row();
                 });
             });
@@ -3788,12 +3788,12 @@ impl App {
                     ui.label(t("tekst op het inlogscherm"));
                     ui.add(egui::TextEdit::singleline(&mut c.web.login_hint).desired_width(300.0));
                 });
-                ui.checkbox(&mut c.web.public_view, t("openbaar meekijken (kaart, zonder login)"));
+                crate::stijl::schakelaar(ui, &mut c.web.public_view, t("openbaar meekijken (kaart, zonder login)"));
                 ui.horizontal(|ui| {
                     ui.label(t("vertraging openbaar beeld"));
                     ui.add(egui::DragValue::new(&mut c.web.public_delay_s).range(0..=3600).suffix(" s"));
                 });
-                ui.checkbox(&mut c.web.marti_anonymous, t("data packages zonder login op de webpoort (voor TCP-telefoons)"));
+                crate::stijl::schakelaar(ui, &mut c.web.marti_anonymous, t("data packages zonder login op de webpoort (voor TCP-telefoons)"));
                 ui.horizontal(|ui| {
                     ui.label(t("login-proxyheader"));
                     ui.add(egui::TextEdit::singleline(&mut c.web.proxy_user_header).hint_text(t("bijv. X-Forwarded-User")).desired_width(200.0));
@@ -3825,7 +3825,7 @@ impl App {
             }
             if tab == 3 {
             egui::CollapsingHeader::new("📻 PMR446 (SDR)").default_open(true).show(ui, |ui| {
-                ui.checkbox(&mut c.pmr.enabled, t("ontvanger aan"));
+                crate::stijl::schakelaar(ui, &mut c.pmr.enabled, t("ontvanger aan"));
                 egui::Grid::new("cfg-pmr").num_columns(2).show(ui, |ui| {
                     veld(ui, t("bron"), t("rtl_tcp://127.0.0.1:1234 · exec:rx_sdr -f {center} -s {rate} -F CF32 - · file:/pad.cu8"), &mut c.pmr.source);
                     veld(ui, t("formaat (exec/file)"), t("cu8, cs16 of cf32"), &mut c.pmr.format);
@@ -3848,7 +3848,7 @@ impl App {
                     let tx = self.config_tekst.entry("channels").or_default();
                     veld(ui, t("kanalen"), t("Komma-gescheiden 1-16, leeg = alle"), tx);
                     ui.label(t("opnemen"));
-                    ui.checkbox(&mut c.pmr.record, "");
+                    crate::stijl::schakelaar(ui, &mut c.pmr.record, "");
                     ui.end_row();
                     ui.label(t("opnames bewaren (dagen)"));
                     ui.add(egui::DragValue::new(&mut c.pmr.keep_days).range(0..=365));
@@ -3857,20 +3857,20 @@ impl App {
             });
             egui::CollapsingHeader::new(t("🎧 Spraak (Mumble)")).show(ui, |ui| {
                 ui.label(RichText::new(t("Ingebouwde Mumble-server: Mumla (Android) en Mumble (iPhone/pc) loggen in met het SkirmTAK-account.")).weak());
-                ui.checkbox(&mut c.mumble.enabled, t("spraakserver aan"));
+                crate::stijl::schakelaar(ui, &mut c.mumble.enabled, t("spraakserver aan"));
                 egui::Grid::new("cfg-mumble").num_columns(2).show(ui, |ui| {
                     veld(ui, t("poort"), t("ip:poort, standaard 0.0.0.0:64738 (TCP; spraak gaat over dezelfde verbinding)"), &mut c.mumble.listen);
                     veld(ui, t("welkomsttekst"), t("Zien spelers na het verbinden"), &mut c.mumble.welcome);
                     let tx = self.config_tekst.entry("mumble_kanalen").or_default();
                     veld(ui, t("vaste kanalen"), t("Komma-gescheiden, voor iedereen (bijv. Algemeen, Briefing)"), tx);
                     ui.label(t("Commandopost"));
-                    ui.checkbox(&mut c.mumble.commandopost, t("kanaal voor beheerders en groep *"));
+                    crate::stijl::schakelaar(ui, &mut c.mumble.commandopost, t("kanaal voor beheerders en groep *"));
                     ui.end_row();
                     ui.label(t("teamkanalen"));
-                    ui.checkbox(&mut c.mumble.groep_kanalen, t("één kanaal per groep (alleen voor leden)"));
+                    crate::stijl::schakelaar(ui, &mut c.mumble.groep_kanalen, t("één kanaal per groep (alleen voor leden)"));
                     ui.end_row();
                     ui.label(t("PMR-kanalen"));
-                    ui.checkbox(&mut c.mumble.pmr_kanalen, t("portofoons live meeluisteren (als de PMR-ontvanger aan staat)"));
+                    crate::stijl::schakelaar(ui, &mut c.mumble.pmr_kanalen, t("portofoons live meeluisteren (als de PMR-ontvanger aan staat)"));
                     ui.end_row();
                     ui.label("PMR-bitrate");
                     ui.add(egui::DragValue::new(&mut c.mumble.pmr_bitrate).range(6000..=64000).speed(500.0).suffix(" bit/s"));
@@ -3890,7 +3890,7 @@ impl App {
                     let tx = &mut self.mesh_cfg_tekst[i];
                     egui::Frame::group(ui.style()).show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.checkbox(&mut m.enabled, "");
+                            crate::stijl::schakelaar(ui, &mut m.enabled, "");
                             ui.add(egui::TextEdit::singleline(&mut m.name).desired_width(140.0).hint_text(t("naam")));
                             if ui.small_button(t("🗑 weg")).clicked() {
                                 weg = Some(i);
@@ -3914,8 +3914,8 @@ impl App {
                             ui.end_row();
                             ui.label(t("chat/omroep naar mesh"));
                             ui.horizontal(|ui| {
-                                ui.checkbox(&mut m.chat_to_mesh, t("aan"));
-                                ui.checkbox(&mut m.chat_as_text, t("ook als tekst (Meshtastic-app)"));
+                                crate::stijl::schakelaar(ui, &mut m.chat_to_mesh, t("aan"));
+                                crate::stijl::schakelaar(ui, &mut m.chat_as_text, t("ook als tekst (Meshtastic-app)"));
                             });
                             ui.end_row();
                             ui.label(t("posities naar mesh")).on_hover_text(t("TAK-spelers (4G/wifi) zichtbaar voor wie alleen LoRa heeft. Kost zendtijd: 0 = uit."));
@@ -3938,7 +3938,7 @@ impl App {
                             ui.add(egui::DragValue::new(&mut m.dubbel_s).range(10..=900).suffix(" s"));
                             ui.end_row();
                             ui.label(t("privéchat naar mesh"));
-                            ui.checkbox(&mut m.prive_to_mesh, t("naar spelers die alleen via LoRa bereikbaar zijn"));
+                            crate::stijl::schakelaar(ui, &mut m.prive_to_mesh, t("naar spelers die alleen via LoRa bereikbaar zijn"));
                             ui.end_row();
                         });
                         ui.label(t("Namen voor nodes, één per regel:  !a1b2c3d4 = viper, Blauw"));
@@ -3965,14 +3965,14 @@ impl App {
                     veld(ui, t("met TLS"), t("bijv. 0.0.0.0:8883; leeg = uit"), &mut c.mqtt.listen_tls);
                     veld(ui, t("topic-prefix"), t("standaard skirmtak"), &mut c.mqtt.prefix);
                     ui.label("retained");
-                    ui.checkbox(&mut c.mqtt.retain, t("posities en markers bewaren (nieuwe abonnee ziet meteen de stand)"));
+                    crate::stijl::schakelaar(ui, &mut c.mqtt.retain, t("posities en markers bewaren (nieuwe abonnee ziet meteen de stand)"));
                     ui.end_row();
                     veld(ui, t("Meshtastic-gebruiker"), t("Voor nodes en de Meshtastic-app (alleen msh/…)"), &mut c.mqtt.meshtastic_user);
                     ui.label(t("Meshtastic-wachtwoord"));
                     ui.add(egui::TextEdit::singleline(&mut c.mqtt.meshtastic_password).password(true).desired_width(320.0).hint_text(t("leeg = uit")));
                     ui.end_row();
                     ui.label(t("anoniem"));
-                    ui.checkbox(&mut c.mqtt.anonymous, t("zonder inloggen alleen openbare posities lezen"));
+                    crate::stijl::schakelaar(ui, &mut c.mqtt.anonymous, t("zonder inloggen alleen openbare posities lezen"));
                     ui.end_row();
                 });
                 ui.label(RichText::new(t("Inloggen: skirmtak-account, of een API-token als wachtwoord. Opdrachten: skirmtak/cmd/chat, …/marker, …/emergency, …/delete, …/mesh, …/cot.")).weak());
@@ -3987,7 +3987,7 @@ impl App {
                     let tx = &mut self.webhook_tekst[i];
                     egui::Frame::group(ui.style()).show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.checkbox(&mut w.enabled, "");
+                            crate::stijl::schakelaar(ui, &mut w.enabled, "");
                             ui.add(egui::TextEdit::singleline(&mut w.name).desired_width(140.0).hint_text(t("naam")));
                             if ui.small_button(t("🗑 weg")).clicked() {
                                 weg = Some(i);
@@ -4644,13 +4644,19 @@ impl eframe::App for App {
                     });
             } else {
                 let compact = self.v.nav_compact;
+                let breedte = if compact { 52.0 } else { 224.0 };
                 let groepen: &[(&str, &[Tab])] = if self.admin() {
                     if self.v.basis_modus { &NAV_GROEPEN_BASIS } else { &NAV_GROEPEN_ADMIN }
                 } else {
                     &NAV_GROEPEN_USER
                 };
+                egui::Panel::left("nav")
+                    .exact_size(breedte)
+                    .resizable(false)
+                    .frame(egui::Frame::NONE)
+                    .show(ui, |ui| {
                 fastframe_ui::Sidebar::new("nav-ff")
-                    .width(224.0)
+                    .width(breedte)
                     .collapsible(fastframe_ui::SidebarCollapsible::Icon)
                     .collapsed(compact)
                     .show(ui, |sb| {
@@ -4762,6 +4768,7 @@ impl eframe::App for App {
                             }
                         });
                     });
+                });
             }
         }
 
