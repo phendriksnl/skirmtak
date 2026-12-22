@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15">
+  <defs>
+    <marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6770"/></marker>
+    <style>
+      .kern { fill: #fff6ea; stroke: #e08a1e; stroke-width: 2.5; }
+      .blok { fill: #ffffff; stroke: #e08a1e; stroke-width: 1.4; }
+      .buiten { fill: #f6f6f6; stroke: #8a959c; stroke-width: 1.6; }
+      .pbx { fill: #eef4fb; stroke: #3d7fc4; stroke-width: 2.2; }
+      .lijn { stroke: #5b6770; stroke-width: 2; fill: none; marker-end: url(#p); marker-start: url(#p); }
+      .kop { font-weight: 700; fill: #1d262c; } .sub { fill: #4d5960; font-size: 13.5px; } .klein { fill: #6b767d; font-size: 12.5px; }
+    </style>
+  </defs>
+  <rect width="1200" height="640" fill="#fbfbf9"/>
+  <text x="30" y="40" font-size="23" font-weight="700" fill="#1d262c">Telephony on the field: SIP next to TAK and Mumble</text>
+  <text x="30" y="64" class="sub">Phones, DECT handsets, field telephones and loudspeakers become part of the game and of safety.</text>
+
+  <rect x="380" y="100" width="440" height="270" rx="18" class="kern"/>
+  <text x="400" y="130" class="kop">SkirmTAK server (team, event or field node)</text>
+  <rect x="400" y="145" width="125" height="80" rx="9" class="blok"/><text x="412" y="168" class="kop" font-size="14">TAK / CoT</text><text x="412" y="188" class="sub">SOS, chat,</text><text x="412" y="206" class="sub">scoreboard</text>
+  <rect x="537" y="145" width="125" height="80" rx="9" class="blok"/><text x="549" y="168" class="kop" font-size="14">Mumble</text><text x="549" y="188" class="sub">team and</text><text x="549" y="206" class="sub">side channels</text>
+  <rect x="674" y="145" width="125" height="80" rx="9" class="blok"/><text x="686" y="168" class="kop" font-size="14">Flows</text><text x="686" y="188" class="sub">rules: who is</text><text x="686" y="206" class="sub">called when</text>
+  <rect x="400" y="240" width="400" height="112" rx="9" class="pbx"/>
+  <text x="414" y="264" class="kop" font-size="14">SIP module (rsipstack / rustpbx, MIT, Rust)</text>
+  <text x="414" y="286" class="sub">extension per callsign and per Mumble channel</text>
+  <text x="414" y="306" class="sub">Opus ⇄ G.711 bridge · DTMF push-to-talk</text>
+  <text x="414" y="326" class="sub">speech: Piper TTS out, Whisper STT in (offline)</text>
+  <text x="414" y="344" class="klein">same accounts as SkirmTAK (and later LDAP)</text>
+
+  <rect x="30" y="110" width="290" height="110" rx="10" class="buiten"/>
+  <text x="45" y="136" class="kop">📟 Marshals with DECT</text>
+  <text x="45" y="160" class="sub">SIP-DECT base at the command</text><text x="45" y="180" class="sub">post, handsets run for days,</text><text x="45" y="200" class="sub">get called on every SOS</text>
+  <path d="M320,165 L380,200" class="lijn"/>
+
+  <rect x="30" y="250" width="290" height="110" rx="10" class="buiten"/>
+  <text x="45" y="276" class="kop">📱 Players' phones</text>
+  <text x="45" y="300" class="sub">SIP app via the same QR as ATAK,</text><text x="45" y="320" class="sub">or dial in on a normal number</text><text x="45" y="340" class="sub">(SIP trunk) to the team channel</text>
+  <path d="M320,305 L400,296" class="lijn"/>
+
+  <rect x="880" y="110" width="290" height="110" rx="10" class="buiten"/>
+  <text x="895" y="136" class="kop">📢 Loudspeakers / horns</text>
+  <text x="895" y="160" class="sub">SIP paging at spawns and the</text><text x="895" y="180" class="sub">car park: ENDEX, "5 minutes",</text><text x="895" y="200" class="sub">siren on a capture</text>
+  <path d="M820,200 L880,165" class="lijn"/>
+
+  <rect x="880" y="250" width="290" height="110" rx="10" class="buiten"/>
+  <text x="895" y="276" class="kop">☎ Field telephones as objectives</text>
+  <text x="895" y="300" class="sub">old phone + ATA in a bunker:</text><text x="895" y="320" class="sub">pick up, enter the code, the</text><text x="895" y="340" class="sub">objective is yours (scoreboard)</text>
+  <path d="M820,296 L880,305" class="lijn"/>
+
+  <rect x="230" y="430" width="740" height="150" rx="12" fill="#fff" stroke="#c94a43" stroke-width="2"/>
+  <text x="250" y="460" class="kop">Example: SOS in ATAK → phone round</text>
+  <text x="250" y="488" class="sub">1. A player presses SOS. SkirmTAK calls the nearest marshal's DECT handset, then the next, then first aid.</text>
+  <text x="250" y="512" class="sub">2. Spoken message: "Medic needed. Sector B3. Player Viper, team PewPatrol." Press 1: I'm going.</text>
+  <text x="250" y="536" class="sub">3. Who pressed 1 shows up in ATAK and on the command post TV. Nobody answers in 60 s: the loudspeakers page.</text>
+  <text x="250" y="562" class="klein">SkirmTAK never dials 112 itself. Calling emergency services stays a human decision; the app can log "112 called".</text>
+  <path d="M600,370 L600,430" class="lijn"/>
+
+  <text x="30" y="620" class="klein">Concept. DECT (1880–1900 MHz) is licence-free in the EU. A SIP trunk to normal numbers costs a few euros a month.</text>
+</svg>

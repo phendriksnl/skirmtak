@@ -39,7 +39,7 @@
 <header class="nav"><div class="binnen">
   <a class="logo" href="https://skirmtak.com/">SKIRM<span>TAK</span></a>
   <nav>
-    <a href="#overview" class="hier">Roadmap</a><a href="#flows">Flows</a><a href="#app">Web app</a><a href="#cp">Command post</a><a href="#events">Events</a><a href="#binary">One binary</a><a href="#auth">Login</a>
+    <a href="#overview" class="hier">Roadmap</a><a href="#flows">Flows</a><a href="#app">Web app</a><a href="#cp">Command post</a><a href="#events">Events</a><a href="#telephony">Telephony</a><a href="#binary">One binary</a><a href="#auth">Login</a>
     <a href="#fieldnode">Field node</a><a href="#radio">Radio</a><a href="#ai">AI</a><a href="#help">Get involved</a>
   </nav>
   <a class="gh" href="https://github.com/phendriksnl/skirmtak">GitHub ↗</a>
@@ -73,6 +73,7 @@
       <a class="item" href="#binary">Everything in one static binary<small>musl, x86_64 + aarch64</small></a>
       <a class="item" href="#cp">Wallboard, chat tabs, offline map<small>for the command post</small></a>
       <a class="item" href="#events">Event mode<small>organiser server, teams link theirs, shared scoreboard</small></a>
+      <a class="item" href="#telephony">Telephony: SOS calls, DECT, field phones<small>SIP next to Mumble</small></a>
     </div>
     <div class="kolom later"><h3>Later · 0.3+</h3>
       <a class="item" href="#fieldnode">Field node image<small>Pi 5 first, then Flipper One–class</small></a>
@@ -191,6 +192,26 @@
   <p class="klein">Missing pieces: rules per link, team namespaces (<code>viper@team</code>), sides, a marshal role, the scoreboard, clock and
     phases. Roughly two to three weeks for a first version to test at a real event. Details:
     <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/EVENTS.md">docs/EVENTS.md</a>.</p>
+</section>
+
+<section id="telephony">
+  <h2>Telephony on the field <span class="stand s-idee">idea</span></h2>
+  <div class="tekst"><p>SkirmTAK already runs its own Mumble server. Add SIP (a small phone system, built on the Rust
+    libraries behind <a href="https://github.com/restsend/rustpbx">rustpbx</a>, MIT) and ordinary phones, DECT handsets,
+    old field telephones and loudspeakers join the game and make it safer.</p></div>
+  <figure><img class="licht" src="/img/roadmap/telephony.svg" alt="Diagram: SkirmTAK with a SIP module next to TAK, Mumble and Flows; DECT handsets, phones, loudspeakers and field telephones around it; example of an SOS phone round" loading="lazy">
+    <figcaption>SIP next to TAK and Mumble, with an SOS phone round as example.</figcaption></figure>
+  <div class="raster">
+    <div class="kaart"><h3>🚑 SOS phone round</h3><p>An emergency in ATAK calls the nearest marshal's handset with a spoken message ("Medic needed, sector B3, Viper"). Press 1 = I'm going; nobody answers, the next one is called. SkirmTAK never dials 112 itself.</p></div>
+    <div class="kaart"><h3>📟 Marshals on DECT</h3><p>Rugged handsets that last days, licence-free, no smartphone needed. One base station at the command post.</p></div>
+    <div class="kaart"><h3>🎧 Dial into a channel</h3><p>Every Mumble channel gets an extension: listen and talk from a handset, a SIP app or a normal phone, push-to-talk with <code>*</code>.</p></div>
+    <div class="kaart"><h3>📢 Loudspeakers</h3><p>SIP horns at spawns and the car park: ENDEX, "5 minutes left", a siren on a capture, from the scoreboard or Flows.</p></div>
+    <div class="kaart"><h3>☎ Field telephone as objective</h3><p>An old phone in a bunker: pick up, enter the code, the objective is yours. Or "call HQ for intel" for a recorded grid reference.</p></div>
+    <div class="kaart"><h3>🗣 Speech to chat</h3><p>Call in a report, it is transcribed offline (Whisper) and arrives as a GeoChat message. The QR that pairs ATAK also sets up a SIP app.</p></div>
+  </div>
+  <p class="klein">Plan: first a proof with rustpbx or Asterisk next to SkirmTAK, then a small SIP module inside the binary (rsipstack, MIT;
+    Opus ⇄ G.711, DTMF, Piper and Whisper offline), so it stays one static binary. Details:
+    <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/TELEPHONY.md">docs/TELEPHONY.md</a>.</p>
 </section>
 
 <section id="binary">
