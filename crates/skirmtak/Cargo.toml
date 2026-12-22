@@ -68,11 +68,14 @@ ctr = "0.9"
 # Optional pure-Rust P2P QUIC + NAT traversal & pub/sub (feature "iroh")
 iroh = { version = "1.7", optional = true }
 iroh-gossip = { version = "0.103", optional = true }
+# Optional pure-Rust pub/sub + queryable telemetry bus (feature "zenoh", Apache-2.0 OR EPL-2.0)
+zenoh = { version = "1.10", optional = true }
 
 [features]
 default = ["flows"]
 flows = ["dep:edgelink-core", "dep:edgelink-web", "dep:config", "dep:tar", "dep:tokio-util"]
 iroh = ["dep:iroh", "dep:iroh-gossip"]
+zenoh = ["dep:zenoh"]
 
 [dev-dependencies]
 tempfile = "3"
