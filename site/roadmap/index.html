@@ -386,8 +386,10 @@
     <div class="kaart"><h3>🛰 ZeroTier &amp; Zenoh</h3><p>Optional overlay network and data bus for field nodes and event links.
       ZeroTier keeps servers and nodes behind 4G/CGNAT reachable on fixed addresses (run alongside SkirmTAK; mixed MPL/non-free
       licence). <a href="https://github.com/eclipse-zenoh/zenoh">Zenoh</a> (Apache-2.0 OR EPL-2.0) fits sensor telemetry,
-      radio/battery status and queryable state — first via MQTT/Flows, or later as an optional feature flag. Notes (Dutch):
-      <a href="https://github.com/phendriksnl/skirmtak/blob/ui/docs/nl/ZEROTIER-ZENOH.md">docs/nl/ZEROTIER-ZENOH.md</a>.</p></div>
+      radio/battery status and queryable state — first via MQTT/Flows, or later as an optional feature flag.
+      <strong>Shortlist:</strong> <a href="https://github.com/n0-computer/iroh"><code>iroh</code> v1.7.0</a> (Apache-2.0, pure Rust)
+      for built-in QUIC P2P + NAT traversal between team and field servers (dial Node-ID by QR instead of IPs/ports). Notes (Dutch):
+      <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/ZEROTIER-ZENOH.md">docs/nl/ZEROTIER-ZENOH.md</a>.</p></div>
     <div class="kaart"><h3>📟 CoreMP135 demo field node <span class="stand s-klaar">running</span></h3><p>Live on a portable M5Stack CoreMP135 (armv7):
       a 23 MB static server without Flows (<strong>11.7 MB RAM</strong>) plus a <strong>426 KB</strong> 320×240 touchscreen menu
       (<code>crates/skirmtak-lcd</code>, <strong>0.74 MB RAM</strong>) with <b>STATUS</b>, <b>QR</b>, <b>POORT</b> and <b>INFO</b> tabs.

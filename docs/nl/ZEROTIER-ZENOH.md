@@ -55,6 +55,25 @@ Eerlijke opmerkingen:
 2. Laat SkirmTAK (of een Flow) topics onder `skirmtak/…` over MQTT spiegelen naar `zenohd`.
 3. Test een demo-veldnode achter 4G met ZeroTier: beheer, wallboard en MQTT blijven zonder poortforwarding werken.
 
+## Shortlist: `iroh` onderzocht (22-12-2026)
+
+- **Repo / crate:** [`n0-computer/iroh`](https://github.com/n0-computer/iroh) **`v1.7.0`** (Apache-2.0, puur Rust,
+  13.405 stars, 6,25M downloads, actief bijgewerkt).
+- **Waarom het perfect past bij SkirmTAK:** *"IP addresses break, dial keys instead."* Elke veldserver en teamserver
+  krijgt een vaste **cryptografische Node-ID** en verbindt via **QUIC + NAT-traversal** (hole-punching dwars door
+  4G/CGNAT), zonder poortforwarding of VPN-configuratie. Lukt direct P2P niet, dan valt het automatisch terug op een
+  relay (die je ook zelf kunt draaien op bijv. de VPS).
+- **Extra module:** `iroh-gossip` (`0.103.0`, 1,27M downloads) voor lichte pub/sub tussen team- en veldservers zonder
+  centrale broker.
+- **Eerste bouwstap (optionele Cargo-feature `--features iroh`):**
+  1. `skirmtak` maakt een vaste `SecretKey` aan in `<data_dir>/iroh.key`.
+  2. Koppel een teamserver aan een evenementserver door alleen de Node-ID (als QR!) te scannen — geen IP's, geen
+     poorten, geen certificaatgedoe.
+  3. Verstuur CoT / evenementregels / `ingest`-berichten rechtstreeks over één beveiligde QUIC-stream naast de
+     bestaande WebSocket-federatie.
+- **Eerlijke noot:** `iroh` voegt QUIC/TLS-code toe (waarschijnlijk een paar MB extra aan de binary); daarom starten
+  we hem als **optionele Cargo-feature** (`default` of `iroh`), en voor `armv7` eerst testen of hij schoon blijft bouwen.
+
 ## Ingebouwde puur-Rust alternatieven (side project / later)
 
 Voorkeur voor **alles in één Rust-binary** zonder C++/`nonfree/`-code:
