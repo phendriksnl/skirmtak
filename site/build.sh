@@ -7,7 +7,7 @@ cd "$(dirname "$0")"
 command -v pandoc >/dev/null || { echo "pandoc not found (e.g. nix shell nixpkgs#pandoc)"; exit 1; }
 
 rm -rf public && mkdir -p public/guide public/compare public/download public/img
-cp index.html style.css favicon.svg robots.txt sitemap.xml public/
+cp index.html style.css favicon.svg logo.svg robots.txt sitemap.xml public/
 cp download/index.html public/download/
 cp img/*.webp public/img/
 # roadmap (also at roadmap.skirmtak.com): page + images from docs/img
