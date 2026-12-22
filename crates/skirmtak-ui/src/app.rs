@@ -150,6 +150,8 @@ struct Voorkeur {
 }
 
 pub enum Msg {
+    Sos(u64, Res<Vec<SosTaak>>),
+    SosActie(u64, Res<serde_json::Value>),
     Status(Res<Status>),
     Setup(Res<SetupInfo>),
     Login(Res<serde_json::Value>),
@@ -250,6 +252,12 @@ pub struct App {
     live: Live,
     beginstand: Option<Vec<Notice>>,
     laatste_live: f64,
+    sos: Vec<SosTaak>,
+    sos_nr: u64,
+    sos_volgende: f64,
+    sos_fout: bool,
+    sos_bezig: bool,
+    sos_wacht: bool,
     units: HashMap<String, CotNotice>,
     sporen: HashMap<String, Vec<[f64; 2]>>,
     chat: Vec<CotNotice>,
@@ -513,6 +521,12 @@ impl App {
             live: Live::Uit,
             beginstand: None,
             laatste_live: 0.0,
+            sos: vec![],
+            sos_nr: 0,
+            sos_volgende: 0.0,
+            sos_fout: false,
+            sos_bezig: false,
+            sos_wacht: false,
             units: HashMap::new(),
             sporen: HashMap::new(),
             chat: vec![],
@@ -827,6 +841,24 @@ impl App {
     fn verwerk(&mut self, ctx: &egui::Context) {
         while let Ok(m) = self.rx.try_recv() {
             match m {
+                Msg::Sos(nr, r) => {
+                    if nr == self.sos_nr {
+                        self.sos_wacht = false;
+                        self.sos_fout = r.is_err();
+                        if let Ok(v) = r { self.sos = v; }
+                    }
+                }
+                Msg::SosActie(nr, r) => {
+                    if nr == self.sos_nr {
+                        self.sos_bezig = false;
+                        self.sos_volgende = 0.0;
+                        self.sos_fout = true;
+                        match r {
+                            Ok(_) => self.melden(t("SOS-taak bijgewerkt"), false, ctx),
+                            Err(e) => self.melden(e, true, ctx),
+                        }
+                    }
+                }
                 Msg::Status(Ok(s)) => {
                     let ingelogd = s.me.is_some();
                     if !self.gecentreerd {
@@ -1233,6 +1265,12 @@ impl App {
     }
 
     fn uitloggen(&mut self) {
+        self.sos_nr += 1;
+        self.sos.clear();
+        self.sos_wacht = false;
+        self.sos_bezig = false;
+        self.sos_fout = false;
+        self.sos_volgende = 0.0;
         self.actie("POST", "/api/logout", None, t("uitgelogd"), None);
         self.net.token = None;
         self.v.token = None;
@@ -4045,6 +4083,51 @@ impl eframe::App for App {
                 });
             });
 
+        if self.me().is_some_and(User::sos_leiding) {
+            let nu = ctx.input(|i| i.time);
+            if nu >= self.sos_volgende {
+                if self.sos_wacht || self.sos_bezig { self.sos_fout = true; }
+                self.sos_bezig = false;
+                self.sos_wacht = true;
+                self.sos_nr += 1;
+                let nr = self.sos_nr;
+                self.sos_volgende = nu + 5.0;
+                self.net.get("/api/sos", move |r| Msg::Sos(nr, r));
+            }
+            if !self.sos.is_empty() || self.sos_fout || self.sos_bezig {
+                egui::Panel::top("sos_taken").show(ui, |ui| {
+                    let mag = self.live_actueel() && !self.sos_fout && !self.sos_bezig;
+                    if self.sos_bezig { ui.spinner(); }
+                    else if !mag { ui.colored_label(p.rood, t("SOS-taken mogelijk verouderd")); }
+                    egui::CollapsingHeader::new(RichText::new(format!("{} ({})", t("SOS-taken"), self.sos.len())).strong().color(p.rood))
+                        .id_salt("sos_lijst").default_open(true).show(ui, |ui| {
+                        ui.label(t("Afronden stopt het signaal van het toestel niet."));
+                        egui::ScrollArea::vertical().max_height(140.0).show(ui, |ui| {
+                            let leiding = self.me().cloned();
+                            for taak in &self.sos {
+                                ui.strong(format!("#{} · {} · {}", taak.id, taak.naam, taak.soort));
+                                ui.small(&taak.sinds);
+                                ui.horizontal_wrapped(|ui| {
+                                    let (actie, tekst) = if let Some(wie) = &taak.bevestigd {
+                                        ui.label(format!("{}: {wie}", t("Bevestigd door")));
+                                        if !leiding.as_ref().is_some_and(|u| u.is_admin() || u.username == *wie) { return; }
+                                        ("afronden", t("Taak afronden"))
+                                    } else { ("bevestig", t("SOS bevestigen")) };
+                                    if ui.add_enabled(mag, egui::Button::new(tekst)).clicked() {
+                                        self.sos_bezig = true;
+                                        self.sos_volgende = nu + 10.0;
+                                        self.sos_nr += 1;
+                                        let nr = self.sos_nr;
+                                        self.net.post(&format!("/api/sos/{}/{actie}",taak.id), serde_json::json!({}), move |r| Msg::SosActie(nr,r));
+                                    }
+                                });
+                                ui.separator();
+                            }
+                        });
+                    });
+                });
+            }
+        }
         // Navigatie: op smalle schermen de drie hoofdtaken en Meer onderaan.
         if ingelogd {
             if self.v.tab == Tab::Commandopost {

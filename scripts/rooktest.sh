@@ -80,10 +80,27 @@ curl -sf -b jar -o pakket.zip http://127.0.0.1:18080/api/users/romeo/package && 
 TOKEN=$("$BIN" token rooktest 2>/dev/null)
 curl -sf -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"message":"cease fire","sender":"HQ"}' http://127.0.0.1:18080/ManageChat/postChatToAll >/dev/null && ok "FTS-REST postChatToAll met API-token"
 
+echo "SOS in de tijdelijke testserver"
+api=http://127.0.0.1:18080/api
+curl -sf -b jar -H 'Content-Type: application/json' -d '{"kind":"Ring The Bell","text":"oefening","lat":52,"lon":5}' "$api/emergency" >/dev/null
+id=$(curl -sf -b jar "$api/sos" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert len(v)==1 and not v[0]["bevestigd"]; print(v[0]["id"])')
+curl -sf -b jar -X POST "$api/sos/$id/bevestig" >/dev/null
+curl -sf -b jar "$api/sos" | python3 -c 'import json,sys; assert json.load(sys.stdin)[0]["bevestigd"]=="beheer"'
+ok "SOS bevestigd"
+
 echo "intrekken"
 serial=$(curl -sf -b jar http://127.0.0.1:18080/api/certs | python3 -c "import json,sys;print([c['serial'] for c in json.load(sys.stdin) if c['username']=='india' and c['uid']][0])")
 curl -sf -b jar -X POST http://127.0.0.1:18080/api/certs/$serial/revoke >/dev/null && ok "certificaat india ingetrokken"
 ( sa india; sleep 1 ) | timeout 3 openssl s_client -quiet -connect 127.0.0.1:18089 -CAfile $CA -cert india.pem -key india.key >/dev/null 2>&1 || true
 sleep 0.3
 grep -F "certificate $serial (" server.log | grep -qF 'rejected: unknown, revoked or user inactive' && ok "ingetrokken certificaat geweigerd" || fout "geen weigering voor het ingetrokken testcertificaat in de serverlog"
+kill "$PID"
+wait "$PID" || true
+RUST_LOG=skirmtak=debug "$BIN" serve >herstart.log 2>&1 &
+PID=$!
+curl --retry 5 --retry-connrefused --retry-delay 1 -sf -c jar -H 'Content-Type: application/json' -d '{"username":"beheer","password":"beheer-geheim"}' "$api/login" >/dev/null
+curl -sf -b jar "$api/sos" | python3 -c 'import json,sys; v=json.load(sys.stdin); assert len(v)==1 and v[0]["bevestigd"]=="beheer"'
+curl -sf -b jar -X POST "$api/sos/$id/afronden" >/dev/null
+test "$(curl -sf -b jar "$api/sos")" = '[]'
+ok "SOS na herstart teruggevonden en afgerond"
 echo "alles goed"

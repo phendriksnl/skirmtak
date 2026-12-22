@@ -55,6 +55,11 @@
 | [UI-PLAN.md](UI-PLAN.md) & [UI-WIDGETS.md](UI-WIDGETS.md) | UI-patronen uit P2000 (MIT), vertoon (MIT) en kaartpraat (`UNLICENSED`, eerst licentie kiezen of herschrijven) |
 | Roadmaps | 3D-veld met Gaussian splatting ([Brush](https://github.com/ArthurBrussee/brush), Apache-2.0), evenementmodus, telefonie, NABV + `airsoftmap.nl`, commandostructuur, **directe USB RTL-SDR**, ZeroTier/Zenoh, CoreMP135, modernere ATAK-CIV-client (lange termijn) |
 
+## Sprint 22
+
+Ontwikkelbranch `sprint22-sos` volgt op `sprint21-veldpost-agenda` (`10da9cc`).
+Zie [SOS-taken](SPRINT22.md) voor de bediening, opslag en resterende veldproeven.
+
 ## Werkvolgorde vanaf Sprint 21
 
 De [webuitgave](https://actiepunten.pewpatrol.nl/) bevat beide documenten als webtekst en pdf

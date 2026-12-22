@@ -12,6 +12,14 @@ use std::sync::{Arc, Mutex};
 const SCHEMA: &str = r#"
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
+CREATE TABLE IF NOT EXISTS sos_taken (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, bron TEXT NOT NULL, groepen TEXT NOT NULL,
+ naam TEXT NOT NULL, soort TEXT NOT NULL, sinds TEXT NOT NULL,
+ laatste INTEGER NOT NULL, vervalt INTEGER NOT NULL, annulering INTEGER NOT NULL,
+ bevestigd TEXT, bevestigd_op TEXT, afgerond TEXT, afgerond_op TEXT
+);
+CREATE INDEX IF NOT EXISTS sos_bron ON sos_taken(bron,id);
+CREATE INDEX IF NOT EXISTS sos_open ON sos_taken(id) WHERE annulering=0 AND afgerond IS NULL;
 CREATE TABLE IF NOT EXISTS users (
     username   TEXT PRIMARY KEY,
     password   TEXT NOT NULL,

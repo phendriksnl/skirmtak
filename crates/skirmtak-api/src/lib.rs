@@ -5,6 +5,21 @@ pub mod i18n;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SosTaak {
+    pub id: i64,
+    pub naam: String,
+    pub soort: String,
+    pub sinds: String,
+    pub bevestigd: Option<String>,
+}
+
+impl User {
+    pub fn sos_leiding(&self) -> bool {
+        self.active && (self.is_admin() || self.role == "marshal")
+    }
+}
+
 // ======================= instellingen =======================
 
 /// `skirmtak.toml`. Alles heeft een standaardwaarde; een leeg bestand werkt ook.

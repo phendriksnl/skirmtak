@@ -1,4 +1,11 @@
 pub const T: &[(&str, &str)] = &[
+    ("SOS-taak bijgewerkt", "SOS task updated"),
+    ("SOS-taken mogelijk verouderd", "SOS tasks may be out of date"),
+    ("SOS-taken", "SOS tasks"),
+    ("Afronden stopt het signaal van het toestel niet.", "Closing a task does not stop the device alert."),
+    ("Bevestigd door", "Acknowledged by"),
+    ("Taak afronden", "Close task"),
+    ("SOS bevestigen", "Acknowledge SOS"),
     ("Meer", "More"),
     ("Herstellen…", "Reconnecting…"),
     ("Verbinding herstellen · de getoonde stand kan verouderd zijn.", "Reconnecting · the information shown may be out of date."),

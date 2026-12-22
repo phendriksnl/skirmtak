@@ -275,6 +275,11 @@ impl Hub {
                 s.submit(&env);
             }
         }
+        if e.emergency.is_some() && e.dests.is_empty() {
+            if let Err(error) = self.db.sos_ontvang(&notice) {
+                tracing::error!(%error, "SOS niet opgeslagen");
+            }
+        }
         let _ = self.notices.send(Arc::new(Notice::Cot(notice)));
         let _ = self.firehose.send(env);
     }

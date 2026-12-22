@@ -32,6 +32,7 @@ mod gpsd;
 mod metrics;
 mod profiel;
 mod scripts;
+mod sos;
 mod stream;
 mod takproto;
 mod terug;
