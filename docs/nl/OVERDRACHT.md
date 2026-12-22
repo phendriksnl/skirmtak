@@ -65,6 +65,11 @@
 ### Langere termijn / onderzoek
 - **Eigen mobiele app (UniFFI):** gedeelde Rust-kern uit `experiments/mobile-poc/`, Android (Jetpack Compose + MapLibre), later iOS (SwiftUI), BLE/USB LoRa, Mumble en **Bluetooth-knop voor LifeState**.
 - **Garmin Connect IQ / TAKWatch-koppeling** voor snelle positie/status aan de pols.
+- **DJI / Drone-koppelingen** (voorbereiden voor latere test met onbekend model):
+  1. Live video via **RTMP** vanuit DJI Fly / Pilot 2 naar het `Video`-tabblad.
+  2. **OpenDroneID / Remote ID** (passieve ESP32 WiFi/BLE-ontvanger → drone- en pilootlocatie als CoT-track).
+  3. **DJI Cloud API (MQTT → CoT)** voor Enterprise-drones via onze ingebouwde MQTT/TLS `8883` broker.
+  4. **ATAK UAS Tool plugin** (Google Play / TAK.gov) voor consumenten-DJI. *(Alleen vliegen met veldtoestemming en volgens EU/NL-droneregels; zelfbouw/ELRS werkt al via `mavlink.rs` + `SKIRMTAK_MAVLINK_UDP`.)*
 - **Meshtastic preset-gids in *Docs*** (`EU_868`, `TAK` vs `TAK_TRACKER` vs `ROUTER`, `MEDIUM_FAST`) + 1-klik **Vx/Mumble** in verbindingspakket.
 - **Reticulum / LXMF:** eerst licentievoorwaarden en radioregels beoordelen vóór enige integratie.
 - **Flows / EdgeLinkd-fork** verder afronden (`github.com/phendriksnl/edgelinkd`, branch `skirmtak`).
