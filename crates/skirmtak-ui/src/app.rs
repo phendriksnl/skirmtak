@@ -350,6 +350,8 @@ pub struct App {
     /// Rhai script-editor in Instellingen → Scripts.
     script_code: String,
     script_out: String,
+    /// Drag-and-drop team-/kantenbord in Spelers.
+    team_bord_open: bool,
 }
 
 fn web_basis() -> String {
@@ -558,6 +560,7 @@ impl App {
             gast_modal: None,
             script_code: "set_var(\"status\", \"Spel actief\");\nlog(\"status = \" + get_var(\"status\"));".into(),
             script_out: String::new(),
+            team_bord_open: false,
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -1606,6 +1609,9 @@ impl App {
             if ui.button(format!("{} Gast-QR", egui_phosphor::regular::QR_CODE)).on_hover_text(t("QR-uitnodiging voor losse spelers op een speeldag")).clicked() {
                 self.gast_modal = Some(("Blauw".into(), None));
             }
+            if ui.selectable_label(self.team_bord_open, format!("{} Team-bord", egui_phosphor::regular::COLUMNS)).on_hover_text(t("Sleep spelers tussen Blauw, Rood, Marshal en EHBO")).clicked() {
+                self.team_bord_open = !self.team_bord_open;
+            }
             if ui.button(t("📦 Inschrijfpakket (zonder certificaat)")).on_hover_text(t("Truststore + serverinstellingen; ATAK vraagt zelf gebruikersnaam en wachtwoord")).clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/enrollment-package")));
             }
@@ -1614,6 +1620,51 @@ impl App {
             });
         });
         ui.label(RichText::new(t("Groepen bepalen wie elkaar ziet: zelfde groep = elkaars posities. * = commandopost (ziet alles). Leeg = __ANON__.")).small().weak());
+        if self.team_bord_open {
+            let mut verplaats: Option<(String, String)> = None;
+            let kolommen = [("Blauw", p.blauw), ("Rood", p.rood), ("Marshal", p.accent), ("EHBO", p.groen)];
+            ui.add_space(4.0);
+            ui.columns(4, |cols| {
+                for (i, (kol, kleur)) in kolommen.iter().enumerate() {
+                    let ui = &mut cols[i];
+                    let leden: Vec<String> = self
+                        .users
+                        .iter()
+                        .filter(|u| u.groups.iter().any(|g| g.eq_ignore_ascii_case(kol)))
+                        .map(|u| u.username.clone())
+                        .collect();
+                    let (_, dropped) = ui.dnd_drop_zone::<String, ()>(
+                        egui::Frame::new()
+                            .fill(p.vlak)
+                            .stroke(egui::Stroke::new(1.2, kleur.gamma_multiply(0.7)))
+                            .corner_radius(egui::CornerRadius::same(8))
+                            .inner_margin(egui::Margin::same(8)),
+                        |ui| {
+                            ui.set_min_height(90.0);
+                            ui.set_width(ui.available_width());
+                            ui.label(RichText::new(format!("{kol} ({})", leden.len())).strong().color(*kleur));
+                            ui.add_space(4.0);
+                            for naam in &leden {
+                                let id = ui.scope_id().with(("dnd-u", *kol, naam));
+                                ui.dnd_drag_source(id, naam.clone(), |ui| {
+                                    crate::stijl::kaartje(ui, Some(*kleur), |ui| {
+                                        ui.label(RichText::new(naam).strong().color(p.tekst));
+                                    });
+                                });
+                                ui.add_space(3.0);
+                            }
+                        },
+                    );
+                    if let Some(speler) = dropped {
+                        verplaats = Some(((*speler).clone(), (*kol).to_string()));
+                    }
+                }
+            });
+            if let Some((u, kol)) = verplaats {
+                self.actie("PATCH", &format!("/api/users/{u}"), Some(serde_json::json!({"groups": [kol]})), &format!("{u} → {kol}"), Some(Tab::Spelers));
+            }
+            ui.add_space(8.0);
+        }
         let me = self.me().map(|u| u.username.clone()).unwrap_or_default();
         let online_users: std::collections::HashSet<String> = self.clients_live.values().filter_map(|c| c.username.clone()).collect();
         let q = self.speler_zoek.trim().to_lowercase();
@@ -3112,6 +3163,16 @@ impl App {
             self.actie("POST", "/api/me/password", Some(serde_json::json!({"old": self.wachtwoord.0, "new": self.wachtwoord.1})), t("wachtwoord gewijzigd"), None);
             self.wachtwoord = Default::default();
         }
+        ui.add_space(12.0);
+        ui.label(RichText::new(t("Schermgrootte (tablet / tv)")).strong());
+        ui.horizontal(|ui| {
+            let cur = ui.ctx().zoom_factor();
+            for (z, lbl) in [(0.9f32, "90%"), (1.0, "100%"), (1.15, "115%"), (1.3, "130%")] {
+                if ui.selectable_label((cur - z).abs() < 0.03, lbl).clicked() {
+                    ui.ctx().set_zoom_factor(z);
+                }
+            }
+        });
         ui.add_space(12.0);
         if ui.button(t("Uitloggen")).clicked() {
             self.uitloggen();

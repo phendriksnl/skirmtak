@@ -1,0 +1,16 @@
+# Losstaande workspace zodat de MIT/Apache-2.0 hoofdbuild van SkirmTAK 100% vrij blijft
+# van SurrealDB's BSL-1.1-licentie en eventuele dependency-conflicten.
+[workspace]
+
+[package]
+name = "surrealdb-poc"
+version = "0.1.0"
+edition = "2021"
+license = "BSL-1.1"
+publish = false
+
+[dependencies]
+surrealdb = { version = "3.3", default-features = false, features = ["kv-mem"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+serde = { version = "1", features = ["derive"] }
+futures-util = "0.3"
