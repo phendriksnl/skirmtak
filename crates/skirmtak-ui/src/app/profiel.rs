@@ -204,6 +204,20 @@ impl App {
                                 self.mijn_profiel.avatar_kleur = (*hex).to_string();
                             }
                         }
+                        let mut eigen_kleur = hex_kleur(&self.mijn_profiel.avatar_kleur, p.accent);
+                        let presets: Vec<Color32> = KLEUREN.iter().map(|(h, _)| hex_kleur(h, p.accent)).collect();
+                        if ui
+                            .add(
+                                fastframe_ui::ColorPicker::new(&mut eigen_kleur)
+                                    .id_salt("profiel-avatar-kleur")
+                                    .featured_colors(presets)
+                                    .no_alpha()
+                                    .size(fastframe_ui::Size::Small),
+                            )
+                            .changed()
+                        {
+                            self.mijn_profiel.avatar_kleur = format!("#{:02x}{:02x}{:02x}", eigen_kleur.r(), eigen_kleur.g(), eigen_kleur.b());
+                        }
                     });
                 });
             });

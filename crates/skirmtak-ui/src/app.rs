@@ -2139,6 +2139,7 @@ impl App {
                                 "#5b6770"
                             };
                             let av_kleur = sp.map(|x| x.avatar_kleur.as_str()).filter(|k| !k.is_empty()).unwrap_or(fallback_kleur);
+                            let banner_kleur = profiel::hex_kleur(av_kleur, banner_basis);
                             let av_naam = sp.map(|x| x.display.as_str()).filter(|d| !d.is_empty()).unwrap_or(u.username.as_str());
                             let r = p.radius;
                             let rand = if open { p.accent } else { p.rand };
@@ -2148,103 +2149,102 @@ impl App {
                                 .corner_radius(egui::CornerRadius::same(r))
                                 .show(ui, |ui| {
                                     ui.set_width(ui.available_width());
-                                    // Top banner (inspiratie: visuele kaartheader)
-                                    let (banner_rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 82.0), egui::Sense::hover());
+                                    // Compacte LinkedIn-achtige coverbanner in de gekozen avatar-kleur
+                                    let (banner_rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 34.0), egui::Sense::hover());
+                                    let cover_bg = p.vlak2.lerp_to_gamma(banner_kleur, if p.donker { 0.42 } else { 0.28 });
                                     ui.painter().rect_filled(
                                         banner_rect,
                                         egui::CornerRadius { nw: r, ne: r, sw: 0, se: 0 },
-                                        p.vlak2.lerp_to_gamma(banner_basis, if p.donker { 0.28 } else { 0.16 }),
+                                        cover_bg,
                                     );
-                                    // Status stip linksboven in banner
-                                    let st_kleur = if !u.active { p.rood } else if online { p.groen } else { p.zacht };
-                                    ui.painter().circle_filled(banner_rect.left_top() + egui::vec2(12.0, 12.0), 4.5, st_kleur);
+                                    // Subtiele highlight-band rechtsboven voor LinkedIn-effect
+                                    let hi_rect = egui::Rect::from_min_max(
+                                        banner_rect.center_top() + egui::vec2(0.0, 0.0),
+                                        banner_rect.right_bottom(),
+                                    );
+                                    ui.painter().rect_filled(
+                                        hi_rect,
+                                        egui::CornerRadius { nw: 0, ne: r, sw: 0, se: 0 },
+                                        banner_kleur.gamma_multiply(if p.donker { 0.24 } else { 0.16 }),
+                                    );
                                     if sp.is_some_and(|x| x.publiek) {
                                         ui.painter().text(
-                                            banner_rect.right_top() + egui::vec2(-10.0, 12.0),
+                                            banner_rect.right_center() + egui::vec2(-8.0, 0.0),
                                             egui::Align2::RIGHT_CENTER,
                                             egui_phosphor::regular::GLOBE,
-                                            egui::FontId::proportional(14.0),
-                                            p.groen,
+                                            egui::FontId::proportional(13.0),
+                                            Color32::WHITE.gamma_multiply(0.9),
                                         );
                                     }
-                                    // Gecentreerde avatar in banner
-                                    let av_url = sp.map(|x| x.avatar_url.as_str()).unwrap_or("");
-                                    let av_rect = egui::Rect::from_center_size(banner_rect.center(), egui::vec2(52.0, 52.0));
-                                    ui.scope_builder(egui::UiBuilder::new().max_rect(av_rect), |ui| {
-                                        profiel::avatar_foto(ui, &self.net.basis, av_url, av_naam, av_kleur, 52.0);
-                                    });
-                                    // Inhoud onder banner
-                                    egui::Frame::new().inner_margin(egui::Margin::same(10)).show(ui, |ui| {
-                                        // Meta-regel: locatie/team links, icoonacties rechts
+                                    // Compacte inhoud onder banner: avatar links + naam/rol rechts + knoppen
+                                    egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
                                         ui.horizontal(|ui| {
-                                            let team_lbl = if u.groups.is_empty() {
-                                                if online { t("Online") } else { t("Offline") }
-                                            } else {
-                                                u.groups[0].as_str()
-                                            };
-                                            ui.label(RichText::new(format!("{} {team_lbl}", egui_phosphor::regular::MAP_PIN)).small().color(p.zacht));
-                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                                if ui.small_button(egui_phosphor::regular::IDENTIFICATION_CARD).on_hover_text(t("Spelerkaart / profiel bekijken")).clicked() {
-                                                    self.profiel_open = Some(u.username.clone());
-                                                    self.profiel_bekijk = None;
-                                                    self.net.get(&format!("/api/spelerprofielen/{}", u.username), Msg::BekijkProfiel);
-                                                }
-                                                let trigger = ui.small_button(egui_phosphor::regular::DOTS_THREE).on_hover_text(t("Bewerken"));
-                                                fastframe_ui::Menu::new()
-                                                    .id(egui::Id::unique(("card-edit-menu", &u.username)))
-                                                    .width(210.0)
-                                                    .show(&trigger, |menu| {
-                                                        menu.header(&u.username, Some(if u.role == "kijker" { t("kijker") } else { u.role.as_str() }));
-                                                        if menu.add(fastframe_ui::MenuItem::new(format!("{} {}", egui_phosphor::regular::QR_CODE, t("QR / koppelen")))).clicked() {
-                                                            acties.push(("KOPPEL".into(), u.username.clone(), None, String::new()));
+                                            let av_url = sp.map(|x| x.avatar_url.as_str()).unwrap_or("");
+                                            profiel::avatar_foto(ui, &self.net.basis, av_url, av_naam, av_kleur, 42.0);
+                                            ui.vertical(|ui| {
+                                                ui.horizontal(|ui| {
+                                                    let st_kleur = if !u.active { p.rood } else if online { p.groen } else { p.zacht.gamma_multiply(0.6) };
+                                                    crate::stijl::stip(ui, st_kleur, 3.5);
+                                                    ui.label(RichText::new(av_naam).size(14.5).strong().color(if u.active { p.tekst } else { p.zacht }));
+                                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                        if ui.small_button(egui_phosphor::regular::IDENTIFICATION_CARD).on_hover_text(t("Spelerkaart / profiel bekijken")).clicked() {
+                                                            self.profiel_open = Some(u.username.clone());
+                                                            self.profiel_bekijk = None;
+                                                            self.net.get(&format!("/api/spelerprofielen/{}", u.username), Msg::BekijkProfiel);
                                                         }
-                                                        if menu.add(fastframe_ui::MenuItem::new(format!("{} {}", egui_phosphor::regular::PENCIL_SIMPLE, t("Hernoemen")))).clicked() {
-                                                            acties.push(("HERNOEM".into(), u.username.clone(), None, String::new()));
-                                                        }
-                                                        if menu.add(fastframe_ui::MenuItem::new(format!("{} {}", egui_phosphor::regular::KEY, t("Nieuw wachtwoord")))).clicked() {
-                                                            acties.push(("PASSWORD".into(), u.username.clone(), None, String::new()));
-                                                        }
-                                                        if u.username != me {
-                                                            menu.separator();
-                                                            if menu.add(fastframe_ui::MenuItem::new(format!("{} {}", egui_phosphor::regular::TRASH, t("Verwijderen"))).destructive()).clicked() {
-                                                                vraag = Some((u.username.clone(), tf("{} verwijderen? Certificaten worden ingetrokken en de telefoon wordt verbroken.", &[&u.username])));
-                                                            }
-                                                        }
+                                                        let trigger = ui.small_button(egui_phosphor::regular::DOTS_THREE).on_hover_text(t("Bewerken"));
+                                                        fastframe_ui::Menu::new()
+                                                            .id(egui::Id::unique(("card-edit-menu", &u.username)))
+                                                            .width(210.0)
+                                                            .show(&trigger, |menu| {
+                                                                menu.header(&u.username, Some(if u.role == "kijker" { t("kijker") } else { u.role.as_str() }));
+                                                                if menu.add(fastframe_ui::MenuItem::new(format!("{} {}", egui_phosphor::regular::QR_CODE, t("QR / koppelen")))).clicked() {
+                                                                    acties.push(("KOPPEL".into(), u.username.clone(), None, String::new()));
+                                                                }
+                                                                if menu.add(fastframe_ui::MenuItem::new(format!("{} {}", egui_phosphor::regular::PENCIL_SIMPLE, t("Hernoemen")))).clicked() {
+                                                                    acties.push(("HERNOEM".into(), u.username.clone(), None, String::new()));
+                                                                }
+                                                                if menu.add(fastframe_ui::MenuItem::new(format!("{} {}", egui_phosphor::regular::KEY, t("Nieuw wachtwoord")))).clicked() {
+                                                                    acties.push(("PASSWORD".into(), u.username.clone(), None, String::new()));
+                                                                }
+                                                                if u.username != me {
+                                                                    menu.separator();
+                                                                    if menu.add(fastframe_ui::MenuItem::new(format!("{} {}", egui_phosphor::regular::TRASH, t("Verwijderen"))).destructive()).clicked() {
+                                                                        vraag = Some((u.username.clone(), tf("{} verwijderen? Certificaten worden ingetrokken en de telefoon wordt verbroken.", &[&u.username])));
+                                                                    }
+                                                                }
+                                                            });
                                                     });
+                                                });
+                                                ui.horizontal_wrapped(|ui| {
+                                                    crate::stijl::rol_badge(ui, &u.role);
+                                                    let team_lbl = if u.groups.is_empty() {
+                                                        if online { t("Online") } else { t("Offline") }
+                                                    } else {
+                                                        u.groups[0].as_str()
+                                                    };
+                                                    ui.label(RichText::new(format!("{} {team_lbl}", egui_phosphor::regular::MAP_PIN)).small().color(p.zacht));
+                                                    if !u.active {
+                                                        crate::stijl::badge(ui, "UIT", Color32::WHITE, p.rood);
+                                                    }
+                                                });
                                             });
                                         });
-                                        ui.add_space(4.0);
-                                        // Naam + @handle
-                                        ui.label(RichText::new(av_naam).size(16.0).strong().color(if u.active { p.tekst } else { p.zacht }));
-                                        if av_naam != u.username {
-                                            ui.label(RichText::new(format!("@{}", u.username)).small().monospace().color(p.zacht));
+                                        if let Some(sp) = sp {
+                                            if !sp.replica.is_empty() {
+                                                ui.label(RichText::new(format!("{} {}", egui_phosphor::regular::CROSSHAIR, sp.replica)).small().color(p.accent));
+                                            }
                                         }
-                                        ui.add_space(4.0);
-                                        // Rol & team-badges
-                                        ui.horizontal_wrapped(|ui| {
-                                            crate::stijl::rol_badge(ui, &u.role);
+                                        ui.horizontal(|ui| {
                                             if let Some(rl) = sp.map(|x| x.rol_voorkeur.as_str()).filter(|r| !r.is_empty()) {
                                                 crate::stijl::rol_badge(ui, rl);
                                             }
-                                            if !u.active {
-                                                crate::stijl::badge(ui, "UIT", Color32::WHITE, p.rood);
-                                            }
+                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                if ui.add(fastframe_ui::Button::new(if open { t("Sluit") } else { t("Opties") }).small().selected(open)).clicked() {
+                                                    self.speler_open = if open { None } else { Some(u.username.clone()) };
+                                                }
+                                            });
                                         });
-                                        // Replica & bio snippet
-                                        if let Some(sp) = sp {
-                                            if !sp.replica.is_empty() {
-                                                ui.add_space(4.0);
-                                                ui.label(RichText::new(format!("{} {}", egui_phosphor::regular::CROSSHAIR, sp.replica)).small().strong().color(p.accent));
-                                            }
-                                            if !sp.bio.is_empty() {
-                                                let kort: String = sp.bio.chars().take(68).collect();
-                                                ui.label(RichText::new(if sp.bio.chars().count() > 68 { format!("{kort}…") } else { kort }).small().color(p.zacht));
-                                            }
-                                        }
-                                        ui.add_space(6.0);
-                                        if ui.add(fastframe_ui::Button::new(if open { t("Sluit") } else { t("Opties") }).small().selected(open)).clicked() {
-                                            self.speler_open = if open { None } else { Some(u.username.clone()) };
-                                        }
                                     });
                                 });
                         }
@@ -4143,32 +4143,38 @@ impl App {
                     self.mijn_profiel.display.clone()
                 };
                 let wash_kleur = profiel::hex_kleur(&self.mijn_profiel.avatar_kleur, p.accent);
-                let wash_bg = p.vlak.lerp_to_gamma(wash_kleur, if p.donker { 0.22 } else { 0.14 });
+                let cover_bg = p.vlak2.lerp_to_gamma(wash_kleur, if p.donker { 0.42 } else { 0.28 });
                 let r = p.radius.saturating_add(2);
                 egui::Frame::new()
-                    .fill(wash_bg)
-                    .stroke(egui::Stroke::new(1.0, wash_kleur.gamma_multiply(0.35)))
+                    .fill(p.vlak)
+                    .stroke(egui::Stroke::new(1.0, wash_kleur.gamma_multiply(0.45)))
                     .corner_radius(egui::CornerRadius::same(r))
-                    .inner_margin(egui::Margin::symmetric(16, 14))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.horizontal(|ui| {
-                            profiel::avatar_foto(ui, &self.net.basis, &self.mijn_profiel.avatar_url, &titel, &self.mijn_profiel.avatar_kleur, 64.0);
-                            ui.add_space(10.0);
-                            ui.vertical(|ui| {
-                                ui.heading(RichText::new(&titel).size(22.0).strong().color(p.tekst));
-                                ui.label(RichText::new(format!("@{}", me.username)).small().monospace().color(p.zacht));
-                                ui.add_space(4.0);
-                                ui.horizontal_wrapped(|ui| {
-                                    crate::stijl::rol_badge(ui, &me.role);
-                                    if me.groups.is_empty() {
-                                        crate::stijl::badge(ui, "__ANON__", p.zacht, p.vlak2);
-                                    } else {
-                                        for grp in &me.groups {
-                                            let k = kaart::team_kleur(grp);
-                                            crate::stijl::badge(ui, grp, crate::stijl::leesbaar_op(k), k);
+                        // LinkedIn-achtige coverbanner in de gekozen avatar-kleur
+                        let (cover, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 56.0), egui::Sense::hover());
+                        ui.painter().rect_filled(cover, egui::CornerRadius { nw: r, ne: r, sw: 0, se: 0 }, cover_bg);
+                        let hi = egui::Rect::from_min_max(cover.center_top(), cover.right_bottom());
+                        ui.painter().rect_filled(hi, egui::CornerRadius { nw: 0, ne: r, sw: 0, se: 0 }, wash_kleur.gamma_multiply(if p.donker { 0.25 } else { 0.16 }));
+                        egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 12)).show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                profiel::avatar_foto(ui, &self.net.basis, &self.mijn_profiel.avatar_url, &titel, &self.mijn_profiel.avatar_kleur, 64.0);
+                                ui.add_space(10.0);
+                                ui.vertical(|ui| {
+                                    ui.heading(RichText::new(&titel).size(22.0).strong().color(p.tekst));
+                                    ui.label(RichText::new(format!("@{}", me.username)).small().monospace().color(p.zacht));
+                                    ui.add_space(4.0);
+                                    ui.horizontal_wrapped(|ui| {
+                                        crate::stijl::rol_badge(ui, &me.role);
+                                        if me.groups.is_empty() {
+                                            crate::stijl::badge(ui, "__ANON__", p.zacht, p.vlak2);
+                                        } else {
+                                            for grp in &me.groups {
+                                                let k = kaart::team_kleur(grp);
+                                                crate::stijl::badge(ui, grp, crate::stijl::leesbaar_op(k), k);
+                                            }
                                         }
-                                    }
+                                    });
                                 });
                             });
                         });
