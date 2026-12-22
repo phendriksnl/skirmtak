@@ -106,6 +106,7 @@ het Engels. Nederlandse versies van de docs staan in [`docs/nl/`](docs/nl/).
 | [Spraak](docs/nl/SPRAAK.md) · [Video](docs/nl/VIDEO.md) | Mumble en PMR446; drones en bodycams |
 | [Meshtastic](docs/nl/MESHTASTIC.md) | LoRa-gateway, 5G + LoRa |
 | [Federatie](docs/nl/FEDERATIE.md) | veldserver ↔ centrale server |
+| [Evenementmodus](docs/nl/EVENEMENT.md) | concept: server bij de organisatie, teams koppelen de hunne, kanten, scorebord |
 | [API](docs/nl/API.md) | REST, events, webhooks, MQTT, Node-RED, Home Assistant |
 | [Team](docs/nl/TEAM.md) | agenda, datumprikker, carpool |
 | [Flows](docs/nl/FLOWS.md) | ingebouwde flow-editor in Node-RED-stijl (proef, branch `flows`) |

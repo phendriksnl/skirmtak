@@ -104,6 +104,7 @@ Code comments and some docs are still in Dutch; the web app, the guide and the m
 | [Voice](docs/VOICE.md) · [Video](docs/VIDEO.md) | Mumble and PMR446; drones and body cams |
 | [Meshtastic](docs/MESHTASTIC.md) | LoRa gateway, 5G + LoRa |
 | [Federation](docs/FEDERATION.md) | field server ↔ central server |
+| [Event mode](docs/EVENTS.md) | concept: organiser server, every team links its own, sides, scoreboard |
 | [API](docs/API.md) | REST, events, webhooks, MQTT, Node-RED, Home Assistant |
 | [Team](docs/TEAM.md) | calendar, date poll, carpool |
 | [Flows](docs/FLOWS.md) | built-in Node-RED-style flow editor (experimental, branch `flows`) |
