@@ -11,16 +11,20 @@ pub(super) enum DocPagina {
     Cot,
     Mqtt,
     Flows,
+    Ingest,
+    Iroh,
     Protocollen,
     Radio,
     GastPrivacy,
 }
 
-const DOC_PAGINAS: [(DocPagina, &str); 7] = [
+const DOC_PAGINAS: [(DocPagina, &str); 9] = [
     (DocPagina::Start, "Overzicht"),
     (DocPagina::Cot, "CoT-types"),
     (DocPagina::Mqtt, "MQTT & Props"),
     (DocPagina::Flows, "Flows"),
+    (DocPagina::Ingest, "Ingest"),
+    (DocPagina::Iroh, "P2P (iroh)"),
     (DocPagina::Protocollen, "Protocollen & Poorten"),
     (DocPagina::Radio, "Radio & LoRa"),
     (DocPagina::GastPrivacy, "Gast & Privacy"),
@@ -152,6 +156,42 @@ impl App {
                         ui.label(RichText::new("Sleep blokjes in het tabblad Flows, druk op Deploy, en het draait direct in de SkirmTAK-server (zonder Node.js of Docker). Alleen voor beheerders.").color(p.zacht));
                         ui.add_space(6.0);
                         ui.label(RichText::new("Voorbeeld-ideeën:\n• 'medic' op MQTT → Shelly-zwaailicht of sirene aan.\n• Elke 15 minuten (inject) → 'Nog 15 min!' via skirmtak/cmd/chat.\n• ESP32 capture point → marker updaten + scorebord bijwerken.\n\nGoed om te weten:\n• Standaardblokjes (inject, function/JS, switch, change, mqtt, http, tcp/udp, file, csv/json/xml) werken.\n• npm-contrib-nodes (node-red-contrib-…) werken niet (EdgeLink is puur Rust).").color(p.tekst));
+                    });
+                }
+                DocPagina::Ingest => {
+                    crate::stijl::kaartje(ui, Some(p.accent), |ui| {
+                        ui.strong("Aparte ingest & interne routering");
+                        ui.label(RichText::new("Externe apparaten (ESP32 capture point, bom-prop, chronograaf, scorebord) praten via HTTP, UDP of TCP met SkirmTAK, dat intern routeert naar Wallboard, MQTT, Chat of CoT.").color(p.zacht));
+                        ui.add_space(6.0);
+                        egui::Grid::new("doc-ingest-grid").striped(true).num_columns(2).show(ui, |ui| {
+                            tabel_rij(ui, p, "GET /api/ingest/vars", "Actuele live variabelen voor Wallboard & Flows");
+                            tabel_rij(ui, p, "POST /api/ingest/{key}", "Admin zet één live variabele (body = waarde)");
+                            tabel_rij(ui, p, "doel = wallboard", "Live {{sleutel}} op Wallboard & Builder");
+                            tabel_rij(ui, p, "doel = mqtt", "Publiceert op <prefix>/ingest/<naam>/<sleutel>");
+                            tabel_rij(ui, p, "doel = chat", "Direct als bericht naar GeoChat");
+                            tabel_rij(ui, p, "doel = cot", "Ruwe CoT XML direct de Hub-bus op");
+                        });
+                        ui.add_space(8.0);
+                        code_blok(
+                            ui,
+                            p,
+                            &format!("curl -X POST -H 'Authorization: Bearer <TOKEN>' -d '12' https://{host}/api/ingest/score_blauw"),
+                        );
+                    });
+                }
+                DocPagina::Iroh => {
+                    crate::stijl::kaartje(ui, Some(p.blauw), |ui| {
+                        ui.strong("P2P & federatie (iroh + iroh-gossip)");
+                        ui.label(RichText::new("Drielaags ontwerp: Rootserver (bond/NABV) ↔ Veldserver (organisatie) ↔ Teamservers. Met optionele --features iroh verbinden servers via QUIC + NAT-traversal op basis van hun vaste Node-ID (geen poortforwarding nodig achter 4G/CGNAT).").color(p.zacht));
+                        ui.add_space(6.0);
+                        egui::Grid::new("doc-iroh-grid").striped(true).num_columns(2).show(ui, |ui| {
+                            tabel_rij(ui, p, "GET /api/iroh", "Status, vaste Node-ID (uit data/iroh.key), ALPN en default topic");
+                            tabel_rij(ui, p, "iroh (Apache-2.0)", "Puur Rust, past 1-op-1 bij SkirmTAK (MIT OR Apache-2.0)");
+                            tabel_rij(ui, p, "Zenoh (Apache-2.0/EPL)", "Ook schoon qua licentie; optioneel i.v.m. binary-grootte");
+                            tabel_rij(ui, p, "ZeroTier (MPL/nonfree)", "Gemengde licentie → naast SkirmTAK op OS/router draaien");
+                        });
+                        ui.add_space(6.0);
+                        ui.label(RichText::new("De bestaande WebSocket-federatie (wss://) blijft altijd als terugval op netwerken waar UDP/QUIC geblokkeerd is.").small().color(p.zacht));
                     });
                 }
                 DocPagina::Protocollen => {
