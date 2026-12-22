@@ -110,6 +110,8 @@ het Engels. Nederlandse versies van de docs staan in [`docs/nl/`](docs/nl/).
 | [NABV als rootserver](docs/nl/NABV.md) | concept: getrapte federatie, OIDC-lidmaatschap en inschrijf-API |
 | [Commandostructuur](docs/nl/COMMANDO.md) | idee: rollen & rechten voor root-, veld- en teamservers |
 | [Onderhoud & updates](docs/nl/BEHEER-UPDATE.md) | idee: `superadmin`/onderhoudsrol, ZeroTier-beheer & in-app updates (SHA256) |
+| [Radtel RT-950 PRO](docs/nl/RADIO-RT950.md) | idee: APRS, kanaallijsten & custom firmware (met wettelijke PMR446-noot) |
+| [Externe hardware](docs/nl/HARDWARE.md) | idee: ESP32 capture points, bom-prop, tripwire, Shelly-sirene, Pelicase field-in-a-box |
 | [Telefonie](docs/nl/TELEFONIE.md) | idee: SIP naast Mumble, SOS-belronde, DECT, veldtelefoons |
 | [ZeroTier & Zenoh](docs/nl/ZEROTIER-ZENOH.md) | idee: optioneel overlay-netwerk en pub/sub-bus voor veldnodes |
 | [CoreMP135 demo-node](docs/nl/COREMP135.md) | onderzoek: armv7-build en 320×240 touchscreen-menu |
