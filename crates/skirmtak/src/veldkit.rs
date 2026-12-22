@@ -108,6 +108,26 @@ impl Kaarten {
         self.dir.join(format!("{slug}-luchtfoto.mbtiles"))
     }
 
+    /// Lees één rastertegel (XYZ) uit het bestaande veld-MBTiles-bestand voor offline gebruik in de webapp.
+    pub fn tegel(&self, slug: &str, z: u32, x: u32, y: u32) -> Option<Vec<u8>> {
+        if z > 22 || slug.is_empty() || !slug.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') {
+            return None;
+        }
+        let pad = self.mbtiles_pad(slug);
+        if !pad.exists() {
+            return None;
+        }
+        let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
+        let db = rusqlite::Connection::open_with_flags(&pad, flags).ok()?;
+        let tms = (1u32 << z).checked_sub(1)?.checked_sub(y)?;
+        db.query_row(
+            "SELECT tile_data FROM tiles WHERE zoom_level = ?1 AND tile_column = ?2 AND tile_row = ?3",
+            (z, x, tms),
+            |r| r.get::<_, Vec<u8>>(0),
+        )
+        .ok()
+    }
+
     pub fn overzicht(&self, gepubliceerd: impl Fn(&str) -> Option<String>) -> Vec<KaartKit> {
         let v = self.voortgang.lock().unwrap();
         self.kits
@@ -610,5 +630,24 @@ mod tests {
         let k = laad_kits(Path::new("/bestaat-niet"), false).into_iter().find(|k| k.slug == "balls-and-arrows-lelystad").unwrap();
         let n = tegels(&k).len();
         assert!((500..2500).contains(&n), "{n} tegels");
+    }
+
+    #[test]
+    fn mbtiles_tegel_lezen() {
+        let dir = tempfile::tempdir().unwrap();
+        let kaarten = Kaarten::new(dir.path(), false);
+        std::fs::create_dir_all(&kaarten.dir).unwrap();
+        let db = rusqlite::Connection::open(kaarten.mbtiles_pad("testveld")).unwrap();
+        db.execute_batch("CREATE TABLE tiles (zoom_level INTEGER, tile_column INTEGER, tile_row INTEGER, tile_data BLOB);").unwrap();
+        let z = 14u32;
+        let x = 8443u32;
+        let y = 5372u32;
+        let tms = (1u32 << z) - 1 - y;
+        db.execute("INSERT INTO tiles VALUES (?1, ?2, ?3, ?4)", (z, x, tms, &b"\xff\xd8\xffdemo"[..])).unwrap();
+        drop(db);
+        assert_eq!(kaarten.tegel("testveld", z, x, y).as_deref(), Some(&b"\xff\xd8\xffdemo"[..]));
+        assert!(kaarten.tegel("testveld", z, x, y + 1).is_none());
+        assert!(kaarten.tegel("../evil", z, x, y).is_none());
+        assert!(kaarten.tegel("bestaat-niet", z, x, y).is_none());
     }
 }

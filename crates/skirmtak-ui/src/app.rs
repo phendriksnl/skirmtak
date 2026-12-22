@@ -63,23 +63,24 @@ impl Tab {
     ];
     const USER: [Tab; 5] = [Tab::Kaart, Tab::Team, Tab::Spraak, Tab::Video, Tab::Account];
     fn icoon(self) -> &'static str {
+        use egui_phosphor::regular as i;
         match self {
-            Tab::Overzicht => "◉",
-            Tab::Kaart => "🗺",
-            Tab::Team => "📅",
-            Tab::Verbindingen => "📡",
-            Tab::Spelers => "👥",
-            Tab::Certificaten => "🔐",
-            Tab::Bestanden => "📦",
-            Tab::Commandopost => "📣",
-            Tab::Pmr => "📻",
-            Tab::Mesh => "📶",
-            Tab::Spraak => "🎧",
-            Tab::Video => "🎥",
-            Tab::Instellingen => "⚙",
-            Tab::Api => "🔑",
-            Tab::Flows => "🔀",
-            Tab::Account => "👤",
+            Tab::Overzicht => i::GAUGE,
+            Tab::Kaart => i::MAP_TRIFOLD,
+            Tab::Team => i::CALENDAR_DOTS,
+            Tab::Verbindingen => i::BROADCAST,
+            Tab::Spelers => i::USERS_THREE,
+            Tab::Certificaten => i::SHIELD_CHECK,
+            Tab::Bestanden => i::FOLDER_OPEN,
+            Tab::Commandopost => i::MEGAPHONE,
+            Tab::Pmr => i::RADIO,
+            Tab::Mesh => i::GRAPH,
+            Tab::Spraak => i::HEADPHONES,
+            Tab::Video => i::VIDEO_CAMERA,
+            Tab::Instellingen => i::GEAR,
+            Tab::Api => i::CODE,
+            Tab::Flows => i::GIT_BRANCH,
+            Tab::Account => i::USER_CIRCLE,
         }
     }
     fn label(self) -> &'static str {
@@ -526,7 +527,8 @@ impl App {
         }
         if let Some(s) = self.status.clone() {
             if let Some(me) = &s.me {
-                let bel_lbl = if self.melding_log.is_empty() { "🔔".to_string() } else { format!("🔔 {}", self.melding_log.len()) };
+                let bel_icoon = egui_phosphor::regular::BELL;
+                let bel_lbl = if self.melding_log.is_empty() { bel_icoon.to_string() } else { format!("{bel_icoon} {}", self.melding_log.len()) };
                 if ui.small_button(bel_lbl).on_hover_text(t("Meldingen")).clicked() {
                     self.bel_open = !self.bel_open;
                 }
@@ -3328,13 +3330,17 @@ impl eframe::App for App {
                         ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
                             ui.add_space(2.0);
                             if compact {
-                                if ui.button("»").on_hover_text(t("Navigatie uitklappen")).clicked() {
+                                if ui.button(egui_phosphor::regular::CARET_DOUBLE_RIGHT).on_hover_text(t("Navigatie uitklappen")).clicked() {
                                     self.v.nav_compact = false;
                                 }
                             } else {
                                 ui.horizontal(|ui| {
                                     let th = &mut self.v.thema;
-                                    for (val, icoon, tip) in [("donker", "☾", "Donker thema"), ("licht", "☀", "Licht thema"), ("systeem", "◐", "Volg systeemthema")] {
+                                    for (val, icoon, tip) in [
+                                        ("donker", egui_phosphor::regular::MOON, "Donker thema"),
+                                        ("licht", egui_phosphor::regular::SUN, "Licht thema"),
+                                        ("systeem", egui_phosphor::regular::CIRCLE_HALF, "Volg systeemthema"),
+                                    ] {
                                         let actief = *th == val || (val == "donker" && th.is_empty());
                                         let b = egui::Button::new(icoon).fill(if actief { p.accent_bg } else { Color32::TRANSPARENT });
                                         if ui.add(b).on_hover_text(t(tip)).clicked() {
@@ -3347,7 +3353,7 @@ impl eframe::App for App {
                                         }
                                     }
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        if ui.small_button("«").on_hover_text(t("Navigatie inklappen")).clicked() {
+                                        if ui.small_button(egui_phosphor::regular::CARET_DOUBLE_LEFT).on_hover_text(t("Navigatie inklappen")).clicked() {
                                             self.v.nav_compact = true;
                                         }
                                     });

@@ -177,6 +177,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/kaartpakketten/{slug}/pakket", get(kaart_pakket))
         .route("/api/kaartpakketten/{slug}/objecten", get(kaart_objecten))
         .route("/api/kaartpakketten/{slug}/publiceer", post(kaart_publiceer))
+        .route("/tegels/veld/{slug}/{z}/{x}/{y}", get(veld_tegel))
         .route("/api/mesh", get(mesh_status))
         .route("/api/mumble", get(mumble_status))
         .route("/api/mesh/send", post(mesh_send))
@@ -1362,6 +1363,19 @@ async fn kaart_luchtfoto(State(app): State<Arc<App>>, Admin(a): Admin, Path(slug
         Ok(false) => bad("wordt al opgehaald"),
         Err(e) => err(StatusCode::NOT_FOUND, e.to_string()),
     }
+}
+
+async fn veld_tegel(
+    State(app): State<Arc<App>>,
+    Path((slug, z, x, y_ext)): Path<(String, u32, u32, String)>,
+) -> Response {
+    let y_str = y_ext.split('.').next().unwrap_or(&y_ext);
+    let Ok(y) = y_str.parse::<u32>() else { return StatusCode::BAD_REQUEST.into_response() };
+    let Some(data) = app.kaarten.tegel(&slug, z, x, y) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let mime = if data.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" };
+    ([(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "public, max-age=86400")], data).into_response()
 }
 
 async fn kaart_pakket(State(app): State<Arc<App>>, Admin(_): Admin, Path(slug): Path<String>) -> Response {

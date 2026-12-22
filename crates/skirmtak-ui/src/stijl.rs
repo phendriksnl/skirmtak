@@ -78,8 +78,11 @@ impl Palet {
     }
 }
 
-/// Zet beide thema's (donker en licht) eenmalig netjes in egui.
+/// Zet beide thema's (donker en licht) en Phosphor-iconen eenmalig netjes in egui.
 pub fn pas_toe(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
+    ctx.set_fonts(fonts);
     ctx.all_styles_mut(|style| {
         let p = if style.visuals.dark_mode { Palet::donker() } else { Palet::licht() };
         let v = &mut style.visuals;
