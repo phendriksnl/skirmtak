@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15">
+  <defs>
+    <marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6770"/></marker>
+    <style>
+      .ev { fill: #fff6ea; stroke: #e08a1e; stroke-width: 2.5; }
+      .team { fill: #ffffff; stroke-width: 2.2; }
+      .blauw { stroke: #3d7fc4; } .rood { stroke: #c94a43; } .groen { stroke: #5f9a45; } .grijs { stroke: #8a959c; stroke-dasharray: 6 4; }
+      .blok { fill: #ffffff; stroke: #e08a1e; stroke-width: 1.4; }
+      .op { stroke: #5b6770; stroke-width: 2; fill: none; marker-end: url(#p); }
+      .neer { stroke: #e08a1e; stroke-width: 2; fill: none; marker-end: url(#p); stroke-dasharray: 7 4; }
+      .kop { font-weight: 700; fill: #1d262c; } .sub { fill: #4d5960; font-size: 13.5px; } .klein { fill: #6b767d; font-size: 12.5px; }
+    </style>
+  </defs>
+  <rect width="1200" height="700" fill="#fbfbf9"/>
+  <text x="30" y="40" font-size="23" font-weight="700" fill="#1d262c">Event mode: the field runs one server, every team links its own</text>
+  <text x="30" y="64" class="sub">Each team keeps its own server, accounts and private chat; the event server only gets what the rules say it may.</text>
+
+  <!-- event server -->
+  <rect x="330" y="90" width="540" height="250" rx="18" class="ev"/>
+  <text x="350" y="120" class="kop">Event server (organiser, at the field)</text>
+  <rect x="350" y="135" width="160" height="88" rx="9" class="blok"/>
+  <text x="362" y="158" class="kop" font-size="14">Game control</text>
+  <text x="362" y="178" class="sub">clock, phases,</text><text x="362" y="196" class="sub">ENDEX, rules</text>
+  <rect x="520" y="135" width="160" height="88" rx="9" class="blok"/>
+  <text x="532" y="158" class="kop" font-size="14">Scoreboard</text>
+  <text x="532" y="178" class="sub">objectives, captures,</text><text x="532" y="196" class="sub">points per team</text>
+  <rect x="690" y="135" width="160" height="88" rx="9" class="blok"/>
+  <text x="702" y="158" class="kop" font-size="14">Marshals</text>
+  <text x="702" y="178" class="sub">see all teams, SOS,</text><text x="702" y="196" class="sub">own Mumble channel</text>
+  <rect x="350" y="233" width="500" height="92" rx="9" class="blok"/>
+  <text x="362" y="256" class="kop" font-size="14">Link rules per team (enforced here)</text>
+  <text x="362" y="278" class="sub">team positions → only game control and marshals, never another team</text>
+  <text x="362" y="298" class="sub">emergencies, medic, claims → instantly to marshals · per-team replay afterwards</text>
+  <text x="362" y="316" class="klein">sides (red/blue): teams on the same side may see each other, if all agree</text>
+
+  <!-- outside of event server -->
+  <rect x="930" y="110" width="240" height="120" rx="10" fill="#f6f6f6" stroke="#8a959c" stroke-dasharray="6 4"/>
+  <text x="945" y="136" class="kop">At the field</text>
+  <text x="945" y="160" class="sub">📺 wallboard / score TV</text>
+  <text x="945" y="182" class="sub">🚨 siren, smoke via Flows</text>
+  <text x="945" y="204" class="sub">🌍 public map for spectators</text>
+  <path d="M870,170 L930,170" class="op"/>
+
+  <rect x="30" y="110" width="240" height="120" rx="10" fill="#f6f6f6" stroke="#8a959c" stroke-dasharray="6 4"/>
+  <text x="45" y="136" class="kop">Marshal phones</text>
+  <text x="45" y="160" class="sub">ATAK/iTAK straight to the</text>
+  <text x="45" y="182" class="sub">event server: every team</text>
+  <text x="45" y="204" class="sub">on the map, SOS first</text>
+  <path d="M270,170 L330,170" class="op"/>
+
+  <!-- team servers -->
+  <rect x="40" y="440" width="300" height="200" rx="14" class="team blauw"/>
+  <text x="58" y="470" class="kop">Team server: PewPatrol</text>
+  <text x="58" y="494" class="sub">own accounts, CA, phones</text>
+  <text x="58" y="514" class="sub">own chat, Mumble, PMR, LoRa</text>
+  <text x="58" y="534" class="sub">home server or field node</text>
+  <text x="58" y="566" class="klein">shares: positions (to control only),</text>
+  <text x="58" y="584" class="klein">SOS, claims, chat to control</text>
+  <text x="58" y="612" class="klein">gets: clock, ENDEX, field kit, score</text>
+
+  <rect x="450" y="440" width="300" height="200" rx="14" class="team rood"/>
+  <text x="468" y="470" class="kop">Team server: team Red</text>
+  <text x="468" y="494" class="sub">same software, own rules</text>
+  <text x="468" y="514" class="sub">can share less (minimum:</text>
+  <text x="468" y="534" class="sub">SOS + ENDEX)</text>
+  <text x="468" y="566" class="klein">its chat and plans never reach</text>
+  <text x="468" y="584" class="klein">PewPatrol, and the other way round</text>
+
+  <rect x="860" y="440" width="300" height="200" rx="14" class="team grijs"/>
+  <text x="878" y="470" class="kop">Walk-ins / teams without server</text>
+  <text x="878" y="494" class="sub">guest account by QR at the gate,</text>
+  <text x="878" y="514" class="sub">phone joins the event server</text>
+  <text x="878" y="534" class="sub">in a team group</text>
+
+  <path d="M190,440 L470,340" class="op"/>
+  <path d="M600,440 L600,340" class="op"/>
+  <path d="M1010,440 L730,340" class="op"/>
+  <path d="M440,340 L230,440" class="neer"/>
+  <path d="M640,340 L640,440" class="neer"/>
+  <text x="250" y="380" class="klein" transform="rotate(-20 250 380)">wss:// one link per team</text>
+  <text x="660" y="400" class="klein">game state down</text>
+
+  <text x="30" y="680" class="klein">Concept. Builds on SkirmTAK federation (one WebSocket per link, buffering, voice, loop-free). New: per-link rules, team namespaces, marshal role, scoreboard.</text>
+</svg>

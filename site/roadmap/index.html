@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SkirmTAK roadmap: flows, a cleaner app, a field node and radio</title>
-<meta name="description" content="Where SkirmTAK is going: built-in Node-RED-style flows, a cleaner web app, one static binary, LDAP and single sign-on, a handheld field node with LoRa, SDR and 5G, radio integration and local AI.">
+<meta name="description" content="Where SkirmTAK is going: built-in Node-RED-style flows, an event mode where every team links its own server, a cleaner web app, one static binary, LDAP and single sign-on, a handheld field node with LoRa, SDR and 5G, radio integration and local AI.">
 <meta property="og:title" content="SkirmTAK roadmap">
 <meta property="og:description" content="Built-in flows, a cleaner web app, one static binary, a handheld field node, radio and local AI.">
 <meta property="og:image" content="https://skirmtak.com/img/roadmap/hero.webp">
@@ -39,7 +39,7 @@
 <header class="nav"><div class="binnen">
   <a class="logo" href="https://skirmtak.com/">SKIRM<span>TAK</span></a>
   <nav>
-    <a href="#overview" class="hier">Roadmap</a><a href="#flows">Flows</a><a href="#app">Web app</a><a href="#cp">Command post</a><a href="#binary">One binary</a><a href="#auth">Login</a>
+    <a href="#overview" class="hier">Roadmap</a><a href="#flows">Flows</a><a href="#app">Web app</a><a href="#cp">Command post</a><a href="#events">Events</a><a href="#binary">One binary</a><a href="#auth">Login</a>
     <a href="#fieldnode">Field node</a><a href="#radio">Radio</a><a href="#ai">AI</a><a href="#help">Get involved</a>
   </nav>
   <a class="gh" href="https://github.com/phendriksnl/skirmtak">GitHub ↗</a>
@@ -72,6 +72,7 @@
       <a class="item" href="#app">Cleaner web app<small>navigation, toasts, tables, dashboard</small></a>
       <a class="item" href="#binary">Everything in one static binary<small>musl, x86_64 + aarch64</small></a>
       <a class="item" href="#cp">Wallboard, chat tabs, offline map<small>for the command post</small></a>
+      <a class="item" href="#events">Event mode<small>organiser server, teams link theirs, shared scoreboard</small></a>
     </div>
     <div class="kolom later"><h3>Later · 0.3+</h3>
       <a class="item" href="#fieldnode">Field node image<small>Pi 5 first, then Flipper One–class</small></a>
@@ -166,6 +167,29 @@
     guest accounts. The field map editor is a project of its own. Starting with an upgrade to egui 0.38 (wgpu), which also brings
     vector maps, docking and an official way to embed the Flows editor. Work plan (Dutch):
     <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/UI-PLAN.md">docs/nl/UI-PLAN.md</a>.</p>
+</section>
+
+<section id="events">
+  <h2>Event mode: one server per field, every team links its own <span class="stand s-idee">concept</span></h2>
+  <div class="tekst">
+    <p>The organiser of a field or event runs a SkirmTAK <b>event server</b>. Teams that already run SkirmTAK link their
+      <b>team server</b> to it with one connection; walk-ins connect their phones straight to the event server. Game control
+      and marshals see every player of every team, emergencies arrive instantly, the clock and ENDEX reach every phone,
+      and a shared scoreboard tracks objectives and points. Each team keeps its own accounts, chat and plans: the event
+      server enforces what a team shares, and one team's plans never reach another.</p>
+  </div>
+  <figure><img class="licht" src="/img/roadmap/event-federation.svg" alt="Diagram: event server with game control, scoreboard and marshals; team servers and walk-ins link to it; rules decide who sees what" loading="lazy">
+    <figcaption>Builds on the federation SkirmTAK already has (one WebSocket per link, buffering, voice, loop-free).</figcaption></figure>
+  <div class="raster">
+    <div class="kaart"><h3>🦺 Safety first</h3><p>Marshals see where an injured player is, nearest SOS first, also from teams they don't know.</p></div>
+    <div class="kaart"><h3>⚖ Fair by design</h3><p>Team positions go to game control and marshals only. Team chat and plans stay on the team server.</p></div>
+    <div class="kaart"><h3>🔴🔵 Sides across teams</h3><p>Big games are red against blue. If game control and the teams agree, teams on the same side see each other on the map and share a side channel, while each keeps its own server and internal chat. Nothing ever reaches the other side.</p></div>
+    <div class="kaart"><h3>🏆 Shared scoreboard</h3><p>Objectives with owner and time, claims confirmed by game control, points on a TV and in every team's app.</p></div>
+    <div class="kaart"><h3>🚪 Easy at the gate</h3><p>Teams with a server pair nothing new; walk-ins scan a QR for a guest account.</p></div>
+  </div>
+  <p class="klein">Missing pieces: rules per link, team namespaces (<code>viper@team</code>), sides, a marshal role, the scoreboard, clock and
+    phases. Roughly two to three weeks for a first version to test at a real event. Details:
+    <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/EVENTS.md">docs/EVENTS.md</a>.</p>
 </section>
 
 <section id="binary">
