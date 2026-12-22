@@ -593,6 +593,12 @@ impl Mumble {
     }
 
     fn spraak(&self, id: u32, p: &[u8], tx: &mpsc::Sender<Arc<[u8]>>) {
+        // Mumla/Humla enableForceTCP(): protobuf UDPTunnel { packet: [0; 3] }.
+        // De verbinding gebruikt al TCP. Dit signaal is geen CELT-spraakpakket.
+        if p == [0x0a, 0x03, 0, 0, 0] {
+            tracing::debug!("Mumble: session {id} requested TCP tunneling");
+            return;
+        }
         let Some((codec, doel, rest)) = parse_voice(p) else { return };
         if codec == VOICE_PING {
             let _ = tx.try_send(Arc::from(frame(t::UDP_TUNNEL, p)));
@@ -642,7 +648,7 @@ impl Mumble {
             let _ = self.stemmen.send(Stem { kanaal, spreker: me.naam.clone(), body: Arc::from(rest) });
         }
         if n == 0 {
-            weg(&mut st, "niemand anders in het kanaal");
+            weg(&mut st, "geen beschikbare luisteraar of wachtrij vol");
         } else if let Some(me) = st.sessies.get_mut(&id) {
             me.praat = Some(Instant::now());
             me.spraak_in += 1;
@@ -662,8 +668,9 @@ impl Mumble {
             }
             if s.kanaal == kanaal || s.luistert.contains(&kanaal) {
                 if let Some(t) = &s.tx {
-                    let _ = t.try_send(data.clone()); // vol = pakket laten vallen (spraak)
-                    n += 1;
+                    if t.try_send(data.clone()).is_ok() {
+                        n += 1;
+                    }
                 }
             }
         }
@@ -1174,7 +1181,9 @@ mod tests {
         for n in ["SkirmTAK", "Algemeen", "Commandopost", "Team Blauw", "Team Rood", "PMR446", "PMR 3", "PMR 7"] {
             assert!(namen.iter().any(|x| x == n), "kanaal {n} ontbreekt: {namen:?}");
         }
-        assert!(eerder.iter().any(|(t, _)| *t == t::CODEC_VERSION));
+        // Controleer de bytes: een roundtrip met prost maskeert ontbrekende nulwaarden.
+        let (_, codec) = eerder.iter().find(|(t, _)| *t == t::CODEC_VERSION).unwrap();
+        assert!(codec.ends_with(&[0x10, 0, 0x18, 1, 0x20, 1]), "beta=0, prefer_alpha=true en opus=true zijn nodig: {codec:x?}");
 
         let mut hawk = verbind(&m, "hawk", "geheim123").await;
         let (_, sync) = hawk.tot(t::SERVER_SYNC).await;
@@ -1217,6 +1226,31 @@ mod tests {
         })
         .await;
         assert!(r.is_err(), "wolf hoorde Team Blauw");
+    }
+
+    #[tokio::test]
+    async fn mumla_tcp_signaal_geen_spraak_en_opus_twee_richtingen() {
+        let m = server();
+        let mut a = verbind(&m, "viper", "geheim123").await;
+        let mut b = verbind(&m, "hawk", "geheim123").await;
+        let mut ids = vec![];
+        for c in [&mut a, &mut b] {
+            let (_, sync) = c.tot(t::SERVER_SYNC).await;
+            ids.push(ServerSync::decode(&sync[..]).unwrap().session.unwrap());
+            c.s.write_all(&frame(t::UDP_TUNNEL, &[0x0a, 3, 0, 0, 0])).await.unwrap();
+            c.stuur(t::PING, &Ping::default()).await;
+            c.tot(t::PING).await;
+        }
+        for id in &ids {
+            assert_eq!(m.state.lock().unwrap().sessies[id].spraak_in, 0);
+        }
+        for (i, id) in ids.into_iter().enumerate() {
+            let (zender, luisteraar) = if i == 0 { (&mut a, &mut b) } else { (&mut b, &mut a) };
+            let opus = [0x80, 1, 3, 0xf8, 0xff, 0xfe];
+            zender.s.write_all(&frame(t::UDP_TUNNEL, &opus)).await.unwrap();
+            let (_, audio) = luisteraar.tot(t::UDP_TUNNEL).await;
+            assert_eq!(audio, voice_out(VOICE_OPUS, 0, id, &opus[1..]));
+        }
     }
 
     #[tokio::test]

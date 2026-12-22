@@ -24,8 +24,11 @@ je logt in met je SkirmTAK-callsign en -wachtwoord.
 - **Instellingen:** zet **push-to-talk** aan (Mumla: Instellingen → Audio → Push to talk). Op het veld kun je een
   bluetooth-PTT-knop of de volumeknop gebruiken.
 
-Spraak gaat over dezelfde TCP-verbinding als de rest (getunneld). Er is dus geen UDP nodig: het werkt achter elke
-NAT en op 4G.
+SkirmTAK gebruikt voor spraak Opus via de bestaande TCP/TLS-verbinding. Zet in Mumla onder
+**Instellingen → Algemeen → Netwerk** de optie **Alleen TCP** aan en verbind opnieuw.
+Test in **Algemeen** om de beurt met PTT. Controleer of Android microfoontoegang toestaat en of
+Mumla tijdens het indrukken aangeeft dat je spreekt. Een geslaagde aanmelding of kanaalwissel
+bevestigt alleen de besturingsverbinding.
 
 ## Kanalen
 

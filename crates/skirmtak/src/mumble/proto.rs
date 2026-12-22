@@ -195,11 +195,13 @@ pub struct PermissionQuery {
 
 #[derive(Clone, PartialEq, Message)]
 pub struct CodecVersion {
-    #[prost(int32, tag = "1")]
+    // Proto2: ook nulwaarden moeten op de draad staan. Mumla verwerpt anders
+    // het hele codecbericht en initialiseert de Opus-encoder niet.
+    #[prost(int32, required, tag = "1")]
     pub alpha: i32,
-    #[prost(int32, tag = "2")]
+    #[prost(int32, required, tag = "2")]
     pub beta: i32,
-    #[prost(bool, tag = "3")]
+    #[prost(bool, required, tag = "3", default = "true")]
     pub prefer_alpha: bool,
     #[prost(bool, optional, tag = "4")]
     pub opus: Option<bool>,
