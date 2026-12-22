@@ -2621,10 +2621,31 @@ impl App {
         ui.label(if k.volledig { tf("veldkaart + {} objecten", &[&k.objecten]) } else { t("grens").into() });
         let l = &k.luchtfoto;
         if l.bezig {
-            ui.add(egui::ProgressBar::new(l.klaar as f32 / l.totaal.max(1) as f32).text(tf("{}/{} tegels", &[&l.klaar, &l.totaal])).desired_width(160.0));
+            let pct = (l.klaar as f32 / l.totaal.max(1) as f32 * 100.0).clamp(0.0, 100.0);
+            let p = crate::stijl::Palet::van(ui);
+            ui.vertical(|ui| {
+                ui.horizontal(|ui| {
+                    ui.add(fastframe_ui::Progress::new().small().tint(fastframe_ui::Tint::Primary));
+                    ui.label(RichText::new(format!("{pct:.0}%")).small().strong().color(p.accent));
+                    ui.label(RichText::new(tf("{}/{} tegels", &[&l.klaar, &l.totaal])).small().color(p.zacht));
+                });
+                ui.add(
+                    fastframe_ui::Progress::new()
+                        .style(&fastframe_ui::progress_styles::Linear)
+                        .value(Some(pct))
+                        .tint(fastframe_ui::Tint::Primary)
+                        .width(190.0),
+                );
+            });
         } else if l.aanwezig {
-            ui.label(format!("✔ z{}-{} · {:.1} MB", k.min_zoom, k.max_zoom, l.bytes as f64 / 1_048_576.0));
-        } else if ui.small_button(tf("⬇ luchtfoto ophalen (z{}-{})", &[&k.min_zoom, &k.max_zoom])).on_hover_text(t("PDOK 8 cm, wordt op de server bewaard en in het pakket gestopt")).clicked() {
+            let p = crate::stijl::Palet::van(ui);
+            crate::stijl::badge(
+                ui,
+                &format!("{} z{}-{} · {:.1} MB", egui_phosphor::regular::CHECK_CIRCLE, k.min_zoom, k.max_zoom, l.bytes as f64 / 1_048_576.0),
+                crate::stijl::leesbaar_op(p.groen),
+                p.groen,
+            );
+        } else if ui.add(fastframe_ui::Button::primary(tf("⬇ luchtfoto ophalen (z{}-{})", &[&k.min_zoom, &k.max_zoom])).small()).on_hover_text(t("PDOK 8 cm, wordt op de server bewaard en in het pakket gestopt")).clicked() {
             self.actie("POST", &format!("/api/kaartpakketten/{}/luchtfoto", k.slug), None, t("luchtfoto wordt opgehaald"), Some(Tab::Bestanden));
         }
         ui.horizontal(|ui| {

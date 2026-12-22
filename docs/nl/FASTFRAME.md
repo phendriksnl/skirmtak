@@ -28,6 +28,7 @@ Vanaf branch `sprint23-fastframe` gebruikt de webapp **`fastframe-ui` v0.20.0** 
    - `fastframe_ui::Menu` geeft elke uitgeklapte spelerrij in **Spelers** een strak popup **⋯ Bewerken**-menu (ATAK/iTAK `.zip`, hernoemen, nieuw wachtwoord en destructief verwijderen).
    - `fastframe_ui::Message` + `fastframe_ui::Bubble` (`MessageAlignment::Start` / `End`) aligneren de **Commandopost-chat**: eigen berichten rechts in een primary-bubbel, berichten van anderen links met avatar, naam, kanaal en tijdstip.
    - **Spelers-kaartengrid** (`Kaarten` standaard / `Lijst` als keuze, opgeslagen in `localStorage`): team-/rolgekleurde banner met gecentreerde avatar, online-stip, publiek-icoon, meta-regel met **Spelerkaart** en **⋯ Bewerken** popup-menu, rol-badges, replica en bio-preview.
+   - `fastframe_ui::Progress` (spinner + percentage + lineaire voortgangsbalk) toont live voortgang bij het **binnenhalen van PDOK-kaarttegels** in **Bestanden**, gevolgd door een groene voltooid-badge.
    - Kaarten, KPI-kaarten en toasts nemen de `radius` en kleuren van de actieve FastFrame-look over.
    - **Mobiel:** toast-meldingen staan op smalle schermen (`< 640 px`) boven de onderste navigatiebalk (`-76 px`) zodat ze geen knoppen meer bedekken.
 
