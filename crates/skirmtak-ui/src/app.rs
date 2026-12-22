@@ -293,7 +293,7 @@ const ATAK_ROLLEN: [&str; 9] = ["", "Team Member", "Team Lead", "HQ", "Sniper", 
 fn profiel_keuzes(ui: &mut egui::Ui, profielen: &[Profiel], user: &str, acties: &mut Vec<(String, String, Option<serde_json::Value>, String)>) {
     let p = profielen.iter().find(|p| p.username == user && p.uid == "*").cloned().unwrap_or_else(|| Profiel { username: user.into(), uid: "*".into(), ..Default::default() });
     let mut n = p.clone();
-    let label = ATAK_TEAMS.iter().find(|(e, _)| e.eq_ignore_ascii_case(&n.team)).map(|x| t(x.1)).unwrap_or(n.team.as_str()).to_string();
+    let label = ATAK_TEAMS.iter().find(|(e, nl)| e.eq_ignore_ascii_case(&n.team) || nl.eq_ignore_ascii_case(&n.team)).map(|x| t(x.1)).unwrap_or(n.team.as_str()).to_string();
     egui::ComboBox::from_id_salt(("pteam", user)).width(100.0).selected_text(label).show_ui(ui, |ui| {
         for (e, nl) in ATAK_TEAMS {
             ui.selectable_value(&mut n.team, e.to_string(), t(nl));
@@ -1883,6 +1883,14 @@ impl App {
                     let mut d = c.data_dir.display().to_string();
                     veld(ui, t("data-map"), t("Database, CA en bestanden"), &mut d);
                     c.data_dir = d.into();
+                    ui.label(t("taal voor telefoons en Mumble"))
+                        .on_hover_text(t("Teksten die de server zelf naar telefoons en Mumble stuurt: chat, kanaalnamen, namen van data packages"));
+                    let naam = |l: &str| if l == "nl" { "Nederlands" } else { "English" };
+                    egui::ComboBox::from_id_salt("cfg-language").selected_text(naam(&c.language)).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut c.language, "en".to_string(), "English");
+                        ui.selectable_value(&mut c.language, "nl".to_string(), "Nederlands");
+                    });
+                    ui.end_row();
                 });
             });
             egui::CollapsingHeader::new(t("👋 Welkomstbericht en 🛰 GPS van de server")).show(ui, |ui| {

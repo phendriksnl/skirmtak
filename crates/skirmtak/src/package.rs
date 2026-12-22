@@ -4,6 +4,7 @@
 
 use crate::cot::esc;
 use crate::App;
+use skirmtak_api::i18n::vertaal;
 use std::io::Write;
 use zip::write::SimpleFileOptions;
 
@@ -109,7 +110,7 @@ pub fn enrollment_package(app: &App) -> anyhow::Result<Vec<u8>> {
     let trust = app.ca.truststore_p12(pw)?;
     let connect = format!("{}:{}:ssl", app.cfg.hostname, tls_port(app));
     let pref = prefs(&format!("SkirmTAK ({})", app.cfg.hostname), &connect, pw, None, true, &crate::plugins::update_url(app));
-    let man = manifest(&uuid::Uuid::new_v4().to_string(), "skirmtak-inschrijven", &["certs/config.pref", "certs/truststore.p12"]);
+    let man = manifest(&uuid::Uuid::new_v4().to_string(), vertaal(app.cfg.en(), "skirmtak-inschrijven"), &["certs/config.pref", "certs/truststore.p12"]);
     zip(&[("MANIFEST/manifest.xml", man.as_bytes()), ("certs/config.pref", pref.as_bytes()), ("certs/truststore.p12", &trust)])
 }
 

@@ -46,6 +46,9 @@ journalctl -u skirmtak -f      # the log shows the setup code you need in step 4
 Everything SkirmTAK stores lives in `/var/lib/skirmtak/`: the settings (`skirmtak.toml`) and `data/` with the SQLite
 database, the certificate authority (`data/ca/`) and uploaded files.
 
+Texts the server itself sends to phones and Mumble (chat notifications, channel names, data package names) are
+English by default; set `language = "nl"` in `skirmtak.toml` (or ⚙ Settings → 🌐 Server) for Dutch.
+
 > **Firewall:** open 8089, 8443 and 8446 to the internet. Keep the web port (8080) closed and put HTTPS in front of it (next step),
 > or open it only on your LAN.
 

@@ -102,6 +102,15 @@ fn now() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
+/// De kijkersrol heet intern (database, API) `kijker`; `viewer` wordt ook geaccepteerd.
+fn rol_intern(rol: &str) -> &str {
+    if rol == "viewer" {
+        "kijker"
+    } else {
+        rol
+    }
+}
+
 impl Db {
     pub fn open(path: &Path) -> anyhow::Result<Db> {
         if let Some(p) = path.parent() {
@@ -133,6 +142,7 @@ impl Db {
 
     pub fn add_user(&self, username: &str, password: &str, role: &str, groups: &[String]) -> anyhow::Result<()> {
         valid_username(username)?;
+        let role = rol_intern(role);
         if !matches!(role, "user" | "admin" | "kijker") {
             bail!("rol moet user, admin of kijker zijn");
         }
@@ -161,6 +171,7 @@ impl Db {
     pub fn update_user(&self, username: &str, role: Option<&str>, groups: Option<&[String]>, active: Option<bool>) -> anyhow::Result<()> {
         let c = self.c();
         if let Some(r) = role {
+            let r = rol_intern(r);
             if !matches!(r, "user" | "admin" | "kijker") {
                 bail!("rol moet user, admin of kijker zijn");
             }

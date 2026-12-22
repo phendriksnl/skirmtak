@@ -41,6 +41,15 @@ pub struct Config {
     pub welkom: std::collections::BTreeMap<String, String>,
     /// Eigen positie van de server uit gpsd (GPS-muis/modem), als eenheid op ieders kaart.
     pub gpsd: Gpsd,
+    /// Language of texts the server sends to phones and Mumble (chat, channel names, package names): "en" or "nl".
+    pub language: String,
+}
+
+impl Config {
+    /// Outward texts (phones, Mumble) in English? Everything except `"nl"` counts as English.
+    pub fn en(&self) -> bool {
+        self.language != "nl"
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -387,6 +396,7 @@ impl Default for Config {
             mqtt: Mqtt::default(),
             welkom: Default::default(),
             gpsd: Gpsd::default(),
+            language: "en".into(),
         }
     }
 }

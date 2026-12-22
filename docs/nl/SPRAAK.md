@@ -41,6 +41,9 @@ SkirmTAK
     └── PMR 16 (446,19375 MHz)
 ```
 
+Dit zijn de namen met `language = "nl"`; standaard (`"en"`) heten de ingebouwde kanalen General, Command post enz.
+Teamkanalen heten naar de groepen, en zelf ingestelde namen in `kanalen` blijven zoals ze zijn.
+
 - **Teamkanalen** worden gemaakt uit de groepen van de spelers. Een nieuwe groep krijgt vanzelf een kanaal zodra
   iemand van die groep verbindt. Wie niet in de groep zit, kan het kanaal niet in.
 - **PMR-kanalen** bestaan alleen als de PMR-ontvanger aan staat. In elk kanaal zit een bot ("📻 PMR 3") die

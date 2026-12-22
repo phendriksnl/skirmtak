@@ -57,16 +57,22 @@ If the aerial imagery doesn't appear under the map layers after import (that dep
 **Copyright:** the field map belongs to Balls & Arrows. Use it within the team; ask B&A for permission for
 further distribution. In the public demo viewers cannot download the package. That is why the
 `veldkaart.png` files are **not in git** (`.gitignore`): whoever builds from source gets the kits without overlay
-(boundary, objectives and aerial imagery do work). Put your own overlay in `kaarten/velden/<slug>/` and rebuild.
+(boundary, objectives and aerial imagery do work). Put your own overlay in `data/velden/<slug>/veldkaart.png` on your
+server (see below); no rebuild needed.
 
 ## Adding a field
 
-1. Directory `kaarten/velden/<slug>/` with `veld.toml` (see the B&A example), optionally `objecten.geojson`
+Your own fields don't need a rebuild: put them in the **data directory** of your server, in `data/velden/<slug>/`
+(next to `data/ca/`), and restart. A directory there with a `veld.toml` is a new field; files there also override or
+complete a built-in kit with the same slug (for example only a `veldkaart.png` for Balls & Arrows). The same files
+in `kaarten/velden/<slug>/` of the source tree are built into the binary instead.
+
+1. Directory `data/velden/<slug>/` (or `kaarten/velden/<slug>/`) with `veld.toml` (see the B&A example), optionally `objecten.geojson`
    (Points/Polygons with `naam` (name) and `soort` (kind): `object`, `spawn-blauw`, `spawn-rood`, `safezone`, `safezone-vlak`, `grens`).
 2. Overlay: a photo/scan of the field map (max. ~4096 px), and the four corners (lon, lat) of the image in the order
    bottom left, bottom right, top right, top left. Tip: fit it in ATAK with *Rubber Sheet*, or measure three
    recognisable points (corners of the field, buildings) on the aerial imagery.
-3. `cargo build`: the kit is now in the binary.
+3. Restart SkirmTAK (or, in the source tree, `cargo build`). The field appears under 🗺 Map packages.
 
 ## Sources and licences
 

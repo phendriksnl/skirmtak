@@ -47,6 +47,9 @@ journalctl -u skirmtak -f      # in het log staat de installatiecode die je bij 
 Alles wat SkirmTAK opslaat staat in `/var/lib/skirmtak/`: de instellingen (`skirmtak.toml`) en `data/` met de
 SQLite-database, de certificaatautoriteit (`data/ca/`) en geüploade bestanden.
 
+Teksten die de server zelf naar telefoons en Mumble stuurt (chatmeldingen, kanaalnamen, namen van data packages) zijn
+standaard Engels; zet `language = "nl"` in `skirmtak.toml` (of ⚙ Instellingen → 🌐 Server) voor Nederlands.
+
 > **Firewall:** zet 8089, 8443 en 8446 open naar internet. Houd de webpoort (8080) dicht en zet er HTTPS voor (volgende stap),
 > of zet hem alleen open op je eigen netwerk.
 

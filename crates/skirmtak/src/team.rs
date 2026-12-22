@@ -15,6 +15,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike, Utc, Weekday};
+use skirmtak_api::i18n::{vertaal, vertaalf};
 use skirmtak_api::{ChatRequest, Rijder, Skirm, SkirmBron, SkirmNieuw, SkirmStatusVraag, SkirmStem, StemVraag, RijderVraag, Target, TeamOverzicht, AANMELDING, BESCHIKBAAR};
 use rusqlite::{params, OptionalExtension};
 use std::sync::{Arc, Mutex};
@@ -434,10 +435,12 @@ pub fn overzicht(app: &App) -> TeamOverzicht {
 
 // ---------------- meldingen ----------------
 
-fn wanneer(s: &Skirm) -> String {
+fn wanneer(en: bool, s: &Skirm) -> String {
     const DAGEN: [&str; 7] = ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"];
+    const DAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
     let Some(d) = datum_van(&s.start) else { return s.start.clone() };
-    let mut t = format!("{} {}", DAGEN[d.weekday().num_days_from_monday() as usize], d.format("%-d-%-m"));
+    let dag = d.weekday().num_days_from_monday() as usize;
+    let mut t = if en { format!("{} {}", DAYS[dag], d.format("%-d %b")) } else { format!("{} {}", DAGEN[dag], d.format("%-d-%-m")) };
     if let Some(tijd) = s.start.get(11..16) {
         t += &format!(" {tijd}");
         if let Some(e) = s.eind.as_deref().and_then(|e| e.get(11..16)) {
@@ -493,10 +496,13 @@ fn herinneringen(app: &App, nu: NaiveDateTime) {
     for id in ids {
         let Some(s) = skirm(app, id) else { continue };
         let _ = app.db.met(|c| c.execute("UPDATE skirms SET herinnerd = 1 WHERE id = ?1", [id]));
-        let mut t = format!("⏰ Morgen: {} bij {} ({}). Gaan: {}.", s.titel, s.locatie, wanneer(&s), wie_gaan(&s).join(", "));
+        let en = app.cfg.en();
+        let mut t = vertaalf(en, "⏰ Morgen: {} bij {} ({}). Gaan: {}.", &[&s.titel, &s.locatie, &wanneer(en, &s), &wie_gaan(&s).join(", ")]);
         for r in &s.rijders {
             let mee: Vec<_> = s.stemmen.iter().filter(|st| st.rijdt_mee.as_deref() == Some(&r.username)).map(|st| st.username.as_str()).collect();
-            t += &format!(" 🚗 {} ({}): {}.", r.username, if r.vertrek.is_empty() { "vertrek n.t.b." } else { &r.vertrek }, if mee.is_empty() { "nog plek".to_string() } else { mee.join(", ") });
+            let vertrek = if r.vertrek.is_empty() { vertaal(en, "vertrek n.t.b.") } else { &r.vertrek };
+            let mee = if mee.is_empty() { vertaal(en, "nog plek").to_string() } else { mee.join(", ") };
+            t += &format!(" 🚗 {} ({vertrek}): {mee}.", r.username);
         }
         t += &format!(" {}/{id}", crate::prik::url_onthouden(app));
         tracing::info!("team calendar: reminder for skirm {id}");
@@ -621,18 +627,23 @@ async fn api_status(State(app): State<Arc<App>>, Auth(u): Auth, Path(id): Path<i
             Some(v) => tokio::task::spawn_blocking(move || kaartpakket_klaarzetten(&app2, &v)).await.ok().flatten(),
             None => None,
         };
-        let mut t = format!("📅 Skirm bevestigd: {} bij {} ({}).", s.titel, s.locatie, wanneer(&s));
+        let en = app.cfg.en();
+        let mut t = vertaalf(en, "📅 Skirm bevestigd: {} bij {} ({}).", &[&s.titel, &s.locatie, &wanneer(en, &s)]);
         if let Some(p) = s.prijs {
-            t += &format!(" Entree €{p:.2}.");
+            t += " ";
+            t += &vertaalf(en, "Entree €{}.", &[&format!("{p:.2}")]);
         }
-        t += &format!(" Meld je aan, regel de carpool en schrijf je in bij het veld: {}/{}", crate::prik::url_onthouden(&app), s.id);
+        t += " ";
+        t += &vertaalf(en, "Meld je aan, regel de carpool en schrijf je in bij het veld: {}/{}", &[&crate::prik::url_onthouden(&app), &s.id]);
         if let Some(p) = &pakket {
-            t += &format!(" Kaartpakket {p} staat klaar in Data Package Manager.");
+            t += " ";
+            t += &vertaalf(en, "Kaartpakket {} staat klaar in Data Package Manager.", &[p]);
         }
         chat_iedereen(&app, t);
         gemeld = serde_json::json!({"chat": true, "kaartpakket": pakket});
     } else if v.melden && v.status == "afgelast" && s.status == "bevestigd" {
-        chat_iedereen(&app, format!("🚫 Afgelast: {} bij {} ({}).", s.titel, s.locatie, wanneer(&s)));
+        let en = app.cfg.en();
+        chat_iedereen(&app, vertaalf(en, "🚫 Afgelast: {} bij {} ({}).", &[&s.titel, &s.locatie, &wanneer(en, &s)]));
         gemeld = serde_json::json!({"chat": true});
     }
     Json(serde_json::json!({"ok": true, "gemeld": gemeld})).into_response()
@@ -795,6 +806,8 @@ mod tests {
         let mut cfg = skirmtak_api::Config::default();
         cfg.data_dir = dir.clone();
         cfg.mumble.enabled = false;
+        // de prikpagina hieronder heeft geen Accept-Language en volgt dan de taal van de server
+        cfg.language = "nl".into();
         let db = crate::db::Db::memory();
         db.met(|c| c.execute_batch(SCHEMA)).unwrap();
         db.add_user("baas", "geheim123", "admin", &["*".into()]).unwrap();
@@ -924,5 +937,14 @@ mod tests {
         assert_eq!(lokaal(utc("2027-01-10T12:00")), utc("2027-01-10T13:00"));
         assert_eq!(lokaal(utc("2027-07-10T12:00")), utc("2027-07-10T14:00"));
         assert_eq!(zoek_datum("Kerst skirm| Zondag 20-12-2026"), NaiveDate::from_ymd_opt(2026, 12, 20));
+    }
+
+    /// Chatmelding in beide talen (`language`).
+    #[test]
+    fn melding_in_beide_talen() {
+        let s = Skirm { titel: "Open skirm".into(), locatie: "Gladiator Sports".into(), start: "2027-01-31T10:00".into(), eind: Some("2027-01-31T16:00".into()), ..Default::default() };
+        let tekst = |en: bool| vertaalf(en, "🚫 Afgelast: {} bij {} ({}).", &[&s.titel, &s.locatie, &wanneer(en, &s)]);
+        assert_eq!(tekst(true), "🚫 Cancelled: Open skirm at Gladiator Sports (Sunday 31 Jan 10:00-16:00).");
+        assert_eq!(tekst(false), "🚫 Afgelast: Open skirm bij Gladiator Sports (zondag 31-1 10:00-16:00).");
     }
 }

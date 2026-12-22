@@ -8,6 +8,7 @@
 //! uit `kaarten/velden.geojson` is er een basiskit met grens (als die bekend is) en luchtfoto.
 
 use crate::cot::esc;
+use skirmtak_api::i18n::{vertaal, vertaalf};
 use skirmtak_api::{KaartKit, Luchtfoto};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -90,11 +91,13 @@ pub struct Kaarten {
     pub kits: Vec<Kit>,
     dir: PathBuf,
     voortgang: Mutex<HashMap<String, Luchtfoto>>,
+    /// Teksten in de pakketten (naam, mappen, LEESMIJ) in het Engels (`language` van de server).
+    en: bool,
 }
 
 impl Kaarten {
-    pub fn new(data_dir: &Path) -> Arc<Kaarten> {
-        Arc::new(Kaarten { kits: laad_kits(), dir: data_dir.join("kaarten"), voortgang: Mutex::default() })
+    pub fn new(data_dir: &Path, en: bool) -> Arc<Kaarten> {
+        Arc::new(Kaarten { kits: laad_kits(&data_dir.join("velden"), en), dir: data_dir.join("kaarten"), voortgang: Mutex::default(), en })
     }
 
     pub fn kit(&self, slug: &str) -> Option<&Kit> {
@@ -128,7 +131,7 @@ impl Kaarten {
                     min_zoom: k.min_zoom,
                     max_zoom: k.max_zoom,
                     luchtfoto: l,
-                    gepubliceerd: gepubliceerd(&pakket_naam(k)),
+                    gepubliceerd: gepubliceerd(&pakket_naam(k, self.en)),
                 }
             })
             .collect()
@@ -182,7 +185,7 @@ impl Kaarten {
     pub fn pakket(&self, slug: &str) -> anyhow::Result<(String, Vec<u8>)> {
         let k = self.kit(slug).ok_or_else(|| anyhow::anyhow!("onbekend veld {slug}"))?;
         let mbtiles = std::fs::read(self.mbtiles_pad(slug)).ok();
-        Ok((pakket_naam(k), bouw_pakket(k, mbtiles.as_deref())?))
+        Ok((pakket_naam(k, self.en), bouw_pakket(k, mbtiles.as_deref(), self.en)?))
     }
 
     /// GeoJSON met de objecten (voor de kaart in de webapp).
@@ -192,36 +195,54 @@ impl Kaarten {
     }
 }
 
-pub fn pakket_naam(k: &Kit) -> String {
-    format!("kaart-{}.zip", k.slug)
+pub fn pakket_naam(k: &Kit, en: bool) -> String {
+    vertaalf(en, "kaart-{}.zip", &[&k.slug])
 }
 
-fn laad_kits() -> Vec<Kit> {
+/// Bestand van een veldkit: eerst `<data_dir>/velden/<slug>/` (eigen velden van dit team, zonder opnieuw te
+/// bouwen), dan de ingebouwde `kaarten/velden/<slug>/`. Zo kan een team ook alleen een veldkaart.png toevoegen
+/// aan een ingebouwd veld.
+fn kit_bestand(eigen: &Path, slug: &str, bestand: &str) -> Option<Vec<u8>> {
+    if bestand.contains("..") || bestand.starts_with('/') {
+        return None;
+    }
+    std::fs::read(eigen.join(slug).join(bestand)).ok().or_else(|| Bestanden::get(&format!("velden/{slug}/{bestand}")).map(|b| b.data.into_owned()))
+}
+
+fn laad_kits(eigen: &Path, en: bool) -> Vec<Kit> {
     let mut kits = vec![];
     let mut vervangt = vec![];
-    // volledige veldkits
+    // volledige veldkits: ingebouwd en eigen (map met een veld.toml)
     let mut slugs: Vec<String> = Bestanden::iter()
         .filter_map(|p| p.strip_prefix("velden/").and_then(|r| r.strip_suffix("/veld.toml")).map(str::to_string))
         .collect();
+    if let Ok(rd) = std::fs::read_dir(eigen) {
+        for e in rd.flatten() {
+            let slug = e.file_name().to_string_lossy().to_string();
+            if e.path().join("veld.toml").is_file() && !slug.starts_with('.') && !slugs.contains(&slug) {
+                slugs.push(slug);
+            }
+        }
+    }
     slugs.sort();
     for slug in slugs {
-        let Some(f) = Bestanden::get(&format!("velden/{slug}/veld.toml")) else { continue };
-        let v: VeldToml = match toml::from_str(&String::from_utf8_lossy(&f.data)) {
+        let Some(f) = kit_bestand(eigen, &slug, "veld.toml") else { continue };
+        let v: VeldToml = match toml::from_str(&String::from_utf8_lossy(&f)) {
             Ok(v) => v,
             Err(e) => {
                 tracing::error!("field kit {slug}: {e}");
                 continue;
             }
         };
-        let overlay = v.overlay.clone().and_then(|o| Bestanden::get(&format!("velden/{slug}/{}", o.bestand)).map(|b| (o, b.data.into_owned())));
+        let overlay = v.overlay.clone().and_then(|o| kit_bestand(eigen, &slug, &o.bestand).map(|b| (o, b)));
         let objecten = v
             .objecten
             .as_ref()
-            .and_then(|o| Bestanden::get(&format!("velden/{slug}/{}", o.bestand)))
-            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b.data).ok())
+            .and_then(|o| kit_bestand(eigen, &slug, &o.bestand))
+            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
             .and_then(|g| g["features"].as_array().cloned())
             .unwrap_or_default();
-        let mut bronnen = vec!["Luchtfoto: Kadaster / Beeldmateriaal.nl (PDOK, CC BY 4.0).".to_string()];
+        let mut bronnen = vec![vertaal(en, "Luchtfoto: Kadaster / Beeldmateriaal.nl (PDOK, CC BY 4.0).").to_string()];
         bronnen.extend(v.overlay.iter().map(|o| o.bron.clone()).filter(|b| !b.is_empty()));
         bronnen.extend(v.objecten.iter().map(|o| o.bron.clone()).filter(|b| !b.is_empty()));
         if let Some(id) = &v.id {
@@ -270,10 +291,10 @@ fn laad_kits() -> Vec<Kit> {
                     ring.iter().map(|p| p.0).fold(f64::MIN, f64::max) + m,
                     ring.iter().map(|p| p.1).fold(f64::MIN, f64::max) + m * 0.6,
                 ];
-                objecten.push(serde_json::json!({"type": "Feature", "geometry": g["geometry"], "properties": {"naam": format!("Veldgrens {naam}"), "soort": "grens"}}));
+                objecten.push(serde_json::json!({"type": "Feature", "geometry": g["geometry"], "properties": {"naam": vertaalf(en, "Veldgrens {}", &[&naam]), "soort": "grens"}}));
             }
         }
-        objecten.push(serde_json::json!({"type": "Feature", "geometry": f["geometry"], "properties": {"naam": format!("{naam} (adres)"), "soort": "object"}}));
+        objecten.push(serde_json::json!({"type": "Feature", "geometry": f["geometry"], "properties": {"naam": vertaalf(en, "{} (adres)", &[&naam]), "soort": "object"}}));
         kits.push(Kit {
             slug: id.replace('_', "-"),
             naam: naam.to_string(),
@@ -286,8 +307,8 @@ fn laad_kits() -> Vec<Kit> {
             overlay: None,
             objecten,
             bronnen: vec![
-                "Luchtfoto: Kadaster / Beeldmateriaal.nl (PDOK, CC BY 4.0).".into(),
-                "Veldgrens © OpenStreetMap-bijdragers (ODbL); adrespunt PDOK Locatieserver (BAG).".into(),
+                vertaal(en, "Luchtfoto: Kadaster / Beeldmateriaal.nl (PDOK, CC BY 4.0).").into(),
+                vertaal(en, "Veldgrens © OpenStreetMap-bijdragers (ODbL); adrespunt PDOK Locatieserver (BAG).").into(),
             ],
             volledig: false,
         });
@@ -297,9 +318,9 @@ fn laad_kits() -> Vec<Kit> {
 
 // ---------------- pakket ----------------
 
-fn bouw_pakket(k: &Kit, mbtiles: Option<&[u8]>) -> anyhow::Result<Vec<u8>> {
+fn bouw_pakket(k: &Kit, mbtiles: Option<&[u8]>, en: bool) -> anyhow::Result<Vec<u8>> {
     let mut files: Vec<(String, Vec<u8>, &str)> = vec![]; // (pad, inhoud, soort)
-    files.push((format!("{}/{}-objecten.kml", k.slug, k.slug), kml(k).into_bytes(), "kml"));
+    files.push((format!("{}/{}-objecten.kml", k.slug, k.slug), kml(k, en).into_bytes(), "kml"));
     if let Some((o, png)) = &k.overlay {
         files.push((format!("{}/{}-veldkaart.kmz", k.slug, k.slug), kmz(k, o, png)?, "kmz"));
     }
@@ -311,7 +332,7 @@ fn bouw_pakket(k: &Kit, mbtiles: Option<&[u8]>) -> anyhow::Result<Vec<u8>> {
             files.push((format!("mapsources/{b}"), f.data.into_owned(), "xml"));
         }
     }
-    files.push((format!("{}/LEESMIJ.txt", k.slug), leesmij(k, mbtiles.is_some()).into_bytes(), "ignore"));
+    files.push((format!("{}/LEESMIJ.txt", k.slug), leesmij(k, mbtiles.is_some(), en).into_bytes(), "ignore"));
 
     let contents: String = files
         .iter()
@@ -324,7 +345,7 @@ fn bouw_pakket(k: &Kit, mbtiles: Option<&[u8]>) -> anyhow::Result<Vec<u8>> {
     let manifest = format!(
         r#"<MissionPackageManifest version="2"><Configuration><Parameter name="uid" value="{uid}"/><Parameter name="name" value="{name}"/><Parameter name="onReceiveImport" value="true"/><Parameter name="onReceiveDelete" value="false"/></Configuration><Contents>{contents}</Contents></MissionPackageManifest>"#,
         uid = esc(&k.uid),
-        name = esc(&format!("Kaart {}", k.naam))
+        name = esc(&vertaalf(en, "Kaart {}", &[&k.naam]))
     );
     let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     // MBTiles en PNG zijn al gecomprimeerd: opslaan zonder deflate
@@ -339,24 +360,25 @@ fn bouw_pakket(k: &Kit, mbtiles: Option<&[u8]>) -> anyhow::Result<Vec<u8>> {
     Ok(z.finish()?.into_inner())
 }
 
-fn leesmij(k: &Kit, luchtfoto: bool) -> String {
-    let mut s = format!("Kaartpakket {} ({})\nGemaakt door SkirmTAK.\n\n", k.naam, k.plaats);
+fn leesmij(k: &Kit, luchtfoto: bool, en: bool) -> String {
+    let mut s = vertaalf(en, "Kaartpakket {} ({})\nGemaakt door SkirmTAK.\n\n", &[&k.naam, &k.plaats]);
     if !k.info.is_empty() {
         s.push_str(&k.info);
         s.push_str("\n\n");
     }
-    s.push_str("Inhoud:\n");
-    s.push_str("- objecten.kml: veldgrens, objecten en spawns (Overlay Manager)\n");
+    s.push_str(vertaal(en, "Inhoud:\n"));
+    s.push_str(vertaal(en, "- objecten.kml: veldgrens, objecten en spawns (Overlay Manager)\n"));
     if k.overlay.is_some() {
-        s.push_str("- veldkaart.kmz: de geprinte veldkaart over de kaart (Overlay Manager → transparantie instelbaar)\n");
+        s.push_str(vertaal(en, "- veldkaart.kmz: de geprinte veldkaart over de kaart (Overlay Manager → transparantie instelbaar)\n"));
     }
     if luchtfoto {
-        s.push_str(&format!(
+        s.push_str(&vertaalf(
+            en,
             "- imagery/*.mbtiles: offline luchtfoto (zoom {}-{}). Staat hij niet onder de kaartlagen, kopieer hem dan naar atak/imagery/mobile/ en herstart ATAK.\n",
-            k.min_zoom, k.max_zoom
+            &[&k.min_zoom, &k.max_zoom],
         ));
     }
-    s.push_str("- mapsources/*.xml: PDOK-lagen (luchtfoto 8 cm, BRT, BGT) voor online gebruik\n\nBronnen:\n");
+    s.push_str(vertaal(en, "- mapsources/*.xml: PDOK-lagen (luchtfoto 8 cm, BRT, BGT) voor online gebruik\n\nBronnen:\n"));
     for b in &k.bronnen {
         s.push_str(&format!("- {b}\n"));
     }
@@ -374,7 +396,7 @@ fn stijl(soort: &str) -> (&'static str, &'static str) {
     }
 }
 
-fn kml(k: &Kit) -> String {
+fn kml(k: &Kit, en: bool) -> String {
     let mut mappen: Vec<(&str, String)> = vec![("Spawns", String::new()), ("Objecten", String::new()), ("Safe zone", String::new()), ("Gebied", String::new())];
     for o in &k.objecten {
         let p = &o["properties"];
@@ -408,11 +430,11 @@ fn kml(k: &Kit) -> String {
     let folders: String = mappen
         .into_iter()
         .filter(|m| !m.1.is_empty())
-        .map(|(n, inhoud)| format!("<Folder><name>{n}</name>{inhoud}</Folder>"))
+        .map(|(n, inhoud)| format!("<Folder><name>{}</name>{inhoud}</Folder>", vertaal(en, n)))
         .collect();
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>{}</name><description>{}</description>{folders}</Document></kml>"#,
-        esc(&format!("{} – objecten", k.naam)),
+        esc(&vertaalf(en, "{} – objecten", &[&k.naam])),
         esc(&k.bronnen.join(" "))
     )
 }
@@ -524,7 +546,7 @@ mod tests {
 
     #[test]
     fn kits_en_pakket() {
-        let kits = laad_kits();
+        let kits = laad_kits(Path::new("/bestaat-niet"), false);
         let ba = kits.iter().find(|k| k.slug == "balls-and-arrows-lelystad").expect("B&A field kit");
         assert!(ba.volledig);
         // de geprinte veldkaart staat niet in git (auteursrecht van het veld); zonder bestand geen overlay
@@ -533,7 +555,7 @@ mod tests {
         assert!(ba.objecten.len() > 40);
         assert!(!kits.iter().any(|k| k.slug == "ba-lelystad"), "basiskit vervangen door volledige kit");
         assert!(kits.len() > 20);
-        let zip = bouw_pakket(ba, None).unwrap();
+        let zip = bouw_pakket(ba, None, false).unwrap();
         let mut a = zip::ZipArchive::new(std::io::Cursor::new(zip)).unwrap();
         let namen: Vec<String> = (0..a.len()).map(|i| a.by_index(i).unwrap().name().to_string()).collect();
         assert!(namen.contains(&"MANIFEST/manifest.xml".to_string()));
@@ -554,10 +576,38 @@ mod tests {
     }
 
     #[test]
+    fn eigen_velden_uit_data_dir() {
+        let t = tempfile::tempdir().unwrap();
+        let eigen = t.path().join("velden");
+        // een eigen veld, alleen in de datamap
+        std::fs::create_dir_all(eigen.join("mijn-veld")).unwrap();
+        std::fs::write(
+            eigen.join("mijn-veld/veld.toml"),
+            "naam = \"Mijn veld\"\nplaats = \"Ergens\"\nuid = \"test-veld\"\nbbox = [5.0, 52.0, 5.01, 52.01]\nmin_zoom = 14\nmax_zoom = 18\n[objecten]\nbestand = \"objecten.geojson\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            eigen.join("mijn-veld/objecten.geojson"),
+            r#"{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[5.005,52.005]},"properties":{"naam":"Vlag A","soort":"doel"}}]}"#,
+        )
+        .unwrap();
+        // alleen een veldkaart bij een ingebouwd veld
+        std::fs::create_dir_all(eigen.join("balls-and-arrows-lelystad")).unwrap();
+        std::fs::write(eigen.join("balls-and-arrows-lelystad/veldkaart.png"), b"\x89PNG test").unwrap();
+        let kits = laad_kits(&eigen, false);
+        let m = kits.iter().find(|k| k.slug == "mijn-veld").expect("eigen veld");
+        assert!(m.volledig && m.objecten.len() == 1 && m.naam == "Mijn veld");
+        let ba = kits.iter().find(|k| k.slug == "balls-and-arrows-lelystad").unwrap();
+        assert_eq!(ba.overlay.as_ref().map(|o| o.1.as_slice()), Some(&b"\x89PNG test"[..]));
+        assert!(ba.objecten.len() > 40, "objecten blijven uit de ingebouwde kit komen");
+        assert!(kit_bestand(&eigen, "mijn-veld", "../mijn-veld/veld.toml").is_none());
+    }
+
+    #[test]
     fn tegelrekenwerk() {
         // Lelystad op zoom 17 (zelfde formule als slippy-map-tegels van OSM/PDOK)
         assert_eq!(tegel(5.5287, 52.5290, 17), (67548, 42980));
-        let k = laad_kits().into_iter().find(|k| k.slug == "balls-and-arrows-lelystad").unwrap();
+        let k = laad_kits(Path::new("/bestaat-niet"), false).into_iter().find(|k| k.slug == "balls-and-arrows-lelystad").unwrap();
         let n = tegels(&k).len();
         assert!((500..2500).contains(&n), "{n} tegels");
     }

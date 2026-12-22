@@ -38,6 +38,7 @@ use anyhow::Context;
 use axum::Router;
 use clap::{Parser, Subcommand};
 use config::{enabled, Config, Paths};
+use skirmtak_api::i18n::vertaalf;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -127,7 +128,7 @@ enum UserCmd {
     /// Add a user (password is prompted for or taken from --password / SKIRMTAK_PASSWORD).
     Add {
         username: String,
-        /// user, admin or kijker (viewer: read-only access to the web app)
+        /// user, admin or viewer (read-only access to the web app; also accepted as "kijker")
         #[arg(long, default_value = "user")]
         role: String,
         /// Groups, comma-separated (empty = __ANON__, * = all).
@@ -202,7 +203,7 @@ fn main() -> anyhow::Result<()> {
     std::fs::create_dir_all(&cfg.data_dir).with_context(|| format!("data directory {}", cfg.data_dir.display()))?;
     let db = db::Db::open(&cfg.db_path())?;
 
-    match cli.cmd {
+    let r = match cli.cmd {
         None | Some(Cmd::Serve) => serve(cfg, cli.config, db),
         Some(Cmd::Init { .. }) => unreachable!(),
         Some(Cmd::User(u)) => {
@@ -265,7 +266,7 @@ fn main() -> anyhow::Result<()> {
             Ok(())
         }
         Some(Cmd::Kaart(k)) => {
-            let kaarten = veldkit::Kaarten::new(&cfg.data_dir);
+            let kaarten = veldkit::Kaarten::new(&cfg.data_dir, cfg.en());
             match k {
                 KaartCmd::Lijst => {
                     for k in kaarten.overzicht(|_| None) {
@@ -291,6 +292,19 @@ fn main() -> anyhow::Result<()> {
             }
             Ok(())
         }
+    };
+    r.map_err(cli_fout)
+}
+
+/// De CLI is Engels: Nederlandse foutmeldingen uit `db.rs`/`veldkit.rs` (sleutels van de vertaaltabel) vertalen.
+fn cli_fout(e: anyhow::Error) -> anyhow::Error {
+    let tekst = e.to_string();
+    if let Some(veld) = tekst.strip_prefix("onbekend veld ") {
+        return anyhow::anyhow!(vertaalf(true, "onbekend veld {}", &[&veld]));
+    }
+    match skirmtak_api::i18n::vertaal_tekst(true, &tekst) {
+        Some(en) => anyhow::anyhow!(en),
+        None => e,
     }
 }
 
@@ -310,7 +324,7 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
         .then(|| {
             // zenden: wie in Mumble in het PMR-kanaal praat, gaat de portofoon in
             let zend = (cfg.pmr.enabled && !cfg.pmr.tx.trim().is_empty() && cfg.pmr.channels.len() == 1).then(|| cfg.pmr.channels[0]);
-            mumble::Mumble::met_zender(cfg.mumble.clone(), db.clone(), &pmr_kanalen, zend)
+            mumble::Mumble::met_zender(cfg.mumble.clone(), db.clone(), &pmr_kanalen, zend, cfg.en())
         });
     db.met(|c| c.execute_batch(team::SCHEMA))?;
     db.met(|c| c.execute_batch(prik::SCHEMA))?;
@@ -327,8 +341,8 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
         restart_needed: AtomicBool::new(false),
         restart: Notify::new(),
         pmr: pmr::Pmr::new(&cfg_clone),
-        mesh: mesh::Mesh::new(&cfg_clone.meshtastic, &cfg_clone.data_dir),
-        kaarten: veldkit::Kaarten::new(&cfg_clone.data_dir),
+        mesh: mesh::Mesh::new(&cfg_clone.meshtastic, &cfg_clone.data_dir, cfg_clone.en()),
+        kaarten: veldkit::Kaarten::new(&cfg_clone.data_dir, cfg_clone.en()),
         mumble,
         setup_code,
         events: events::Events::new(&cfg_clone.hostname),

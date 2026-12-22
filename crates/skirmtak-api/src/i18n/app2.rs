@@ -260,4 +260,9 @@ pub const T: &[(&str, &str)] = &[
     // bovenbalk
     ("👁 kijken", "👁 viewer"),
     ("Je kunt alles bekijken, maar niets wijzigen.", "You can view everything, but not change anything."),
+    ("taal voor telefoons en Mumble", "language for phones and Mumble"),
+    (
+        "Teksten die de server zelf naar telefoons en Mumble stuurt: chat, kanaalnamen, namen van data packages",
+        "Texts the server itself sends to phones and Mumble: chat, channel names, data package names",
+    ),
 ];

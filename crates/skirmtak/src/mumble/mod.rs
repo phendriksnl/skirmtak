@@ -12,6 +12,7 @@ pub mod proto;
 
 use crate::db::Db;
 use crate::pmr::Audio;
+use skirmtak_api::i18n::{vertaal, vertaalf};
 use skirmtak_api::{MumbleGebruiker, MumbleKanaal, MumbleStatus};
 use prost::Message;
 use proto::*;
@@ -109,6 +110,8 @@ pub struct Mumble {
     zend: Option<std::sync::mpsc::Sender<ZendPakket>>,
     zend_rx: Mutex<Option<std::sync::mpsc::Receiver<ZendPakket>>>,
     stemmen: broadcast::Sender<Stem>,
+    /// Teksten voor de clients (kanalen, meldingen) in het Engels (`language` van de server).
+    en: bool,
 }
 
 fn mag_in(s: &Sessie, k: &Kanaal) -> bool {
@@ -136,12 +139,20 @@ fn pmr_mhz(ch: u8) -> f64 {
 
 impl Mumble {
     /// `pmr_kanalen`: de PMR-kanalen die de ontvanger aanbiedt (leeg = geen PMR in Mumble).
-    pub fn new(cfg: skirmtak_api::Mumble, db: Db, pmr_kanalen: &[u8]) -> Arc<Mumble> {
-        Self::met_zender(cfg, db, pmr_kanalen, None)
+    pub fn new(cfg: skirmtak_api::Mumble, db: Db, pmr_kanalen: &[u8], en: bool) -> Arc<Mumble> {
+        Self::met_zender(cfg, db, pmr_kanalen, None, en)
     }
 
     /// Zoals `new`, en in PMR-kanaal `zend` gaat wat je zegt de portofoon in (zie `zend_ontvanger`).
-    pub fn met_zender(cfg: skirmtak_api::Mumble, db: Db, pmr_kanalen: &[u8], zend: Option<u8>) -> Arc<Mumble> {
+    /// Ingebouwde standaardteksten (kanaal "Algemeen", het welkomstbericht) volgen `en`; zelf ingestelde niet.
+    pub fn met_zender(mut cfg: skirmtak_api::Mumble, db: Db, pmr_kanalen: &[u8], zend: Option<u8>, en: bool) -> Arc<Mumble> {
+        let standaard = skirmtak_api::Mumble::default();
+        if cfg.welcome == standaard.welcome {
+            cfg.welcome = vertaal(en, "Welkom bij SkirmTAK. Kies je teamkanaal; onder PMR446 hoor je de portofoons live mee.").to_string();
+        }
+        for k in cfg.kanalen.iter_mut().filter(|k| *k == "Algemeen") {
+            *k = vertaal(en, "Algemeen").to_string();
+        }
         let mut st = State { volgende: 1, ..Default::default() };
         let mut id = 0;
         let mut nieuw = |st: &mut State, parent: Option<u32>, naam: &str, beschrijving: String, toegang: Toegang, positie: i32| {
@@ -155,26 +166,26 @@ impl Mumble {
             nieuw(&mut st, Some(0), k, String::new(), Toegang::Iedereen, i as i32);
         }
         if cfg.commandopost {
-            nieuw(&mut st, Some(0), "Commandopost", "Alleen beheerders en groep *".into(), Toegang::Beheer, 50);
+            nieuw(&mut st, Some(0), vertaal(en, "Commandopost"), vertaal(en, "Alleen beheerders en groep *").into(), Toegang::Beheer, 50);
         }
         if cfg.groep_kanalen {
             let groepen: BTreeSet<String> =
                 db.users().into_iter().flat_map(|u| u.groups).filter(|g| g != "*" && g != "__ANON__" && !g.is_empty()).collect();
             for g in groepen {
-                nieuw(&mut st, Some(0), &format!("Team {g}"), format!("Alleen groep {g} (en *)"), Toegang::Groep(g.clone()), 100);
+                nieuw(&mut st, Some(0), &format!("Team {g}"), vertaalf(en, "Alleen groep {} (en *)", &[&g]), Toegang::Groep(g.clone()), 100);
             }
         }
         if cfg.pmr_kanalen && !pmr_kanalen.is_empty() {
-            let ouder = nieuw(&mut st, Some(0), "PMR446", "Live portofoonverkeer van de PMR-ontvanger (alleen luisteren)".into(), Toegang::Iedereen, 200);
+            let ouder = nieuw(&mut st, Some(0), "PMR446", vertaal(en, "Live portofoonverkeer van de PMR-ontvanger (alleen luisteren)").into(), Toegang::Iedereen, 200);
             for &ch in pmr_kanalen {
                 let k = nieuw(
                     &mut st,
                     Some(ouder),
                     &format!("PMR {ch}"),
                     if Some(ch) == zend {
-                        format!("PMR446 kanaal {ch} ({:.5} MHz), live van de portofoon. Praten (push-to-talk) = uitzenden op de portofoon.", pmr_mhz(ch))
+                        vertaalf(en, "PMR446 kanaal {} ({} MHz), live van de portofoon. Praten (push-to-talk) = uitzenden op de portofoon.", &[&ch, &format!("{:.5}", pmr_mhz(ch))])
                     } else {
-                        format!("PMR446 kanaal {ch} ({:.5} MHz), live van de SDR. Alleen luisteren.", pmr_mhz(ch))
+                        vertaalf(en, "PMR446 kanaal {} ({} MHz), live van de SDR. Alleen luisteren.", &[&ch, &format!("{:.5}", pmr_mhz(ch))])
                     },
                     Toegang::Pmr(ch),
                     ch as i32,
@@ -211,7 +222,7 @@ impl Mumble {
             None => (None, None),
         };
         let (stemmen, _) = broadcast::channel(512);
-        Arc::new(Mumble { cfg, db, state: Mutex::new(st), zend: ztx, zend_rx: Mutex::new(zrx), stemmen })
+        Arc::new(Mumble { cfg, db, state: Mutex::new(st), zend: ztx, zend_rx: Mutex::new(zrx), stemmen, en })
     }
 
     /// Spraak uit het zendkanaal (één keer op te halen, door de PMR-zender).
@@ -263,7 +274,7 @@ impl Mumble {
         }
     }
 
-    fn user_state(st: &State, id: u32) -> Option<UserState> {
+    fn user_state(st: &State, id: u32, en: bool) -> Option<UserState> {
         let s = st.sessies.get(&id)?;
         let pmr = st.kanalen.iter().find(|k| k.id == s.kanaal).is_some_and(|k| matches!(k.toegang, Toegang::Pmr(_)) && !k.zend);
         Some(UserState {
@@ -275,8 +286,8 @@ impl Mumble {
             // in een PMR-kanaal praten alleen de bots; kijkers praten nergens
             suppress: Some((pmr || s.kijker) && s.tx.is_some()),
             comment: match (&s.virtueel, s.tx.is_none()) {
-                (Some(n), _) => Some(format!("Via de federatie, van {n}")),
-                (None, true) => Some("Live PMR446 van de SDR-ontvanger van SkirmTAK".to_string()),
+                (Some(n), _) => Some(vertaalf(en, "Via de federatie, van {}", &[n])),
+                (None, true) => Some(vertaal(en, "Live PMR446 van de SDR-ontvanger van SkirmTAK").to_string()),
                 _ => None,
             },
             listening_channel_add: s.luistert.iter().copied().collect(),
@@ -364,7 +375,7 @@ impl Mumble {
             tracing::warn!("Mumble {peer}: login as {naam:?} rejected");
             stuur(msg(
                 t::REJECT,
-                &Reject { r#type: Some(3), reason: Some("Onbekende gebruiker of fout wachtwoord. Gebruik je SkirmTAK-callsign en -wachtwoord.".into()) },
+                &Reject { r#type: Some(3), reason: Some(vertaal(self.en, "Onbekende gebruiker of fout wachtwoord. Gebruik je SkirmTAK-callsign en -wachtwoord.").into()) },
             ));
             drop(tx);
             let _ = schrijver.await;
@@ -386,7 +397,7 @@ impl Mumble {
         let oud: Vec<u32> = st.sessies.iter().filter(|(_, s)| s.tx.is_some() && s.naam == user.username).map(|(i, _)| *i).collect();
         for o in oud {
             st.sessies.remove(&o);
-            let m: Arc<[u8]> = Arc::from(msg(t::USER_REMOVE, &UserRemove { session: o, actor: None, reason: Some("opnieuw verbonden".into()) }));
+            let m: Arc<[u8]> = Arc::from(msg(t::USER_REMOVE, &UserRemove { session: o, actor: None, reason: Some(vertaal(self.en, "opnieuw verbonden").into()) }));
             Self::naar_iedereen(&st, &m);
         }
         // kanalen voor nieuwe groepen
@@ -394,7 +405,7 @@ impl Mumble {
             for g in user.groups.iter().filter(|g| *g != "*" && *g != "__ANON__") {
                 if !st.kanalen.iter().any(|k| k.toegang == Toegang::Groep(g.clone())) {
                     let id = st.kanalen.iter().map(|k| k.id).max().unwrap_or(0) + 1;
-                    let k = Kanaal { id, parent: Some(0), naam: format!("Team {g}"), beschrijving: format!("Alleen groep {g} (en *)"), toegang: Toegang::Groep(g.clone()), positie: 100, zend: false, spiegel: None };
+                    let k = Kanaal { id, parent: Some(0), naam: format!("Team {g}"), beschrijving: vertaalf(self.en, "Alleen groep {} (en *)", &[g]), toegang: Toegang::Groep(g.clone()), positie: 100, zend: false, spiegel: None };
                     let m: Arc<[u8]> = Arc::from(msg(t::CHANNEL_STATE, &Self::channel_state(&k)));
                     Self::naar_iedereen(&st, &m);
                     st.kanalen.push(k);
@@ -410,7 +421,7 @@ impl Mumble {
             uit.extend(msg(t::CHANNEL_STATE, &Self::channel_state(k)));
         }
         for s in st.sessies.keys() {
-            if let Some(u) = Self::user_state(&st, *s) {
+            if let Some(u) = Self::user_state(&st, *s, self.en) {
                 uit.extend(msg(t::USER_STATE, &u));
             }
         }
@@ -434,7 +445,7 @@ impl Mumble {
                 spraak_weg: Default::default(),
             },
         );
-        if let Some(u) = Self::user_state(&st, id) {
+        if let Some(u) = Self::user_state(&st, id, self.en) {
             let m: Arc<[u8]> = Arc::from(msg(t::USER_STATE, &u));
             Self::naar_iedereen(&st, &m);
         }
@@ -493,7 +504,7 @@ impl Mumble {
                     }
                 }
                 t::CHANNEL_STATE => {
-                    let p = PermissionDenied { r#type: Some(0), reason: Some("Kanalen worden door de server beheerd.".into()), ..Default::default() };
+                    let p = PermissionDenied { r#type: Some(0), reason: Some(vertaal(self.en, "Kanalen worden door de server beheerd.").into()), ..Default::default() };
                     let _ = tx.try_send(Arc::from(msg(t::PERMISSION_DENIED, &p)));
                 }
                 _ => {}
@@ -589,7 +600,7 @@ impl Mumble {
     fn user_state_van_client(&self, id: u32, u: UserState) {
         let mut st = self.state.lock().unwrap();
         if u.session.is_some_and(|s| s != id) {
-            Self::weiger(&st, id, 0, perm::ENTER, "Je kunt alleen jezelf verplaatsen.");
+            Self::weiger(&st, id, 0, perm::ENTER, vertaal(self.en, "Je kunt alleen jezelf verplaatsen."));
             return;
         }
         let mut gewijzigd = false;
@@ -606,7 +617,7 @@ impl Mumble {
                     gewijzigd = true;
                 }
             } else {
-                Self::weiger(&st, id, k, perm::ENTER, "Dit kanaal is alleen voor die groep.");
+                Self::weiger(&st, id, k, perm::ENTER, vertaal(self.en, "Dit kanaal is alleen voor die groep."));
             }
         }
         let toegestaan: HashSet<u32> = {
@@ -637,7 +648,7 @@ impl Mumble {
             }
         }
         if gewijzigd {
-            if let Some(mut us) = Self::user_state(&st, id) {
+            if let Some(mut us) = Self::user_state(&st, id, self.en) {
                 us.actor = Some(id);
                 let m: Arc<[u8]> = Arc::from(msg(t::USER_STATE, &us));
                 Self::naar_iedereen(&st, &m);
@@ -715,13 +726,13 @@ impl Mumble {
                 }
                 return k.id;
             }
-            let k = Kanaal { id: volgende, parent: Some(parent), naam, beschrijving: format!("Via de federatie, van veldserver {node}"), toegang, positie, zend: false, spiegel: Some((node.to_string(), rid)) };
+            let k = Kanaal { id: volgende, parent: Some(parent), naam, beschrijving: vertaalf(self.en, "Via de federatie, van veldserver {}", &[&node]), toegang, positie, zend: false, spiegel: Some((node.to_string(), rid)) };
             volgende += 1;
             nieuw.push(k.clone());
             st.kanalen.push(k);
             volgende - 1
         };
-        let wortel = zoek_of_maak(&mut st, u32::MAX, 0, format!("Veld {node}"), Toegang::Iedereen, 300);
+        let wortel = zoek_of_maak(&mut st, u32::MAX, 0, vertaalf(self.en, "Veld {}", &[&node]), Toegang::Iedereen, 300);
         // ouders voor kinderen: in volgorde van de lijst (de veldserver stuurt ouders eerst)
         for k in lijst {
             let ouder = match k.parent {
@@ -745,7 +756,7 @@ impl Mumble {
         // spiegels die er niet meer zijn
         let houden: HashSet<u32> = map.values().copied().chain([wortel]).collect();
         let weg: Vec<u32> = st.kanalen.iter().filter(|k| k.spiegel.as_ref().is_some_and(|s| s.0 == node) && !houden.contains(&k.id)).map(|k| k.id).collect();
-        Self::kanalen_weg(&mut st, &weg);
+        Self::kanalen_weg(&mut st, &weg, self.en);
         for k in &nieuw {
             let m: Arc<[u8]> = Arc::from(msg(t::CHANNEL_STATE, &Self::channel_state(k)));
             Self::naar_iedereen(&st, &m);
@@ -763,10 +774,10 @@ impl Mumble {
             Self::naar_iedereen(&st, &m);
         }
         let weg: Vec<u32> = st.kanalen.iter().filter(|k| k.spiegel.as_ref().is_some_and(|s| s.0 == node)).map(|k| k.id).collect();
-        Self::kanalen_weg(&mut st, &weg);
+        Self::kanalen_weg(&mut st, &weg, self.en);
     }
 
-    fn kanalen_weg(st: &mut State, weg: &[u32]) {
+    fn kanalen_weg(st: &mut State, weg: &[u32], en: bool) {
         if weg.is_empty() {
             return;
         }
@@ -777,7 +788,7 @@ impl Mumble {
                 s.kanaal = 0;
                 s.luistert.retain(|k| !weg.contains(k));
             }
-            if let Some(u) = Self::user_state(st, i) {
+            if let Some(u) = Self::user_state(st, i, en) {
                 let m: Arc<[u8]> = Arc::from(msg(t::USER_STATE, &u));
                 Self::naar_iedereen(st, &m);
             }
@@ -815,7 +826,7 @@ impl Mumble {
             Some(i) => {
                 if st.sessies[&i].kanaal != kanaal {
                     st.sessies.get_mut(&i).unwrap().kanaal = kanaal;
-                    if let Some(u) = Self::user_state(&st, i) {
+                    if let Some(u) = Self::user_state(&st, i, self.en) {
                         let m: Arc<[u8]> = Arc::from(msg(t::USER_STATE, &u));
                         Self::naar_iedereen(&st, &m);
                     }
@@ -844,7 +855,7 @@ impl Mumble {
                         spraak_weg: Default::default(),
                     },
                 );
-                if let Some(u) = Self::user_state(&st, i) {
+                if let Some(u) = Self::user_state(&st, i, self.en) {
                     let m: Arc<[u8]> = Arc::from(msg(t::USER_STATE, &u));
                     Self::naar_iedereen(&st, &m);
                 }
@@ -1021,12 +1032,42 @@ mod tests {
         c
     }
 
+    /// Ingebouwde kanaalnamen en het welkomstbericht volgen `language`; zelf ingestelde namen blijven staan.
+    #[test]
+    fn kanalen_in_beide_talen() {
+        let namen = |en: bool, cfg: skirmtak_api::Mumble| {
+            let db = Db::memory();
+            db.add_user("viper", "geheim123", "user", &["Blauw".into()]).unwrap();
+            let m = Mumble::new(cfg, db, &[3], en);
+            let st = m.state.lock().unwrap();
+            let k: Vec<(String, String)> = st.kanalen.iter().map(|k| (k.naam.clone(), k.beschrijving.clone())).collect();
+            (k, m.cfg.welcome.clone())
+        };
+        let (en, welkom) = namen(true, Default::default());
+        for n in ["General", "Command post", "Team Blauw", "PMR446", "PMR 3"] {
+            assert!(en.iter().any(|k| k.0 == n), "{n} missing: {en:?}");
+        }
+        assert!(en.iter().any(|k| k.1 == "Group Blauw only (and *)"), "{en:?}");
+        assert!(welkom.starts_with("Welcome to SkirmTAK"));
+        let (nl, welkom) = namen(false, Default::default());
+        for n in ["Algemeen", "Commandopost", "Team Blauw"] {
+            assert!(nl.iter().any(|k| k.0 == n), "{n} ontbreekt: {nl:?}");
+        }
+        assert!(nl.iter().any(|k| k.1 == "Alleen groep Blauw (en *)"));
+        assert!(welkom.starts_with("Welkom bij SkirmTAK"));
+        // eigen kanaalnamen en eigen welkomsttekst worden niet vertaald
+        let eigen = skirmtak_api::Mumble { kanalen: vec!["Briefing".into(), "Kantine".into()], welcome: "Hoi!".into(), ..Default::default() };
+        let (en, welkom) = namen(true, eigen);
+        assert!(en.iter().any(|k| k.0 == "Kantine") && en.iter().any(|k| k.0 == "Briefing"));
+        assert_eq!(welkom, "Hoi!");
+    }
+
     fn server() -> Arc<Mumble> {
         let db = Db::memory();
         db.add_user("viper", "geheim123", "user", &["Blauw".into()]).unwrap();
         db.add_user("hawk", "geheim123", "user", &["Blauw".into()]).unwrap();
         db.add_user("wolf", "geheim123", "user", &["Rood".into()]).unwrap();
-        Mumble::new(skirmtak_api::Mumble::default(), db, &[3, 7])
+        Mumble::new(skirmtak_api::Mumble::default(), db, &[3, 7], false)
     }
 
     fn kanaal(m: &Arc<Mumble>, naam: &str) -> u32 {

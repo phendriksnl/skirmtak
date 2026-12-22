@@ -55,6 +55,16 @@ pub fn vertaal(en: bool, nl: &'static str) -> &'static str {
     }
 }
 
+/// Tekst die niet vast in de code staat (bijv. een foutmelding): de Engelse versie als `en` aan staat en hij
+/// precies in de tabel staat, anders `None`.
+pub fn vertaal_tekst(en: bool, nl: &str) -> Option<&'static str> {
+    if en {
+        TABEL.get(nl).copied()
+    } else {
+        None
+    }
+}
+
 /// Als `vertaal`, met invullingen.
 pub fn vertaalf(en: bool, nl: &'static str, args: &[&dyn Display]) -> String {
     vul(vertaal(en, nl), args)

@@ -232,4 +232,81 @@ pub const T: &[(&str, &str)] = &[
     ("fout", "error"),
     ("beeld ophalen…", "loading picture…"),
     ("▶ geluid aan", "▶ sound on"),
+    // ---------- teksten naar telefoons en Mumble (`language` van de server) ----------
+    // teamagenda in de chat
+    ("⏰ Morgen: {} bij {} ({}). Gaan: {}.", "⏰ Tomorrow: {} at {} ({}). Going: {}."),
+    ("vertrek n.t.b.", "departure TBD"),
+    ("nog plek", "seats available"),
+    ("📅 Skirm bevestigd: {} bij {} ({}).", "📅 Skirmish confirmed: {} at {} ({})."),
+    ("Entree €{}.", "Entry fee €{}."),
+    ("Meld je aan, regel de carpool en schrijf je in bij het veld: {}/{}", "Sign up, arrange the carpool and register with the field: {}/{}"),
+    ("Kaartpakket {} staat klaar in Data Package Manager.", "Map package {} is ready in Data Package Manager."),
+    ("🚫 Afgelast: {} bij {} ({}).", "🚫 Cancelled: {} at {} ({})."),
+    // inloggegevens voor een nieuwe speler
+    (
+        "Welkom bij SkirmTAK!\n\nATAK/iTAK: server {0}, poort {1}, SSL, \"enroll for client certificate\".\nGebruikersnaam: {2}\nWachtwoord: {3}\n\nOf scan de QR-code in ATAK (Network Preferences → Quick Connect).\nCallsign = gebruikersnaam in kleine letters.",
+        "Welcome to SkirmTAK!\n\nATAK/iTAK: server {0}, port {1}, SSL, \"enroll for client certificate\".\nUsername: {2}\nPassword: {3}\n\nOr scan the QR code in ATAK (Network Preferences → Quick Connect).\nCallsign = username in lowercase.",
+    ),
+    // data packages
+    ("skirmtak-inschrijven", "skirmtak-enrollment"),
+    ("skirmtak-profiel", "skirmtak-profile"),
+    ("profiel-{}.zip", "profile-{}.zip"),
+    ("kaart-{}.zip", "map-{}.zip"),
+    ("Kaart {}", "Map {}"),
+    ("{} – objecten", "{} – objects"),
+    ("Objecten", "Objects"),
+    ("Gebied", "Area"),
+    ("Veldgrens {}", "Field boundary {}"),
+    ("{} (adres)", "{} (address)"),
+    ("onbekend veld {}", "unknown field {}"),
+    ("Luchtfoto: Kadaster / Beeldmateriaal.nl (PDOK, CC BY 4.0).", "Aerial imagery: Kadaster / Beeldmateriaal.nl (PDOK, CC BY 4.0)."),
+    (
+        "Veldgrens © OpenStreetMap-bijdragers (ODbL); adrespunt PDOK Locatieserver (BAG).",
+        "Field boundary © OpenStreetMap contributors (ODbL); address point PDOK Locatieserver (BAG).",
+    ),
+    ("Kaartpakket {} ({})\nGemaakt door SkirmTAK.\n\n", "Map package {} ({})\nMade by SkirmTAK.\n\n"),
+    ("Inhoud:\n", "Contents:\n"),
+    ("- objecten.kml: veldgrens, objecten en spawns (Overlay Manager)\n", "- objecten.kml: field boundary, objects and spawns (Overlay Manager)\n"),
+    (
+        "- veldkaart.kmz: de geprinte veldkaart over de kaart (Overlay Manager → transparantie instelbaar)\n",
+        "- veldkaart.kmz: the printed field map on top of the map (Overlay Manager → adjustable transparency)\n",
+    ),
+    (
+        "- imagery/*.mbtiles: offline luchtfoto (zoom {}-{}). Staat hij niet onder de kaartlagen, kopieer hem dan naar atak/imagery/mobile/ en herstart ATAK.\n",
+        "- imagery/*.mbtiles: offline aerial imagery (zoom {}-{}). If it isn't listed under the map layers, copy it to atak/imagery/mobile/ and restart ATAK.\n",
+    ),
+    (
+        "- mapsources/*.xml: PDOK-lagen (luchtfoto 8 cm, BRT, BGT) voor online gebruik\n\nBronnen:\n",
+        "- mapsources/*.xml: PDOK layers (8 cm aerial imagery, BRT, BGT) for online use\n\nSources:\n",
+    ),
+    // Mumble
+    (
+        "Welkom bij SkirmTAK. Kies je teamkanaal; onder PMR446 hoor je de portofoons live mee.",
+        "Welcome to SkirmTAK. Pick your team channel; under PMR446 you can listen to the radios live.",
+    ),
+    ("Algemeen", "General"),
+    ("Commandopost", "Command post"),
+    ("Alleen beheerders en groep *", "Admins and group * only"),
+    ("Alleen groep {} (en *)", "Group {} only (and *)"),
+    ("Live portofoonverkeer van de PMR-ontvanger (alleen luisteren)", "Live radio traffic from the PMR receiver (listen only)"),
+    (
+        "PMR446 kanaal {} ({} MHz), live van de portofoon. Praten (push-to-talk) = uitzenden op de portofoon.",
+        "PMR446 channel {} ({} MHz), live from the radio. Talking (push-to-talk) transmits on the radio.",
+    ),
+    ("PMR446 kanaal {} ({} MHz), live van de SDR. Alleen luisteren.", "PMR446 channel {} ({} MHz), live from the SDR. Listen only."),
+    ("Via de federatie, van {}", "Via federation, from {}"),
+    ("Via de federatie, van veldserver {}", "Via federation, from field server {}"),
+    ("Veld {}", "Field {}"),
+    ("Live PMR446 van de SDR-ontvanger van SkirmTAK", "Live PMR446 from the SkirmTAK SDR receiver"),
+    (
+        "Onbekende gebruiker of fout wachtwoord. Gebruik je SkirmTAK-callsign en -wachtwoord.",
+        "Unknown user or wrong password. Use your SkirmTAK callsign and password.",
+    ),
+    ("opnieuw verbonden", "reconnected"),
+    ("Kanalen worden door de server beheerd.", "Channels are managed by the server."),
+    ("Je kunt alleen jezelf verplaatsen.", "You can only move yourself."),
+    ("Dit kanaal is alleen voor die groep.", "This channel is for that group only."),
+    // Meshtastic
+    ("[privé aan gateway] {}", "[private to gateway] {}"),
+    ("✓ opgeheven: {}", "✓ cancelled: {}"),
 ];

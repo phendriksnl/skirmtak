@@ -280,10 +280,11 @@ fn random_password() -> String {
 
 fn credentials(app: &App, username: &str, password: String) -> Credentials {
     let quick = crate::package::quick_connect(app, username, &password);
-    let welcome = format!(
-        "Welkom bij SkirmTAK!\n\nATAK/iTAK: server {host}, poort {port}, SSL, \"enroll for client certificate\".\nGebruikersnaam: {username}\nWachtwoord: {password}\n\nOf scan de QR-code in ATAK (Network Preferences → Quick Connect).\nCallsign = gebruikersnaam in kleine letters.",
-        host = app.cfg.hostname,
-        port = app.cfg.listen.cot_tls.rsplit(':').next().unwrap_or("8089")
+    let en = app.cfg.en();
+    let welcome = vertaalf(
+        en,
+        "Welkom bij SkirmTAK!\n\nATAK/iTAK: server {0}, poort {1}, SSL, \"enroll for client certificate\".\nGebruikersnaam: {2}\nWachtwoord: {3}\n\nOf scan de QR-code in ATAK (Network Preferences → Quick Connect).\nCallsign = gebruikersnaam in kleine letters.",
+        &[&app.cfg.hostname, &app.cfg.listen.cot_tls.rsplit(':').next().unwrap_or("8089"), &username, &password],
     );
     Credentials { username: username.into(), password, quick_connect: quick, itak_qr: crate::package::itak_qr(app), welcome }
 }
@@ -481,8 +482,9 @@ async fn koppel_nieuw(State(app): State<Arc<App>>, headers: HeaderMap, Auth(u): 
     }
 }
 
-/// Taal van een pagina voor de browser: `?lang=en|nl` gaat voor, anders `Accept-Language`.
-pub(crate) fn taal_engels(headers: &HeaderMap, query: Option<&str>) -> bool {
+/// Taal van een pagina voor de browser: `?lang=en|nl` gaat voor, anders `Accept-Language`,
+/// en zonder `Accept-Language` `standaard` (de taal van de server, `language`).
+pub(crate) fn taal_engels(standaard: bool, headers: &HeaderMap, query: Option<&str>) -> bool {
     for (k, v) in query.unwrap_or("").split('&').filter_map(|d| d.split_once('=')) {
         if k == "lang" {
             if v.starts_with("en") {
@@ -493,7 +495,10 @@ pub(crate) fn taal_engels(headers: &HeaderMap, query: Option<&str>) -> bool {
             }
         }
     }
-    skirmtak_api::i18n::accept_engels(headers.get(header::ACCEPT_LANGUAGE).and_then(|h| h.to_str().ok()).unwrap_or(""))
+    match headers.get(header::ACCEPT_LANGUAGE).and_then(|h| h.to_str().ok()).map(str::trim).filter(|h| !h.is_empty() && *h != "*") {
+        Some(h) => skirmtak_api::i18n::accept_engels(h),
+        None => standaard,
+    }
 }
 
 fn koppel_fout(en: bool) -> Response {
@@ -523,11 +528,13 @@ async fn koppel_pakket(app: Arc<App>, en: bool, code: String, itak: bool) -> Res
 }
 
 async fn koppel_atak(State(app): State<Arc<App>>, headers: HeaderMap, RawQuery(q): RawQuery, Path(code): Path<String>) -> Response {
-    koppel_pakket(app, taal_engels(&headers, q.as_deref()), code, false).await
+    let en = taal_engels(app.cfg.en(), &headers, q.as_deref());
+    koppel_pakket(app, en, code, false).await
 }
 
 async fn koppel_itak(State(app): State<Arc<App>>, headers: HeaderMap, RawQuery(q): RawQuery, Path(code): Path<String>) -> Response {
-    koppel_pakket(app, taal_engels(&headers, q.as_deref()), code, true).await
+    let en = taal_engels(app.cfg.en(), &headers, q.as_deref());
+    koppel_pakket(app, en, code, true).await
 }
 
 /// QR-code als inline SVG.
@@ -564,7 +571,7 @@ ol{{padding-left:20px}} li{{margin:4px 0}}
 }
 
 async fn koppel_pagina(State(app): State<Arc<App>>, headers: HeaderMap, RawQuery(q): RawQuery, Path(code): Path<String>) -> Response {
-    let en = taal_engels(&headers, q.as_deref());
+    let en = taal_engels(app.cfg.en(), &headers, q.as_deref());
     let Some(u) = app.db.koppelcode_user(&code) else { return koppel_fout(en) };
     let (_, exp, keer) = app.db.koppelcode_info(&code).unwrap_or_default();
     let k = koppeling(&app, &headers, &u.username, &code.trim().to_lowercase(), exp, keer);
@@ -1401,11 +1408,13 @@ mod taal_tests {
     #[test]
     fn taal_kiezen_en_koppelfout() {
         let mut h = HeaderMap::new();
-        assert!(!taal_engels(&h, None));
+        assert!(!taal_engels(false, &h, None));
         h.insert(header::ACCEPT_LANGUAGE, "en-GB,en;q=0.9".parse().unwrap());
-        assert!(taal_engels(&h, None));
-        assert!(!taal_engels(&h, Some("x=1&lang=nl")));
-        assert!(taal_engels(&HeaderMap::new(), Some("lang=en")));
+        assert!(taal_engels(false, &h, None));
+        assert!(!taal_engels(false, &h, Some("x=1&lang=nl")));
+        assert!(taal_engels(false, &HeaderMap::new(), Some("lang=en")));
+        assert!(taal_engels(true, &HeaderMap::new(), None));
+        assert!(!taal_engels(false, &HeaderMap::new(), None));
         let p = pagina(true, vertaal(true, "Link verlopen"), "");
         assert!(p.contains(r#"<html lang="en">"#) && p.contains("<title>Link expired · SkirmTAK</title>"));
         assert!(pagina(false, "x", "").contains(r#"<html lang="nl">"#));

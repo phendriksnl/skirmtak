@@ -54,16 +54,22 @@ dan naar `atak/imagery/mobile/` op de telefoon en herstart ATAK.
 **Auteursrecht:** de veldkaart is van Balls & Arrows. Gebruik binnen de groep; vraag B&A om toestemming voor
 verdere verspreiding. In de publieke demo kunnen kijkers het pakket niet downloaden. Daarom staan de
 `veldkaart.png`-bestanden **niet in git** (`.gitignore`): wie de broncode bouwt, krijgt de kits zonder overlay
-(grens, objecten en luchtfoto werken wel). Zet je eigen overlay in `kaarten/velden/<slug>/` en bouw opnieuw.
+(grens, objecten en luchtfoto werken wel). Zet je eigen overlay op je server in `data/velden/<slug>/veldkaart.png`
+(zie hieronder); opnieuw bouwen is niet nodig.
 
 ## Een veld toevoegen
 
-1. Map `kaarten/velden/<slug>/` met `veld.toml` (zie het B&A-voorbeeld), eventueel `objecten.geojson`
+Eigen velden hoef je niet in te bouwen: zet ze in de **datamap** van je server, in `data/velden/<slug>/` (naast
+`data/ca/`), en herstart. Een map daar met een `veld.toml` is een nieuw veld; bestanden daar vervangen of vullen ook
+een ingebouwde kit met dezelfde slug aan (bijvoorbeeld alleen een `veldkaart.png` voor Balls & Arrows). Dezelfde
+bestanden in `kaarten/velden/<slug>/` van de broncode worden juist in de binary gebouwd.
+
+1. Map `data/velden/<slug>/` (of `kaarten/velden/<slug>/`) met `veld.toml` (zie het B&A-voorbeeld), eventueel `objecten.geojson`
    (Points/Polygons met `naam` en `soort`: `object`, `spawn-blauw`, `spawn-rood`, `safezone`, `safezone-vlak`, `grens`).
 2. Overlay: een foto/scan van de veldkaart (max. ~4096 px), en de vier hoeken (lon, lat) van het beeld in de volgorde
    linksonder, rechtsonder, rechtsboven, linksboven. Tip: in ATAK met *Rubber Sheet* passend maken, of drie herkenbare
    punten (hoeken van het veld, gebouwen) op de luchtfoto opmeten.
-3. `cargo build`: de kit zit in de binary.
+3. Herstart SkirmTAK (of in de broncode: `cargo build`). Het veld staat onder 🗺 Kaartpakketten.
 
 ## Bronnen en licenties
 

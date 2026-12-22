@@ -138,12 +138,12 @@ pub fn veld_kort(s: &Skirm) -> &str {
 }
 
 async fn pagina(State(app): State<Arc<App>>, headers: HeaderMap, RawQuery(q): RawQuery, Path(c): Path<String>) -> Response {
-    let en = crate::web::taal_engels(&headers, q.as_deref());
+    let en = crate::web::taal_engels(app.cfg.en(), &headers, q.as_deref());
     toon(&app, &headers, en, &c, None)
 }
 
 async fn pagina_skirm(State(app): State<Arc<App>>, headers: HeaderMap, RawQuery(q): RawQuery, Path((c, id)): Path<(String, i64)>) -> Response {
-    let en = crate::web::taal_engels(&headers, q.as_deref());
+    let en = crate::web::taal_engels(app.cfg.en(), &headers, q.as_deref());
     toon(&app, &headers, en, &c, Some(id))
 }
 

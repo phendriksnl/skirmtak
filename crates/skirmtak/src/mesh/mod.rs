@@ -19,6 +19,7 @@ pub mod takv2;
 
 use crate::cot::{self, esc, Event};
 use crate::hub::{effective_groups, shares, Envelope, Hub};
+use skirmtak_api::i18n::vertaalf;
 use skirmtak_api::{MeshNode, MeshStatus, Meshtastic};
 use prost::Message;
 use proto::*;
@@ -34,7 +35,8 @@ pub struct Mesh {
 }
 
 impl Mesh {
-    pub fn new(cfgs: &[Meshtastic], data_dir: &std::path::Path) -> Arc<Mesh> {
+    /// `en`: teksten van de server zelf (naar telefoons en het mesh) in het Engels (`language`).
+    pub fn new(cfgs: &[Meshtastic], data_dir: &std::path::Path, en: bool) -> Arc<Mesh> {
         // één geheugen voor alle gateways: hetzelfde pakket via USB-node én via MQTT telt één keer
         let gezien: Gezien = Arc::default();
         Arc::new(Mesh {
@@ -44,6 +46,7 @@ impl Mesh {
                 .map(|c| {
                     let mut g = Gateway::new(c.clone(), data_dir.to_path_buf());
                     g.gezien = gezien.clone();
+                    g.en = en;
                     Arc::new(g)
                 })
                 .collect(),
@@ -145,6 +148,8 @@ pub struct Gateway {
     woordenboeken: RwLock<Arc<takv2::Woordenboeken>>,
     data_dir: std::path::PathBuf,
     gezien: Gezien,
+    /// Teksten van de server zelf in het Engels (`language`).
+    pub en: bool,
 }
 
 impl Gateway {
@@ -160,6 +165,7 @@ impl Gateway {
             woordenboeken: RwLock::new(Arc::new(takv2::Woordenboeken::leeg())),
             data_dir,
             gezien: Gezien::default(),
+            en: true,
         }
     }
 
@@ -549,7 +555,7 @@ impl Gateway {
                 let text = String::from_utf8_lossy(&d.payload).to_string();
                 let (cs, _) = node.atak.clone().map(|a| (a.1, String::new())).unwrap_or_else(|| self.callsign(p.from, &node));
                 let uid = node.atak.as_ref().map(|a| a.0.clone()).unwrap_or_else(|| format!("MESH-{}", node_id(p.from)));
-                let text = if p.to != BROADCAST { format!("[privé aan gateway] {text}") } else { text };
+                let text = if p.to != BROADCAST { vertaalf(self.en, "[privé aan gateway] {}", &[&text]) } else { text };
                 // "callsign: tekst" van de server zelf (chat_as_text) of al als TAK-chat binnen: niet nog eens
                 if !self.nieuw_bericht(&chat_sleutel(&uid, &text)) {
                     self.dubbel();
@@ -851,7 +857,7 @@ impl Gateway {
             }
             let cs = e.callsign.clone().unwrap_or_default();
             let cs = cs.trim_end_matches("-Alert");
-            let text = if *cancel { format!("✓ opgeheven: {cs}") } else { format!("⚠ {kind}: {cs} {}", e.remarks.trim()) };
+            let text = if *cancel { vertaalf(self.en, "✓ opgeheven: {}", &[&cs]) } else { format!("⚠ {kind}: {cs} {}", e.remarks.trim()) };
             self.send_text(text.trim());
             return;
         }
@@ -1059,7 +1065,7 @@ mod tests {
         let hub = Hub::new(crate::db::Db::memory(), None, true);
         let mut cfg = Meshtastic { source: format!("tcp://{addr}"), min_gap_ms: 50, woordenboek_url: String::new(), ..Default::default() };
         cfg.names.insert("!00000022".into(), "viper, Blauw".into());
-        let mesh = Mesh::new(&[cfg], &std::env::temp_dir());
+        let mesh = Mesh::new(&[cfg], &std::env::temp_dir(), false);
         mesh.spawn(hub.clone(), crate::mqtt::Broker::new(&Default::default()));
 
         let (mut s, _) = l.accept().await.unwrap();
@@ -1257,7 +1263,7 @@ mod tests {
         let broker = crate::mqtt::Broker::new(&skirmtak_api::Mqtt { listen: "127.0.0.1:0".into(), ..Default::default() });
         let mut downlink = broker.test_abonnee("msh/#", crate::mqtt::Role::Mesh);
         let cfg = Meshtastic { source: "mqtt".into(), min_gap_ms: 10, woordenboek_url: String::new(), tak_formaat: "v2".into(), chat_as_text: false, ..Default::default() };
-        let mesh = Mesh::new(&[cfg], &std::env::temp_dir());
+        let mesh = Mesh::new(&[cfg], &std::env::temp_dir(), false);
         mesh.spawn(hub.clone(), broker.clone());
         let g = mesh.gateways[0].clone();
         tokio::time::sleep(Duration::from_millis(300)).await;

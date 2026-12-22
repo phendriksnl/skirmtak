@@ -31,17 +31,18 @@ NAT and on 4G.
 
 ```
 SkirmTAK
-├── Algemeen            everyone
-├── Commandopost        administrators and group * only
-├── Team Blauw          group Blauw only (and *)
-├── Team Rood           group Rood only (and *)
+├── General             everyone
+├── Command post        administrators and group * only
+├── Team Blue           group Blue only (and *)
+├── Team Red            group Red only (and *)
 └── PMR446              listen only
     ├── PMR 1  (446.00625 MHz)
     ├── …
     └── PMR 16 (446.19375 MHz)
 ```
 
-(Algemeen = General, Commandopost = Command post, Blauw/Rood = Blue/Red.)
+Built-in channel names and descriptions follow `language` (`"en"` by default; `"nl"` gives Algemeen, Commandopost …).
+Team channels are named after the groups, and channel names you set yourself in `kanalen` are kept as they are.
 
 - **Team channels** are created from the players' groups. A new group automatically gets a channel as soon as
   someone from that group connects. Those not in the group can't enter the channel.
@@ -50,7 +51,7 @@ SkirmTAK
   only listen there.
 - **Listening in** (Mumble 1.4+/Mumla): stay in your team channel and additionally follow a PMR channel. You then
   hear both. You do that by long-pressing the channel → *Listen*.
-- **Viewers** (like `demo` in the demo) can listen in Algemeen and the PMR channels, but cannot talk.
+- **Viewers** (like `demo` in the demo) can listen in General and the PMR channels, but cannot talk.
 - **Text messages** to a channel or person work. Creating or renaming channels in the app isn't possible; the
   server takes care of that.
 
@@ -62,8 +63,8 @@ Web app → ⚙ Settings → **🎧 Voice (Mumble)**, or in `skirmtak.toml`:
 [mumble]
 enabled = true
 listen = "0.0.0.0:64738"
-welcome = "Welkom bij SkirmTAK."
-kanalen = ["Algemeen"]       # fixed channels for everyone
+welcome = "Welcome to SkirmTAK."
+kanalen = ["Algemeen"]       # fixed channels for everyone ("Algemeen" = built-in, shown as "General" in English)
 commandopost = true
 groep_kanalen = true
 pmr_kanalen = true

@@ -14,6 +14,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
+use skirmtak_api::i18n::{vertaal, vertaalf};
 use skirmtak_api::Profiel;
 use rusqlite::{params, OptionalExtension};
 use std::collections::BTreeMap;
@@ -117,8 +118,9 @@ pub fn pakket(app: &App, user: &str, uid: &str) -> Option<Vec<u8>> {
     }
     let h = <sha2::Sha256 as sha2::Digest>::digest(format!("pewpatrol-profiel:{user}:{uid}").as_bytes());
     let pid = uuid::Builder::from_random_bytes(h[..16].try_into().ok()?).into_uuid();
+    let naam = vertaal(app.cfg.en(), "skirmtak-profiel");
     let man = format!(
-        r#"<MissionPackageManifest version="2"><Configuration><Parameter name="uid" value="{pid}"/><Parameter name="name" value="pewpatrol-profiel"/><Parameter name="onReceiveImport" value="true"/><Parameter name="onReceiveDelete" value="true"/></Configuration><Contents><Content ignore="false" zipEntry="profiel/skirmtak.pref"/></Contents></MissionPackageManifest>"#
+        r#"<MissionPackageManifest version="2"><Configuration><Parameter name="uid" value="{pid}"/><Parameter name="name" value="{naam}"/><Parameter name="onReceiveImport" value="true"/><Parameter name="onReceiveDelete" value="true"/></Configuration><Contents><Content ignore="false" zipEntry="profiel/skirmtak.pref"/></Contents></MissionPackageManifest>"#
     );
     let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let o = zip::write::SimpleFileOptions::default();
@@ -207,7 +209,7 @@ async fn api_toepassen(State(app): State<Arc<App>>, Admin(a): Admin, Path(user):
         }
         let (Some(naam), Some(uid)) = (c.username.clone(), c.uid.clone()) else { continue };
         let Some(z) = pakket(&app, &naam, &uid) else { continue };
-        let bestand = format!("profiel-{naam}.zip");
+        let bestand = vertaalf(app.cfg.en(), "profiel-{}.zip", &[&naam]);
         let hash = match crate::marti::store_file(&app, &z, &bestand, "application/x-zip-compressed", Some(&a.username), Some(HQ_UID), "profiel") {
             Ok(h) => h,
             Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),

@@ -364,7 +364,7 @@ async fn speler(State(app): State<Arc<App>>, headers: HeaderMap, Path(rest): Pat
         return err(StatusCode::FORBIDDEN, "kijklink ongeldig of verlopen; open de video vanuit de webapp");
     }
     let lang = q.get("lang").map(|l| format!("lang={l}"));
-    let en = crate::web::taal_engels(&headers, lang.as_deref());
+    let en = crate::web::taal_engels(app.cfg.en(), &headers, lang.as_deref());
     Html(speler_html(en, pad)).into_response()
 }
 
