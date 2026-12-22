@@ -177,8 +177,11 @@ pub fn parse_koppelcode(invoer: &str, standaard_kant: &str) -> Result<VeldKoppel
     })
 }
 
-async fn verbinden(State(app): State<Arc<App>>, _admin: Admin, Json(body): Json<serde_json::Value>) -> axum::response::Response {
+async fn verbinden(State(app): State<Arc<App>>, crate::web::Auth(u): crate::web::Auth, Json(body): Json<serde_json::Value>) -> axum::response::Response {
     use axum::response::IntoResponse;
+    if !app.db.mag(&u, "veld_koppelen") {
+        return (axum::http::StatusCode::FORBIDDEN, Json(serde_json::json!({"error": "geen recht voor veldserver koppelen"}))).into_response();
+    }
     let invoer = body["code"].as_str().unwrap_or("");
     let kant = body["kant"].as_str().unwrap_or("");
     let deel_leiding = body["deel_posities_met_leiding"].as_bool().unwrap_or(true);

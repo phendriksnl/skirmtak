@@ -3,7 +3,8 @@
 //! Spelregels en simpele automatiseringen als leesbare `.rhai`-scriptjes, zonder C-code en
 //! met een harde limiet op het aantal bewerkingen (geen oneindige loops mogelijk).
 
-use crate::web::{bad, Admin};
+use crate::web::{bad, err, Auth};
+use axum::http::StatusCode;
 use crate::App;
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
@@ -24,7 +25,29 @@ struct ScriptStatus {
 
 #[derive(Deserialize)]
 struct RunReq {
+    #[allow(dead_code)]
     code: String,
+}
+
+/// Voer een optionele Rhai event-hook (`on_ingest`, `on_emergency`, `on_tick`) uit vanaf `<data_dir>/scripts/<hook>.rhai`.
+#[allow(dead_code)]
+pub fn run_hook(data_dir: &std::path::Path, hook: &str, key: &str, val: &str, store: &crate::ingest::IngestStore) {
+    let pad = data_dir.join("scripts").join(format!("{hook}.rhai"));
+    let Ok(code) = std::fs::read_to_string(pad) else {
+        return;
+    };
+    #[cfg(feature = "rhai")]
+    {
+        store.zet(format!("_hook_key"), key.to_string());
+        store.zet(format!("_hook_val"), val.to_string());
+        if let Err(e) = run_sandboxed(&code, store) {
+            tracing::warn!("rhai hook '{hook}' fout: {e}");
+        }
+    }
+    #[cfg(not(feature = "rhai"))]
+    {
+        let _ = (code, key, val, store);
+    }
 }
 
 #[cfg(feature = "rhai")]
@@ -62,15 +85,22 @@ pub fn run_sandboxed(code: &str, store: &crate::ingest::IngestStore) -> Result<S
     }
 }
 
-async fn status(_admin: Admin) -> Json<ScriptStatus> {
+async fn status(State(app): State<Arc<App>>, Auth(a): Auth) -> Response {
+    if !app.db.mag(&a, "flows_scripts") {
+        return err(StatusCode::FORBIDDEN, "geen recht voor scripts/flows");
+    }
     Json(ScriptStatus {
         enabled: cfg!(feature = "rhai"),
         max_operations: if cfg!(feature = "rhai") { 50_000 } else { 0 },
         hooks: &["on_ingest", "on_emergency", "on_tick"],
     })
+    .into_response()
 }
 
-async fn run(State(app): State<Arc<App>>, Admin(a): Admin, Json(req): Json<RunReq>) -> Response {
+async fn run(State(app): State<Arc<App>>, Auth(a): Auth, Json(req): Json<RunReq>) -> Response {
+    if !app.db.mag(&a, "flows_scripts") {
+        return err(StatusCode::FORBIDDEN, "geen recht voor scripts/flows");
+    }
     #[cfg(feature = "rhai")]
     {
         tracing::info!("rhai: {} runs script ({} bytes)", a.username, req.code.len());

@@ -3,10 +3,16 @@
 # als statische binary (musl, met de webapp erin) voor x86_64 en aarch64 (Flipper One, Raspberry Pi, ...).
 #   nix shell nixpkgs#wasm-bindgen-cli_0_2_129 -c scripts/build.sh            # alles
 #   scripts/build.sh --snel                                                   # alleen x86_64
+#   scripts/build.sh --slim                                                   # lichte x86_64 zonder flows/QuickJS
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-[ -f crates/skirmtak/flows-ui/ui_static.tar.zst ] || scripts/flows-ui.sh
+SLIM=0
+[ "${1:-}" = "--slim" ] && SLIM=1
+
+if [ "$SLIM" -eq 0 ]; then
+  [ -f crates/skirmtak/flows-ui/ui_static.tar.zst ] || scripts/flows-ui.sh
+fi
 cargo test -q -p skirmtak
 cargo build --release -p skirmtak-ui --target wasm32-unknown-unknown
 rm -rf crates/skirmtak-ui/dist && mkdir -p crates/skirmtak-ui/dist
@@ -22,11 +28,16 @@ cp crates/skirmtak-ui/web/index.html crates/skirmtak-ui/dist/
 
 mkdir -p dist
 targets=(x86_64-unknown-linux-musl)
-[ "${1:-}" = "--snel" ] || targets+=(aarch64-unknown-linux-musl)
+[ "${1:-}" = "--snel" ] || [ "$SLIM" -eq 1 ] || targets+=(aarch64-unknown-linux-musl)
 for t in "${targets[@]}"; do
   rustup target add "$t" >/dev/null 2>&1 || true
-  cargo zigbuild --release -p skirmtak --target "$t"
-  cp "target/$t/release/skirmtak" "dist/skirmtak-${t%%-*}"
+  if [ "$SLIM" -eq 1 ]; then
+    cargo zigbuild --release -p skirmtak --no-default-features --target "$t"
+    cp "target/$t/release/skirmtak" "dist/skirmtak-slim-${t%%-*}"
+  else
+    cargo zigbuild --release -p skirmtak --target "$t"
+    cp "target/$t/release/skirmtak" "dist/skirmtak-${t%%-*}"
+  fi
 done
 (cd dist && sha256sum skirmtak-* > SHA256SUMS)
 ls -la crates/skirmtak-ui/dist dist
