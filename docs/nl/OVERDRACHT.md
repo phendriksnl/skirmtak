@@ -9,6 +9,7 @@
 |---|---|---|
 | **Prod (`app.pewpatrol.nl`)** | **`skirmtak 0.1.12`** (45 MB static, **4,54 MB gzipped wasm**, Phosphor-iconen, Wallboard-carrousel + visuele 16:9 builder, `Docs`-tab, Instellingen-tabs, `Basis / Pro`, gastaccounts + `/publiek`, ingest, in-app updates, offline MBTiles, replay-heatmap, Open-Meteo weer, Tokio audit) | `active`, **MQTT/TLS 8883** bevestigd (`TLSv1.3`) |
 | **Demo (`pewpatrol-demo.barfu.nl`)** | **`skirmtak 0.1.12`** (`demo / demo`, simulatie + mesh + PMR + `/publiek`) | `active` |
+| **Beta (`beta.pewpatrol.nl`, CT 147)** | Branch **`sprint13-live-queries`** (`16ab913`, **4,55 MB gzipped wasm**, **70/70 tests groen**): live topologiegraaf, Kaartpakket/Data Package/zip-viewers, `GET /api/live/queries` + `Dichtstbij:`-badges bij SOS, Mumble admin-console (drag-and-drop + mute/deafen/kick), **Meshtastic ATAK Plugin `1.1.42`** geüpload (met toestemming) | `active`, HTTP `200` |
 | **CoreMP135 (`10.10.10.132:8085`)** | `skirmtak-demo` (23 MB static `armv7`, `--no-default-features`, **11,7 MB RAM**) + `skirmtak-lcd` (`crates/skirmtak-lcd/`, 426 KB static `armv7`, **0,74 MB RAM**) | `active`, **321 / 441 MB RAM vrij**, tabs **STATUS / QR / POORT / INFO** op `/dev/fb1` |
 | **GitHub Releases** | **`v0.1.12`** (`x86_64` 45 MB, `aarch64` 43 MB, `SHA256SUMS`, **69/69 tests groen**) | `Latest` |
 | **Websites & roadmaps** | `skirmtak.com`, `skirmtak.com/download/`, `roadmap.skirmtak.com`, `pewpatrol.nl`, `roadmap.pewpatrol.nl`, `pewpatrol.nl/evenement.html`, **`hendriks.pm/projecten/skirmtak/`** | HTTP `200`, voorzien van verse live `.webp`-screenshots |
@@ -35,7 +36,9 @@
 | [BEHEER-UPDATE.md](BEHEER-UPDATE.md) | `superadmin`/onderhoudsrol (opt-in, auditlog), ZeroTier-beheer & in-app update-mechanisme (basis nu live in `v0.1.6`!) |
 | [RADIO-RT950.md](RADIO-RT950.md) | Radtel RT-950 PRO & custom firmware ideeën (met wettelijke PMR446/CB/amateur-noot) |
 | [HARDWARE.md](HARDWARE.md) | Externe hardware-ideeën: ESP32 capture points, bom-prop, tripwire, Shelly-sirene, trackers, smartwatch, Pelicase field-in-a-box |
-| [RHAI.md](RHAI.md) | Optionele `--features rhai`: puur-Rust sandboxed spelregels & voorbeelden (`GET/POST /api/scripts*`) |
+| [RHAI.md](RHAI.md) | Optionele `--features rhai`: puur-Rust sandboxed spelregels, alle functies/variabelen, voorbeelden & Flows-vergelijking (`GET/POST /api/scripts*`) |
+| [VELDPAKKET-AI.md](VELDPAKKET-AI.md) | Gebruikersgids: met AI objecten/zones voor een kaartpakket maken, inladen & toekomstmuziek (3D/Gaussian splatting) |
+| [NOMODEM-ESP32.md](NOMODEM-ESP32.md) | Onderzoeksnotitie `jonathanmuller/NoModem`: receive-only 4G-dekkingsscanner via ingest, beperkingen, regelgeving & AGPL-3.0 |
 | [ARCHITECTUUR-AUDIT.md](ARCHITECTUUR-AUDIT.md) | Tokio / `mpsc` / `spawn_blocking` / `await_holding_lock` audit (0 waarschuwingen) |
 | [EGUI-WIDGETS-IDEEEN.md](EGUI-WIDGETS-IDEEEN.md) | `DragAndDrop` team-bord, `ProgressBar`, `zoom_factor` schaalknop, `CompletionPopup`, sparklines, `DatePickerButton` |
 | `experiments/surrealdb-poc/` | Losse SurrealDB 3.3 workspace (BSL 1.1): **grafen (`RELATE`)** & **Live Queries (`LIVE SELECT`)** |
