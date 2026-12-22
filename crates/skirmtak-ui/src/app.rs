@@ -185,6 +185,10 @@ pub enum Msg {
     Weer(String, Res<serde_json::Value>),
     /// GitHub Releases update-check (`GET /api/update`).
     UpdateInfo(Res<serde_json::Value>),
+    /// Antwoord van `POST /api/gast` (tijdelijke gast-QR).
+    GastCode(Res<serde_json::Value>),
+    /// Antwoord van `POST /api/scripts/run` (Rhai).
+    ScriptOut(Res<serde_json::Value>),
 }
 
 enum Live {
@@ -341,6 +345,11 @@ pub struct App {
     inst_tab: u8,
     /// Actieve pagina in de Documentatie-tab.
     doc_pagina: docs::DocPagina,
+    /// Open gast-QR modal: (groep, code/path).
+    gast_modal: Option<(String, Option<String>)>,
+    /// Rhai script-editor in Instellingen → Scripts.
+    script_code: String,
+    script_out: String,
 }
 
 fn web_basis() -> String {
@@ -546,6 +555,9 @@ impl App {
             wb_builder: Default::default(),
             inst_tab: 0,
             doc_pagina: Default::default(),
+            gast_modal: None,
+            script_code: "set_var(\"status\", \"Spel actief\");\nlog(\"status = \" + get_var(\"status\"));".into(),
+            script_out: String::new(),
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -958,6 +970,18 @@ impl App {
                 Msg::Weer(_, Err(_)) => {}
                 Msg::UpdateInfo(Ok(v)) => self.update_info = Some(v),
                 Msg::UpdateInfo(Err(_)) => {}
+                Msg::GastCode(Ok(v)) => {
+                    let path = v["path"].as_str().unwrap_or("").to_string();
+                    let groep = v["groep"].as_str().unwrap_or("Blauw").to_string();
+                    self.gast_modal = Some((groep, Some(path)));
+                }
+                Msg::GastCode(Err(e)) => self.melden(e, true, ctx),
+                Msg::ScriptOut(Ok(v)) => {
+                    self.script_out = v["output"].as_str().unwrap_or("ok").to_string();
+                }
+                Msg::ScriptOut(Err(e)) => {
+                    self.script_out = format!("Fout: {e}");
+                }
                 Msg::Team(r) => match r {
                     Ok(t) => self.team = Some(t),
                     Err(e) => self.melden(format!("team: {e}"), true, ctx),
@@ -1578,6 +1602,9 @@ impl App {
             }
             if ui.button(t("➕ Meerdere spelers toevoegen")).clicked() {
                 self.bulk = Some(Players::default());
+            }
+            if ui.button(format!("{} Gast-QR", egui_phosphor::regular::QR_CODE)).on_hover_text(t("QR-uitnodiging voor losse spelers op een speeldag")).clicked() {
+                self.gast_modal = Some(("Blauw".into(), None));
             }
             if ui.button(t("📦 Inschrijfpakket (zonder certificaat)")).on_hover_text(t("Truststore + serverinstellingen; ATAK vraagt zelf gebruikersnaam en wachtwoord")).clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/enrollment-package")));
@@ -2668,6 +2695,7 @@ impl App {
                 (3, "Radio & Spraak"),
                 (4, "Mesh (LoRa)"),
                 (5, "Koppelingen"),
+                (6, "Scripts (Rhai)"),
             ] {
                 let actief = self.inst_tab == idx;
                 let b = egui::Button::new(RichText::new(t(lbl)).strong().color(if actief { p.accent } else { p.tekst }))
@@ -3005,6 +3033,22 @@ impl App {
                     c.webhooks.push(w);
                 }
             });
+            }
+            if tab == 6 {
+                crate::stijl::kaartje(ui, Some(p.accent), |ui| {
+                    ui.strong("Rhai-scripts (optionele --features rhai)");
+                    ui.label(RichText::new("Sandboxed scripts in puur Rust. Helpers: get_var(k), set_var(k, v), log(msg).").small().color(p.zacht));
+                    ui.add_space(4.0);
+                    ui.add(egui::TextEdit::multiline(&mut self.script_code).code_editor().desired_rows(6).desired_width(f32::INFINITY));
+                    ui.add_space(4.0);
+                    if ui.button(t("▶ Uitvoeren")).clicked() {
+                        self.net.post("/api/scripts/run", serde_json::json!({"code": self.script_code}), Msg::ScriptOut);
+                    }
+                    if !self.script_out.is_empty() {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(&self.script_out).monospace().color(p.groen));
+                    }
+                });
             }
             ui.add_space(8.0);
             opslaan = ui.button(RichText::new(t("💾 Opslaan")).strong()).clicked();
@@ -3557,6 +3601,49 @@ impl eframe::App for App {
         self.bulk_venster(&ctx);
         self.vraag_venster(&ctx);
         self.hernoem_venster(&ctx);
+        // Gast-QR modal (F8)
+        if let Some((groep, pad)) = self.gast_modal.clone() {
+            let mut sluit = false;
+            let mut nieuw_groep = groep.clone();
+            let mut maak = false;
+            let modal = egui::Modal::new(egui::Id::unique("gast-modal")).show(&ctx, |ui| {
+                ui.set_max_width(360.0);
+                ui.heading(t("Gastaccount via QR"));
+                ui.label(RichText::new(t("Losse spelers scannen de QR, kiezen hun callsign en gaan direct door naar ATAK/iTAK.")).small().color(p.zacht));
+                ui.add_space(6.0);
+                if let Some(rel) = &pad {
+                    let url = format!("{}{rel}", self.net.basis);
+                    ui.vertical_centered(|ui| {
+                        crate::qr::show(ui, &url, 200.0);
+                        ui.add_space(4.0);
+                        ui.label(RichText::new(&url).monospace().small());
+                        if ui.small_button(t("📋 Link kopiëren")).clicked() {
+                            ui.ctx().copy_text(url);
+                            self.melden(t("link gekopieerd"), false, ui.ctx());
+                        }
+                    });
+                } else {
+                    ui.horizontal(|ui| {
+                        ui.label("Team / groep:");
+                        ui.add(egui::TextEdit::singleline(&mut nieuw_groep).desired_width(140.0));
+                    });
+                    if ui.add_enabled(!nieuw_groep.trim().is_empty(), egui::Button::new(t("QR maken"))).clicked() {
+                        maak = true;
+                    }
+                }
+                ui.add_space(6.0);
+                if ui.button(t("Sluiten")).clicked() {
+                    sluit = true;
+                }
+            });
+            if sluit || modal.should_close() {
+                self.gast_modal = None;
+            } else if maak {
+                self.net.post("/api/gast", serde_json::json!({"groep": nieuw_groep.trim()}), Msg::GastCode);
+            } else {
+                self.gast_modal = Some((nieuw_groep, pad));
+            }
+        }
         // Notificatiebel-paneel (U8): geschiedenis van recente meldingen.
         if self.bel_open && ingelogd {
             let mut wis = false;

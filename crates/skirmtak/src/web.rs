@@ -194,6 +194,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/pmr/listen", get(pmr_listen))
         .route("/api/public/live", get(public_live))
         .route("/api/public/summary", get(public_summary))
+        .route("/publiek", get(publiek_pagina))
         // FreeTAKServer-compatibele REST-API (Bearer API-token)
         .route("/ManageChat/postChatToAll", post(fts_chat))
         .route("/ManageGeoObject/postGeoObject", post(fts_geo))
@@ -1014,6 +1015,28 @@ async fn public_summary(State(app): State<Arc<App>>) -> Response {
         })
         .collect();
     Json(json!({ "privacy": "aggregated", "teams": teams, "sectors": sectoren })).into_response()
+}
+
+/// Publieke privacy-pagina (`/publiek`, F9): toont alleen aantallen per team/sector (`<5` / bandbreedtes).
+async fn publiek_pagina(State(app): State<Arc<App>>) -> Response {
+    if !app.cfg.web.public_view {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let html = r#"<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live stand · SkirmTAK</title>
+<style>body{margin:0;background:#12161a;color:#e3e7ea;font:16px/1.5 system-ui,sans-serif;padding:20px;max-width:720px;margin:auto}
+h1{margin:0 0 4px}h1 span{color:#f2a541}.sub{color:#9aa6ae;font-size:14px;margin:0 0 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.kaart{background:#1b2228;border:1px solid #2e3a42;border-radius:10px;padding:16px}
+.n{font-size:36px;font-weight:800;margin:4px 0}.t{color:#9aa6ae;font-size:13px;text-transform:uppercase}</style></head>
+<body><h1>SKIRM<span>TAK</span> live stand</h1><p class="sub">Privacyvriendelijk overzicht: alleen bandbreedtes (&lt;5, 5–10…), geen namen of exacte posities.</p>
+<div id="teams" class="grid"><div class="kaart">Laden…</div></div>
+<h2 style="margin-top:26px;font-size:18px">Sectoren</h2><div id="sec" class="grid"></div>
+<script>async function laad(){try{const r=await fetch('/api/public/summary');const d=await r.json();
+const tm=Object.entries(d.teams||{});document.getElementById('teams').innerHTML=tm.length?tm.map(([k,v])=>`<div class="kaart"><div class="t">${k}</div><div class="n">${v}</div></div>`).join(''):'<div class="kaart">Geen actieve spelers</div>';
+document.getElementById('sec').innerHTML=(d.sectors||[]).map(s=>`<div class="kaart"><div class="t">${s.team}</div><div class="n">${s.count}</div><div class="sub">${s.lat.toFixed(3)}, ${s.lon.toFixed(3)}</div></div>`).join('');}catch(e){}}
+laad();setInterval(laad,5000);</script></body></html>"#;
+    axum::response::Html(html).into_response()
 }
 
 async fn public_live(State(app): State<Arc<App>>, ws: WebSocketUpgrade) -> Response {
