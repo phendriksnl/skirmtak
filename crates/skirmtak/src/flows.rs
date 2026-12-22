@@ -157,13 +157,15 @@ pub async fn start(app: Arc<App>, cancel: CancellationToken) -> anyhow::Result<O
         Arc::new(move |_p: PathBuf| {
             let (engine, reg, cfg, path) = (engine.clone(), reg.clone(), cfg.clone(), path.clone());
             tokio::spawn(async move {
-                let _ = engine.read().await.stop().await;
+                // Houd de write-lock vast over stop -> reload -> start zodat snelle dubbele Deploys niet racen.
+                let mut guard = engine.write().await;
+                let _ = guard.stop().await;
                 match Engine::with_flows_file(&reg, &path, Some(cfg)).await {
                     Ok(e) => {
                         if let Err(err) = e.start().await {
                             tracing::error!("flows: restart failed: {err}");
                         }
-                        *engine.write().await = e;
+                        *guard = e;
                     }
                     Err(err) => tracing::error!("flows: restart failed: {err}"),
                 }
