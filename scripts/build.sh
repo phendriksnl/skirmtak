@@ -11,6 +11,13 @@ cargo test -q -p skirmtak
 cargo build --release -p skirmtak-ui --target wasm32-unknown-unknown
 rm -rf crates/skirmtak-ui/dist && mkdir -p crates/skirmtak-ui/dist
 wasm-bindgen --target web --no-typescript --out-dir crates/skirmtak-ui/dist target/wasm32-unknown-unknown/release/skirmtak-ui.wasm
+if command -v wasm-opt >/dev/null 2>&1; then
+  wasm-opt -Os --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-mutable-globals \
+    -o crates/skirmtak-ui/dist/skirmtak-ui_bg.opt.wasm crates/skirmtak-ui/dist/skirmtak-ui_bg.wasm
+  mv crates/skirmtak-ui/dist/skirmtak-ui_bg.opt.wasm crates/skirmtak-ui/dist/skirmtak-ui_bg.wasm
+fi
+gzip -9 -c crates/skirmtak-ui/dist/skirmtak-ui_bg.wasm > crates/skirmtak-ui/dist/skirmtak-ui_bg.wasm.gz
+rm -f crates/skirmtak-ui/dist/skirmtak-ui_bg.wasm
 cp crates/skirmtak-ui/web/index.html crates/skirmtak-ui/dist/
 
 mkdir -p dist

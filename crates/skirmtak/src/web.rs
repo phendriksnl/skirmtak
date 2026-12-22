@@ -225,6 +225,19 @@ pub fn router(app: Arc<App>) -> Router {
 async fn asset(uri: axum::http::Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
     let path = if path.is_empty() { "index.html" } else { path };
+    if path == "skirmtak-ui_bg.wasm" {
+        if let Some(f) = Assets::get("skirmtak-ui_bg.wasm.gz") {
+            return (
+                [
+                    (header::CONTENT_TYPE, "application/wasm"),
+                    (header::CONTENT_ENCODING, "gzip"),
+                    (header::VARY, "Accept-Encoding"),
+                ],
+                f.data,
+            )
+                .into_response();
+        }
+    }
     match Assets::get(path).or_else(|| (!path.contains('.')).then(|| Assets::get("index.html")).flatten()) {
         Some(f) => ([(header::CONTENT_TYPE, f.metadata.mimetype().to_string())], f.data).into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
