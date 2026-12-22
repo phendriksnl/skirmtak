@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="nl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkirmTAK · Veldpost — interactief ontwerp</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--bg:#10181d;--panel:#19252c;--line:#35464e;--text:#f2f6f7;--sub:#b1c3c9;--gold:#ffbf65;--red:#ff9184}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,sans-serif}
+header,nav,.row,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{background:var(--panel);padding:14px 4%;border-bottom:1px solid var(--line)}
+header b{font-size:21px;letter-spacing:1px;margin-right:auto}
+button,select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:11px;padding:10px 15px;min-height:48px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:var(--gold)}
+:focus-visible{outline:3px solid white;outline-offset:3px}
+span,button[aria-pressed=true]{color:var(--gold)}
+button[aria-pressed=true]{border-color:var(--gold);background:#342c22}
+main{max-width:1230px;margin:auto;padding:26px 4%}
+nav{margin:20px 0}
+h1,h2,p{margin:0}h1{font-size:clamp(24px,4vw,36px);letter-spacing:-.03em}h2{font-size:20px}
+small,footer,p{color:var(--sub);font-size:15px}
+.row{justify-content:space-between}
+.grid{display:grid;grid-template-columns:1.55fr 1fr;gap:18px}
+article{background:var(--panel);border:1px solid var(--line);padding:20px;border-radius:18px;display:grid;gap:14px;align-content:start}
+.alert{border-left:5px solid var(--red)}
+.alert h2{color:var(--red)}
+.primary{background:var(--gold);color:#171a1a;font-weight:700}
+.map{position:relative;background:#1a3531;overflow:hidden;border-radius:12px}
+svg{display:block;width:100%}
+.pin{position:absolute;left:62%;top:45%;background:#922d2a;color:white;font-weight:bold;border:2px solid white;transform:translate(-50%,-50%)}
+#link{color:#8ce4c2}body.off #link{color:var(--gold)}body.off .map svg{opacity:.55}
+button:disabled{opacity:.6;cursor:default}
+footer{margin-top:22px;border-top:1px solid var(--line);padding-top:16px}
+.stack{display:grid;gap:16px;align-content:start}
+@media(max-width:750px){
+main{padding-bottom:115px}.grid{grid-template-columns:1fr}.stack{grid-row:1}
+nav{position:fixed;bottom:0;left:0;right:0;margin:0;padding:10px 6px calc(10px + env(safe-area-inset-bottom));background:var(--bg);z-index:2;gap:4px;display:grid;grid-template-columns:repeat(4,1fr)}
+nav button{padding:5px 1px;font-size:14px;min-height:56px}
+header{gap:8px}article{padding:15px}.row{margin-bottom:10px}button,select{min-height:52px;padding:8px 11px}
+}
+</style>
+<header><b>SKIRM<span>TAK</span></b><small>Proefscherm · fictieve gegevens</small>
+<select id="role" aria-label="Voorbeeldrol"><option>Marshal</option><option>Speler</option><option>Beheerder</option></select>
+<button id="network">Simuleer uitval</button></header>
+<main>
+<div class="row"><div><small>SPEELDAG &nbsp; / &nbsp; OEFENING 01</small><h1>Veld Noord</h1></div>
+<strong id="link" role="status"></strong></div>
+<nav aria-label="Hoofdnavigatie"></nav>
+<div id="view"></div>
+<footer>Interactief ontwerp · geen echte meldingen of verbindingen. <button id="reset">Opnieuw oefenen</button></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id),role=$('role'),net=$('network'),nav=document.querySelector('nav');
+let offline=false,stage=0,page=0;
+const labels=['Open · nog niemand toegewezen','In behandeling · jij','Afgehandeld'];
+function render(){
+ const player=role.value==='Speler';
+ document.body.classList.toggle('off',offline);
+ $('link').textContent=offline?'Offline · laatste stand 09:41 · mogelijk verouderd':'Verbonden · stand 09:42';
+ net.textContent=offline?'Herstel verbinding':'Simuleer uitval';
+ const tabs=player?['Kaart','Chat','Team','Meer']:['Overzicht','Kaart','Meldingen','Meer'];
+ nav.innerHTML=tabs.map((t,i)=>`<button aria-pressed="${page===i}" data-tab="${i}">${t}</button>`).join('');
+ const map=`<article><div class="row"><h2>Veldkaart</h2><small>Schematisch · noord ↑</small></div>
+ <div class="map"><svg viewBox="0 0 500 285" role="img" aria-label="Oefenkaart met verzamelpunt en zone B">
+ <defs><pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M50 0H0V50" stroke="#37524a" fill="none"/></pattern></defs>
+ <path d="M0 30Q100 0 210 78T500 27V0H0Z M0 180Q130 90 207 285H0Z" fill="#295141"/>
+ <path d="M0 220Q210 240 260 155T510 86M95 0Q180 80 165 195T200 300" stroke="#7b806b" stroke-width="10" fill="none"/>
+ <rect width="500" height="285" fill="url(#grid)"/><g fill="#e2ece9" font-size="21"><text x="20" y="257">Verzamelpunt</text><text x="328" y="50">Zone B</text></g>
+ <g fill="#75bcff" stroke="white" stroke-width="2"><circle cx="142" cy="170" r="9"/><circle cx="230" cy="110" r="9"/></g></svg>
+ ${!player&&stage<2?'<button class="pin" data-tab="2">SOS · B</button>':''}</div>
+ <p>${offline?'Opgeslagen kaart · locaties kunnen veranderd zijn.':player||stage===2?'Uitsnede van het veld · blauwe cirkels zijn spelers.':'Uitsnede van het veld · tik op een melding voor details.'}</p></article>`;
+ const alert=`<article class="${stage<2?'alert':''}"><h2>${stage===2?'Geen open meldingen':'SOS · oefening in zone B'}</h2><strong>${labels[stage]}</strong>
+ <p>${offline?'Geen bevestiging mogelijk. Gebruik de afgesproken meldroute.':'Ontvangen 09:40 · locatie bij de noordrand'}</p>
+ ${stage<2?`<button id="handle" class="primary" ${offline?'disabled':''}>${stage?'Markeer als afgehandeld':'Ik pak dit op'}</button>`:''}
+ <button data-tab="1">Bekijk kaart</button></article>`;
+ const count=`<article><h2>Veldstatus</h2><div>8 verbonden apparaten</div><div>11 spelers met kaartpositie</div><p>Blauw 5 · Rood 6<br>Ook eerdere, nog geldige posities tellen mee.</p></article>`;
+ const more=`<article><h2>${role.value} · meer</h2><p>${role.value==='Beheerder'?'Beheer · koppelingen · opslag · automatisering':player?'Profiel · kaart downloaden · weergave':'Teamoverzicht · draaiboek · weergave'}</p><small>Voorbeeld van de indeling</small></article>`;
+ $('view').innerHTML=page===3?more:player?[map,'<article><h2>Teamchat</h2><p>09:39 · Verzamelen bij de ingang.</p></article>','<article><h2>Team Blauw</h2><p>5 spelers met kaartpositie</p></article>'][page]:
+ [`<div class="grid">${map}<div class="stack">${alert}${count}</div></div>`,map,alert][page];
+}
+document.addEventListener('click',e=>{
+ const t=e.target;
+ if(t.dataset.tab!==undefined)page=Number(t.dataset.tab);
+ else if(t===net)offline=!offline;
+ else if(t.id==='handle'&&!offline){
+   if(stage===1&&!confirm('Oefenmelding afsluiten?'))return;
+   stage++;
+ }
+ else if(t.id==='reset'){stage=0;offline=false;page=0;role.selectedIndex=0}
+ else return;
+ render();
+ if(t.dataset.tab!==undefined||t.id==='handle')($('handle')||nav.children[page]).focus({preventScroll:true});
+});
+role.onchange=()=>{page=0;render()};render();
+</script>
+</html>

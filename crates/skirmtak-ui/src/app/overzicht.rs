@@ -58,20 +58,16 @@ impl App {
 
         let kpi_online = |ui: &mut egui::Ui| {
             crate::stijl::kaartje(ui, Some(p.groen), |ui| {
-                ui.label(RichText::new("ONLINE").size(11.0).strong().color(p.zacht));
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(online.to_string()).size(32.0).strong().color(p.tekst));
-                    if !per_team.is_empty() {
-                        ui.horizontal_wrapped(|ui| {
-                            for (team, n) in &per_team {
-                                let k = kaart::team_kleur(team);
-                                crate::stijl::badge(ui, &format!("{team} {n}"), crate::stijl::leesbaar_op(k), k);
-                            }
-                        });
+                ui.label(RichText::new(t("VERBINDINGEN")).size(11.0).strong().color(p.zacht));
+                ui.label(RichText::new(online.to_string()).size(32.0).strong().color(p.tekst))
+                    .on_hover_text(self.status.as_ref().map(|s| s.hostname.as_str()).unwrap_or("–"));
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(tf("Spelerposities: {}", &[&spelers_live.len()])).small().color(p.zacht));
+                    for (team, n) in &per_team {
+                        let k = kaart::team_kleur(team);
+                        crate::stijl::badge(ui, &format!("{team} {n}"), crate::stijl::leesbaar_op(k), k);
                     }
                 });
-                let server_naam = self.status.as_ref().map(|s| s.hostname.as_str()).unwrap_or("–");
-                ui.label(RichText::new(server_naam).small().color(p.zacht));
             });
         };
 
@@ -113,9 +109,15 @@ impl App {
         };
 
         if smal {
-            kpi_online(ui);
-            ui.add_space(6.0);
-            kpi_sos(ui);
+            if actief_sos.is_empty() {
+                kpi_online(ui);
+                ui.add_space(6.0);
+                kpi_sos(ui);
+            } else {
+                kpi_sos(ui);
+                ui.add_space(6.0);
+                kpi_online(ui);
+            }
             ui.add_space(6.0);
             kpi_mesh(ui);
             ui.add_space(6.0);

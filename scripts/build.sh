@@ -9,12 +9,19 @@ cd "$(dirname "$0")/.."
 
 SLIM=0
 [ "${1:-}" = "--slim" ] && SLIM=1
+features=()
+prefix=skirmtak
+if [ "$SLIM" -eq 1 ]; then
+  features=(--no-default-features)
+  prefix=skirmtak-slim
+fi
 
 if [ "$SLIM" -eq 0 ]; then
   [ -f crates/skirmtak/flows-ui/ui_static.tar.zst ] || scripts/flows-ui.sh
 fi
-cargo test -q -p skirmtak
-cargo build --release -p skirmtak-ui --target wasm32-unknown-unknown
+cargo test --locked -q -p skirmtak-api
+cargo test --locked -q -p skirmtak "${features[@]}"
+cargo build --locked --release -p skirmtak-ui --target wasm32-unknown-unknown
 rm -rf crates/skirmtak-ui/dist && mkdir -p crates/skirmtak-ui/dist
 wasm-bindgen --target web --no-typescript --out-dir crates/skirmtak-ui/dist target/wasm32-unknown-unknown/release/skirmtak-ui.wasm
 if command -v wasm-opt >/dev/null 2>&1; then
@@ -27,17 +34,15 @@ rm -f crates/skirmtak-ui/dist/skirmtak-ui_bg.wasm
 cp crates/skirmtak-ui/web/index.html crates/skirmtak-ui/dist/
 
 mkdir -p dist
+files=()
 targets=(x86_64-unknown-linux-musl)
 [ "${1:-}" = "--snel" ] || [ "$SLIM" -eq 1 ] || targets+=(aarch64-unknown-linux-musl)
 for t in "${targets[@]}"; do
   rustup target add "$t" >/dev/null 2>&1 || true
-  if [ "$SLIM" -eq 1 ]; then
-    cargo zigbuild --release -p skirmtak --no-default-features --target "$t"
-    cp "target/$t/release/skirmtak" "dist/skirmtak-slim-${t%%-*}"
-  else
-    cargo zigbuild --release -p skirmtak --target "$t"
-    cp "target/$t/release/skirmtak" "dist/skirmtak-${t%%-*}"
-  fi
+  cargo zigbuild --locked --release -p skirmtak "${features[@]}" --target "$t"
+  file="$prefix-${t%%-*}"
+  cp "target/$t/release/skirmtak" "dist/$file"
+  files+=("$file")
 done
-(cd dist && sha256sum skirmtak-* > SHA256SUMS)
+(cd dist && sha256sum "${files[@]}" > SHA256SUMS)
 ls -la crates/skirmtak-ui/dist dist

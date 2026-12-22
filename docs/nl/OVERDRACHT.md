@@ -55,7 +55,21 @@
 | [UI-PLAN.md](UI-PLAN.md) & [UI-WIDGETS.md](UI-WIDGETS.md) | UI-patronen uit P2000 (MIT), vertoon (MIT) en kaartpraat (`UNLICENSED`, eerst licentie kiezen of herschrijven) |
 | Roadmaps | 3D-veld met Gaussian splatting ([Brush](https://github.com/ArthurBrussee/brush), Apache-2.0), evenementmodus, telefonie, NABV + `airsoftmap.nl`, commandostructuur, **directe USB RTL-SDR**, ZeroTier/Zenoh, CoreMP135, modernere ATAK-CIV-client (lange termijn) |
 
-## Volgende sprints (na `main` `25059d2`)
+## Werkvolgorde vanaf Sprint 21
+
+De [webuitgave](https://actiepunten.pewpatrol.nl/) bevat beide documenten als webtekst en pdf
+en het interactieve klikmodel. De generator staat in `pewpatrol/scripts/actiepunten.cjs`.
+De cijfers in het rapport zijn de nulmeting op `7123cc4`. Op `sprint21-veldpost-agenda`
+zijn de vertalingen aangevuld, test- en buildfeatures gelijkgetrokken en de tellingen
+van verbindingen en spelerposities apart benoemd. Dit zijn lokale ontwikkelwijzigingen.
+
+Lees het [architectuurrapport](ARCHITECTUURRAPPORT-2026-12.md) en het
+[actieplan richting 0.2](ACTIEPLAN-0.2.md) voor de voorgestelde volgorde en releasecriteria.
+Er is een [klikbaar UI-concept](VELDPOST-CONCEPT.html) met fictieve gegevens.
+SQLite blijft leidend tijdens de [aparte agendaproef](../../experiments/surrealdb-poc/README.md).
+Reticulum/LXMF is een onderzoeksoptie. De onderstaande wensenlijst geeft geen toestemming voor uitrol.
+
+## Eerdere wensenlijst (na `main` `25059d2`)
 
 1. **Release `v0.1.14` (alles van Sprints 17–20):** taggen, `scripts/build.sh` (`x86_64` + `aarch64` + `SHA256SUMS`), GitHub Release, en uitrollen naar prod (`app.pewpatrol.nl`, CT 142) + `pewpatrol/SKIRMTAK_VERSIE` ophogen.
 2. **Feedback uit `/todo` op `beta.pewpatrol.nl`:** openstaande testpunten/bugs oppakken.

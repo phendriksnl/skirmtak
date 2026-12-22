@@ -7,10 +7,11 @@
 //! - `t_dyn(&tekst)` → tekst van de server (foutmeldingen): vertaald als hij precies in de tabel staat.
 //!
 //! Nieuwe tekst? Zet hem in de code tussen `t(…)`/`tf(…)` en voeg `("Nederlands", "English")` toe aan de tabel
-//! van die module. `cargo test -p skirmtak-ui` faalt als er een vertaling ontbreekt.
+//! van die module. `cargo test -p skirmtak-api` faalt als er een vertaling ontbreekt.
 
 mod app;
 mod app2;
+mod app3;
 mod kaart;
 mod overig;
 mod server;
@@ -33,7 +34,7 @@ pub fn zet_engels(en: bool) {
 }
 
 fn tabellen() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
-    app::T.iter().chain(app2::T).chain(team::T).chain(kaart::T).chain(wizard::T).chain(overig::T).chain(server::T)
+    app::T.iter().chain(app2::T).chain(app3::T).chain(team::T).chain(kaart::T).chain(wizard::T).chain(overig::T).chain(server::T)
 }
 
 static TABEL: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| tabellen().map(|(nl, en)| (*nl, *en)).collect());
