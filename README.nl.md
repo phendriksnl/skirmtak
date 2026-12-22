@@ -116,6 +116,7 @@ het Engels. Nederlandse versies van de docs staan in [`docs/nl/`](docs/nl/).
 | [Kaartpakket met AI](docs/nl/VELDPAKKET-AI.md) | gids: met AI objecten/zones maken, inladen in SkirmTAK & toekomstmuziek (3D-kaarten) |
 | [NoModem (ESP32-S3 LTE)](docs/nl/NOMODEM-ESP32.md) | bevindingen: receive-only 4G-dekkingsscanner via ingest, beperkingen & AGPL-3.0 |
 | [Beta-testgids](docs/nl/TESTGIDS-BETA.md) | compleet overzicht voor testers: links (`/todo`, `/welkom`, `/team`), checklist & externe bronnen |
+| [Mobiele app (PoC & UI)](docs/nl/MOBIELE-APP.md) | architectuur, UI-concept (3 kernschermen SVG) & pure-Rust `experiments/mobile-poc/` |
 | [Telefonie](docs/nl/TELEFONIE.md) | idee: SIP naast Mumble, SOS-belronde, DECT, veldtelefoons |
 | [ZeroTier & Zenoh](docs/nl/ZEROTIER-ZENOH.md) | idee: optioneel overlay-netwerk en pub/sub-bus voor veldnodes |
 | [CoreMP135 demo-node](docs/nl/COREMP135.md) | onderzoek: armv7-build en 320×240 touchscreen-menu |

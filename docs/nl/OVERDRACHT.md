@@ -39,6 +39,7 @@
 | [RHAI.md](RHAI.md) | Optionele `--features rhai`: puur-Rust sandboxed spelregels, alle functies/variabelen, voorbeelden & Flows-vergelijking (`GET/POST /api/scripts*`) |
 | [VELDPAKKET-AI.md](VELDPAKKET-AI.md) | Gebruikersgids: met AI objecten/zones voor een kaartpakket maken, inladen & toekomstmuziek (3D/Gaussian splatting) |
 | [NOMODEM-ESP32.md](NOMODEM-ESP32.md) | Onderzoeksnotitie `jonathanmuller/NoModem`: receive-only 4G-dekkingsscanner via ingest, beperkingen, regelgeving & AGPL-3.0 |
+| [MOBIELE-APP.md](MOBIELE-APP.md) | Architectuur, UI-concept (`docs/img/roadmap/mobile-app-ui.svg`) & pure-Rust PoC (`experiments/mobile-poc/`) |
 | [ARCHITECTUUR-AUDIT.md](ARCHITECTUUR-AUDIT.md) | Tokio / `mpsc` / `spawn_blocking` / `await_holding_lock` audit (0 waarschuwingen) |
 | [EGUI-WIDGETS-IDEEEN.md](EGUI-WIDGETS-IDEEEN.md) | `DragAndDrop` team-bord, `ProgressBar`, `zoom_factor` schaalknop, `CompletionPopup`, sparklines, `DatePickerButton` |
 | `experiments/surrealdb-poc/` | Losse SurrealDB 3.3 workspace (BSL 1.1): **grafen (`RELATE`)** & **Live Queries (`LIVE SELECT`)** |
