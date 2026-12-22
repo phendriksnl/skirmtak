@@ -37,6 +37,13 @@ impl App {
             *per_team.entry(team).or_default() += 1;
         }
         let actief_sos: Vec<_> = self.units.values().filter(|c| c.emergency.as_ref().is_some_and(|e| !e.1)).cloned().collect();
+        let spelers_live: Vec<_> = self.units.values().filter(|c| kaart::is_speler(c)).cloned().collect();
+        let mut per_rol: BTreeMap<String, usize> = BTreeMap::new();
+        for s in &spelers_live {
+            if let Some(rol) = s.role.as_deref().filter(|r| !r.is_empty()) {
+                *per_rol.entry(rol.to_string()).or_default() += 1;
+            }
+        }
         let mesh_nodes: usize = self.mesh.as_ref().map(|gs| gs.iter().map(|g| g.nodes.len()).sum()).unwrap_or(0);
         let mesh_gw = self.mesh.as_ref().map(|gs| gs.iter().filter(|g| g.connected).count()).unwrap_or(0);
         let pmr_open = self.pmr_act.values().find(|a| a.active).map(|a| a.channel);
@@ -183,6 +190,27 @@ impl App {
                         });
                         if !c.remarks.is_empty() {
                             ui.label(RichText::new(&c.remarks).color(p.zacht));
+                        }
+                        // Live query: 3 dichtstbijzijnde spelers / hulpverleners
+                        let mut nabij: Vec<(f64, f64, &CotNotice)> = spelers_live
+                            .iter()
+                            .filter(|s| s.uid != c.uid && (s.lat != 0.0 || s.lon != 0.0))
+                            .map(|s| {
+                                let (m, r) = kaart::afstand_richting(c.lat, c.lon, s.lat, s.lon);
+                                (m, r, s)
+                            })
+                            .collect();
+                        nabij.sort_by(|a, b| a.0.total_cmp(&b.0));
+                        if !nabij.is_empty() {
+                            ui.add_space(4.0);
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label(RichText::new("Dichtstbij:").small().strong().color(p.zacht));
+                                for (m, r, s) in nabij.into_iter().take(3) {
+                                    let cs = s.callsign.as_deref().unwrap_or("?");
+                                    let k = s.team.as_deref().map(kaart::team_kleur).unwrap_or(p.accent);
+                                    crate::stijl::badge(ui, &format!("{cs} · {m:.0} m ({r:.0}°)"), crate::stijl::leesbaar_op(k), k);
+                                }
+                            });
                         }
                     });
                     ui.add_space(4.0);

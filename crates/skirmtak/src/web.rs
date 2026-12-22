@@ -195,6 +195,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/pmr/listen", get(pmr_listen))
         .route("/api/public/live", get(public_live))
         .route("/api/public/summary", get(public_summary))
+        .route("/api/live/queries", get(live_queries))
         .route("/publiek", get(publiek_pagina))
         // FreeTAKServer-compatibele REST-API (Bearer API-token)
         .route("/ManageChat/postChatToAll", post(fts_chat))
@@ -1047,6 +1048,82 @@ async fn public_summary(State(app): State<Arc<App>>) -> Response {
     Json(json!({ "privacy": "aggregated", "teams": teams, "sectors": sectoren })).into_response()
 }
 
+/// Grote-cirkelafstand in meters tussen twee WGS84-punten.
+pub fn haversine_m(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
+    let r = 6_371_000.0_f64;
+    let dlat = (lat2 - lat1).to_radians();
+    let dlon = (lon2 - lon1).to_radians();
+    let a = (dlat / 2.0).sin().powi(2) + lat1.to_radians().cos() * lat2.to_radians().cos() * (dlon / 2.0).sin().powi(2);
+    2.0 * r * a.sqrt().asin()
+}
+
+/// Live veiligheids- en tactiekqueries (dichtstbijzijnde hulp bij SOS, contact verloren, rollen).
+async fn live_queries(State(app): State<Arc<App>>, Auth(u): Auth) -> Response {
+    let groups = if u.can_view() { vec![ALL.to_string()] } else { u.groups.clone() };
+    let now = chrono::Utc::now();
+    let snap = app.hub.snapshot(&groups);
+    let spelers: Vec<_> = snap.iter().filter(|c| c.cot_type.starts_with("a-") && c.team.is_some()).collect();
+    let sos_list: Vec<_> = snap.iter().filter(|c| c.emergency.as_ref().is_some_and(|e| !e.1)).collect();
+
+    let mut per_rol: std::collections::BTreeMap<String, usize> = Default::default();
+    let mut contact_verloren = Vec::new();
+    for s in &spelers {
+        if let Some(rol) = s.role.as_deref().filter(|r| !r.is_empty()) {
+            *per_rol.entry(rol.to_string()).or_default() += 1;
+        }
+        if let Ok(t) = chrono::DateTime::parse_from_rfc3339(&s.time) {
+            let oud_s = (now - t.with_timezone(&chrono::Utc)).num_seconds();
+            if oud_s > 300 {
+                contact_verloren.push(json!({
+                    "callsign": s.callsign.as_deref().unwrap_or(&s.uid),
+                    "team": s.team,
+                    "age_s": oud_s,
+                }));
+            }
+        }
+    }
+
+    let dichtstbij: Vec<_> = sos_list
+        .iter()
+        .map(|ev| {
+            let mut cands: Vec<_> = spelers
+                .iter()
+                .filter(|s| s.uid != ev.uid && (s.lat != 0.0 || s.lon != 0.0))
+                .map(|s| {
+                    let m = haversine_m(ev.lat, ev.lon, s.lat, s.lon);
+                    (m, s)
+                })
+                .collect();
+            cands.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let top: Vec<_> = cands
+                .into_iter()
+                .take(3)
+                .map(|(m, s)| {
+                    json!({
+                        "callsign": s.callsign.as_deref().unwrap_or(&s.uid),
+                        "team": s.team,
+                        "role": s.role,
+                        "distance_m": m.round() as i64,
+                    })
+                })
+                .collect();
+            json!({
+                "uid": ev.uid,
+                "callsign": ev.callsign.as_deref().unwrap_or("?"),
+                "kind": ev.emergency.as_ref().map(|e| e.0.as_str()).unwrap_or("SOS"),
+                "nearest": top,
+            })
+        })
+        .collect();
+
+    Json(json!({
+        "nearest_to_sos": dichtstbij,
+        "stale_players": contact_verloren,
+        "roles": per_rol,
+    }))
+    .into_response()
+}
+
 /// Publieke privacy-pagina (`/publiek`, F9): toont alleen aantallen per team/sector (`<5` / bandbreedtes).
 async fn publiek_pagina(State(app): State<Arc<App>>) -> Response {
     if !app.cfg.web.public_view {
@@ -1557,5 +1634,14 @@ mod taal_tests {
         let p = pagina(true, vertaal(true, "Link verlopen"), "");
         assert!(p.contains(r#"<html lang="en">"#) && p.contains("<title>Link expired · SkirmTAK</title>"));
         assert!(pagina(false, "x", "").contains(r#"<html lang="nl">"#));
+    }
+
+    #[test]
+    fn haversine_afstand_test() {
+        let d = haversine_m(52.52905, 5.52870, 52.52995, 5.52870);
+        assert!((95.0..=105.0).contains(&d), "verwacht ~100 m, kreeg {d}");
+        assert_eq!(privacy_aantal(0), "0");
+        assert_eq!(privacy_aantal(3), "<5");
+        assert_eq!(privacy_aantal(7), "5–10");
     }
 }
