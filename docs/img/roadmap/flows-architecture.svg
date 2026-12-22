@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="15">
+  <defs>
+    <marker id="p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#5b6770"/></marker>
+    <style>
+      .bin { fill: #fff6ea; stroke: #e08a1e; stroke-width: 2.5; }
+      .blok { fill: #ffffff; stroke: #e08a1e; stroke-width: 1.6; }
+      .ext { fill: #f6f6f6; stroke: #8a959c; stroke-width: 1.5; stroke-dasharray: 6 4; }
+      .nieuw { fill: #eef6ff; stroke: #4a7fc1; stroke-width: 2; }
+      .l { stroke: #5b6770; stroke-width: 2; fill: none; marker-end: url(#p); }
+      .l2 { stroke: #5b6770; stroke-width: 2; fill: none; marker-start: url(#p); marker-end: url(#p); }
+      .kop { font-weight: 700; fill: #1d262c; } .sub { fill: #4d5960; font-size: 13.5px; } .klein { fill: #6b767d; font-size: 12.5px; }
+    </style>
+  </defs>
+  <rect width="1200" height="600" fill="#fbfbf9"/>
+  <text x="30" y="40" font-size="23" font-weight="700" fill="#1d262c">Flows inside SkirmTAK: one binary, no Node.js</text>
+  <text x="30" y="64" class="sub">EdgeLink (Node-RED reimplemented in Rust) runs in the same process as the TAK server; the editor is embedded.</text>
+
+  <rect x="250" y="90" width="620" height="470" rx="18" class="bin"/>
+  <text x="270" y="118" class="kop">skirmtak (static binary, x86_64 / aarch64)</text>
+
+  <rect x="275" y="135" width="270" height="92" rx="10" class="blok"/>
+  <text x="290" y="160" class="kop">Web app (egui → wasm)</text>
+  <text x="290" y="182" class="sub">tabs: Map, Command post, …</text>
+  <text x="290" y="202" class="sub">tab Flows = iframe /flows/</text>
+
+  <rect x="575" y="135" width="270" height="92" rx="10" class="blok"/>
+  <text x="590" y="160" class="kop">Web server (axum)</text>
+  <text x="590" y="182" class="sub">/api/* · /flows/* (admins only)</text>
+  <text x="590" y="202" class="sub">one login for everything</text>
+
+  <rect x="275" y="250" width="570" height="120" rx="10" class="nieuw"/>
+  <text x="290" y="276" class="kop">EdgeLink</text>
+  <text x="290" y="300" class="sub">edgelink-web: Node-RED admin API + editor files (zstd, unpacked once)</text>
+  <text x="290" y="322" class="sub">edgelink-core: runs flows.json · nodes in Rust · function node in QuickJS</text>
+  <text x="290" y="348" class="klein">inject · function · switch · change · delay · trigger · template · mqtt · http · tcp/udp · websocket · file · exec · csv/json/xml/yaml</text>
+
+  <rect x="275" y="395" width="270" height="140" rx="10" class="blok"/>
+  <text x="290" y="420" class="kop">MQTT broker (built in)</text>
+  <text x="290" y="444" class="sub">skirmtak/position, /chat,</text>
+  <text x="290" y="464" class="sub">/emergency, /pmr …</text>
+  <text x="290" y="488" class="sub">commands: skirmtak/cmd/*</text>
+  <text x="290" y="512" class="klein">later: native "skirmtak" nodes</text>
+
+  <rect x="575" y="395" width="270" height="140" rx="10" class="blok"/>
+  <text x="590" y="420" class="kop">TAK core</text>
+  <text x="590" y="444" class="sub">CoT hub · chat · markers</text>
+  <text x="590" y="464" class="sub">Mumble · PMR446 · Meshtastic</text>
+  <text x="590" y="488" class="sub">federation · replay</text>
+
+  <path d="M545,180 L575,180" class="l2"/>
+  <path d="M710,227 L710,250" class="l2"/>
+  <path d="M410,370 L410,395" class="l2"/>
+  <path d="M545,465 L575,465" class="l2"/>
+
+  <rect x="30" y="135" width="190" height="92" rx="10" class="ext"/>
+  <text x="45" y="160" class="kop">Admin (browser)</text>
+  <text x="45" y="182" class="sub">drags blocks,</text>
+  <text x="45" y="202" class="sub">presses Deploy</text>
+  <path d="M220,180 L275,180" class="l"/>
+
+  <rect x="30" y="395" width="190" height="140" rx="10" class="ext"/>
+  <text x="45" y="420" class="kop">Phones</text>
+  <text x="45" y="444" class="sub">ATAK / iTAK</text>
+  <text x="45" y="464" class="sub">LoRa trackers</text>
+  <text x="45" y="484" class="sub">radios</text>
+  <path d="M220,465 L250,465" class="l2"/>
+
+  <rect x="910" y="110" width="260" height="440" rx="10" class="ext"/>
+  <text x="925" y="138" class="kop">Out in the world</text>
+  <text x="925" y="168" class="sub">🚨 siren / beacon (HTTP, MQTT)</text>
+  <text x="925" y="196" class="sub">🏆 scoreboard (HTTP, serial)</text>
+  <text x="925" y="224" class="sub">💡 lamps, smoke (Home Assistant)</text>
+  <text x="925" y="252" class="sub">💬 Discord / Telegram</text>
+  <text x="925" y="280" class="sub">📊 Grafana, spreadsheets</text>
+  <text x="925" y="308" class="sub">⏱ timers, game rules</text>
+  <text x="925" y="336" class="sub">📍 geofences</text>
+  <text x="925" y="364" class="sub">🔌 GPIO / serial on a Pi</text>
+  <text x="925" y="408" class="klein">all from flows: no extra</text>
+  <text x="925" y="426" class="klein">service to install</text>
+  <path d="M845,310 L910,310" class="l2"/>
+</svg>

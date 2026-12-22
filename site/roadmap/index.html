@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkirmTAK roadmap: flows, a cleaner app, a field node and radio</title>
+<meta name="description" content="Where SkirmTAK is going: built-in Node-RED-style flows, a cleaner web app, one static binary, LDAP and single sign-on, a handheld field node with LoRa, SDR and 5G, radio integration and local AI.">
+<meta property="og:title" content="SkirmTAK roadmap">
+<meta property="og:description" content="Built-in flows, a cleaner web app, one static binary, a handheld field node, radio and local AI.">
+<meta property="og:image" content="https://skirmtak.com/img/roadmap/hero.webp">
+<link rel="canonical" href="https://roadmap.skirmtak.com/">
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/style.css">
+<style>
+  .hero { position: relative; margin: 26px 0 0; }
+  .hero img { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--rand); display: block; }
+  .legenda { display: flex; gap: 16px; flex-wrap: wrap; font-size: 14px; color: var(--zacht); margin: 18px 0 0; }
+  .baan { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 18px; }
+  .kolom { background: var(--vlak); border: 1px solid var(--rand); border-radius: 12px; padding: 14px; }
+  .kolom h3 { font-size: 15px; letter-spacing: .08em; text-transform: uppercase; color: var(--zacht); margin: 0 0 10px; }
+  .kolom.nu h3 { color: var(--groen); } .kolom.volgende h3 { color: var(--accent); } .kolom.later h3 { color: var(--blauw); }
+  .item { display: block; background: var(--vlak2); border: 1px solid var(--rand); border-radius: 8px; padding: 9px 11px; margin: 8px 0; color: var(--tekst); text-decoration: none; font-size: 15px; line-height: 1.4; }
+  .item small { display: block; color: var(--zacht); font-size: 13px; margin-top: 2px; }
+  a.item:hover { border-color: var(--accent); }
+  @media (max-width: 900px) { .baan { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 560px) { .baan { grid-template-columns: 1fr; } }
+  .stand { display: inline-block; font-size: 12.5px; font-weight: 700; padding: 2px 8px; border-radius: 20px; margin-left: 8px; vertical-align: middle; }
+  .s-klaar { background: #1f3320; color: #9fd68a; } .s-bezig { background: #3a2c12; color: #f2c46b; } .s-test { background: #1b2c3d; color: #8cc4ef; } .s-idee { background: #2c2433; color: #c9a6e8; }
+  table.lijst { border-collapse: collapse; width: 100%; font-size: 15px; margin: 12px 0 20px; }
+  table.lijst th, table.lijst td { border: 1px solid var(--rand); padding: 8px 10px; text-align: left; vertical-align: top; }
+  table.lijst th { background: var(--vlak2); } table.lijst td { color: #c9d0d5; }
+  .drie { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  @media (max-width: 760px) { .drie { grid-template-columns: 1fr; } }
+  .scherm img { image-rendering: pixelated; }
+  figure img.licht { background: #fbfbf9; }
+</style>
+</head>
+<body>
+<header class="nav"><div class="binnen">
+  <a class="logo" href="https://skirmtak.com/">SKIRM<span>TAK</span></a>
+  <nav>
+    <a href="#overview" class="hier">Roadmap</a><a href="#flows">Flows</a><a href="#app">Web app</a><a href="#binary">One binary</a><a href="#auth">Login</a>
+    <a href="#fieldnode">Field node</a><a href="#radio">Radio</a><a href="#ai">AI</a><a href="#help">Get involved</a>
+  </nav>
+  <a class="gh" href="https://github.com/phendriksnl/skirmtak">GitHub ↗</a>
+</div></header>
+
+<main>
+<section class="held" id="overview">
+  <h1>Where SkirmTAK is <em>going</em></h1>
+  <p class="lead">SkirmTAK is a complete TAK server for ATAK and iTAK in one Rust binary, made for airsoft teams. This page shows
+    what works today, what we are building now, and the bigger ideas: build your own integrations by dragging blocks, a
+    cleaner web app, a pocket-sized field node with LoRa, SDR and 5G, radios in the mix, and local AI.</p>
+  <div class="hero"><img src="/img/roadmap/hero.webp" alt="An airsoft team at a forest command post around a table with phones showing tactical maps, radios, a laptop and a paper field map" width="2000" height="857"></div>
+  <p class="klein">Illustrations on this page are generated impressions or our own sketches and screen designs, unless the caption says it is a screenshot.</p>
+  <div class="legenda">
+    <span><span class="stand s-klaar">done</span> in a release</span>
+    <span><span class="stand s-bezig">in progress</span> on a branch</span>
+    <span><span class="stand s-test">experimental</span> works, needs testing</span>
+    <span><span class="stand s-idee">idea</span> worked out on paper</span>
+  </div>
+
+  <div class="baan">
+    <div class="kolom nu"><h3>Now · 0.1</h3>
+      <a class="item" href="#done">TAK server: TLS, enrollment, QR pairing<small>ATAK, iTAK, WinTAK; one binary</small></a>
+      <a class="item" href="#done">Teams, game day, field kits<small>own fields from data/velden</small></a>
+      <a class="item" href="#done">Mumble, PMR446 via SDR, Meshtastic<small>voice, radio and LoRa on the map</small></a>
+      <a class="item" href="#done">Replay, federation, MQTT, webhooks<small>English and Dutch</small></a>
+    </div>
+    <div class="kolom volgende"><h3>Next · 0.2</h3>
+      <a class="item" href="#flows">Flows: Node-RED style, built in<small>experimental · branch flows</small></a>
+      <a class="item" href="#app">Cleaner web app<small>navigation, toasts, tables, dashboard</small></a>
+      <a class="item" href="#binary">Everything in one static binary<small>musl, x86_64 + aarch64</small></a>
+    </div>
+    <div class="kolom later"><h3>Later · 0.3+</h3>
+      <a class="item" href="#fieldnode">Field node image<small>Pi 5 first, then Flipper One–class</small></a>
+      <a class="item" href="#radio">Own radio in Mumble with PTT<small>USB audio + Kenwood plug</small></a>
+      <a class="item" href="#flows">SkirmTAK nodes + example flows<small>siren, scoreboard, geofence</small></a>
+      <a class="item" href="#auth">LDAP and single sign-on<small>club accounts, OIDC, groups → teams</small></a>
+    </div>
+    <div class="kolom"><h3>Ideas</h3>
+      <a class="item" href="#ai">Local AI<small>radio to text, keyword alerts, debrief</small></a>
+      <a class="item" href="#fieldnode">Display app on a 256×144 screen<small>status and menu on the device</small></a>
+      <a class="item" href="#app">Mesh topology view<small>after egui 0.38</small></a>
+      <a class="item" href="#study">SurrealDB with live queries?<small>under study</small></a>
+    </div>
+  </div>
+</section>
+
+<section id="flows">
+  <h2>Flows: build your own integrations <span class="stand s-test">experimental</span></h2>
+  <div class="tekst">
+    <p>Every team wants something different: a siren when someone calls "medic", a scoreboard that updates when an objective
+      falls, a Discord message at ENDEX, a lamp at the command post. Instead of building each of these into SkirmTAK, we are
+      building in a <b>flow editor</b>: drag blocks in the browser, wire them together, press Deploy, and the flow runs
+      inside the server.</p>
+    <p>It is <a href="https://github.com/oldrev/edgelinkd">EdgeLink</a>: Node-RED reimplemented in Rust (Apache-2.0). It
+      uses about 14 MB of memory and is linked into the SkirmTAK binary. You don't need Node.js, Docker or a second
+      service. The editor is the familiar Node-RED editor, and it sits behind the SkirmTAK admin login in a new
+      <b>Flows</b> tab.</p>
+  </div>
+  <figure><img src="/img/roadmap/flows-concept.webp" alt="Illustration: a player taps a phone; glowing lines like a node graph run to a siren, a scoreboard, a server box and a lamp at the command post" loading="lazy" width="2000" height="1125">
+    <figcaption>The idea: an event on a phone sets things in motion on the field (illustration).</figcaption></figure>
+  <figure><img class="licht" src="/img/roadmap/flows-architecture.svg" alt="Diagram: inside the skirmtak binary the web app, web server, EdgeLink, MQTT broker and TAK core; outside, admins, phones and devices like sirens and scoreboards" loading="lazy">
+    <figcaption>How it fits together: one process, one login. Flows reach SkirmTAK through the built-in MQTT broker.</figcaption></figure>
+  <figure><img src="/img/roadmap/flows-tab.webp" alt="Screenshot of the SkirmTAK web app with the Flows tab open, showing the Node-RED editor with a flow that sends a chat to all phones" loading="lazy">
+    <figcaption>Screenshot: the Flows tab in the SkirmTAK web app (development build).</figcaption></figure>
+  <div class="raster">
+    <div class="kaart"><h3>🚨 Medic → siren</h3><p>An emergency or a chat with "medic" switches on a beacon over HTTP or MQTT and tells game control.</p></div>
+    <div class="kaart"><h3>🏆 Objective → scoreboard</h3><p>A marker in a zone counts as captured; the score goes to an LED board, a web page or a spreadsheet.</p></div>
+    <div class="kaart"><h3>⏱ Game timer</h3><p>"15 minutes left", "ENDEX": chats and alerts to all phones on a schedule.</p></div>
+    <div class="kaart"><h3>📍 Geofence</h3><p>A LoRa tracker leaves the field boundary: alert in ATAK and in Mumble.</p></div>
+  </div>
+  <p class="klein">Tested on the branch: a flow sends a chat through <code>skirmtak/cmd/chat</code>, every phone receives it as
+    GeoChat, and the flow sees it come back. Details and status: <a href="https://github.com/phendriksnl/skirmtak/blob/flows/docs/FLOWS.md">docs/FLOWS.md</a>.</p>
+</section>
+
+<section id="app">
+  <h2>A cleaner web app <span class="stand s-idee">planned</span></h2>
+  <div class="tekst">
+    <p>The web app (Rust, egui, WebAssembly) grew to 15 tabs in one bar at the top. The next version gets a clear structure,
+      using widgets from egui itself and well-kept community crates (all MIT/Apache and working in the browser), and
+      patterns that already work well in two other egui apps of ours: a live P2000 emergency-pager dashboard and a
+      narrowcasting editor.</p>
+  </div>
+  <figure><img src="/img/roadmap/ui-refresh.svg" alt="Mockup: top bar with status, left navigation in groups, status cards with sparklines, a sortable players table with search and row menu, a mini map, last messages and a toast" loading="lazy">
+    <figcaption>Sketch of the new layout (our mockup, not a screenshot).</figcaption></figure>
+  <table class="lijst">
+    <tr><th>Change</th><th>With</th><th>Why</th></tr>
+    <tr><td>Toasts instead of one status line</td><td>egui-notify</td><td>messages stack and the layout doesn't jump</td></tr>
+    <tr><td>Real dialogs for confirmations</td><td><code>egui::Modal</code></td><td>no accidental clicks behind a window</td></tr>
+    <tr><td>Left navigation in groups (Field, Players, Radio, Admin), folds to icons</td><td><code>Panel::left</code></td><td>15 tabs don't fit in one bar</td></tr>
+    <tr><td>Icons instead of emoji</td><td>egui_material_icons (Phosphor after egui 0.38)</td><td>calmer, more professional look</td></tr>
+    <tr><td>Tables with fixed header, sorting, search and a row menu</td><td>egui_extras TableBuilder / egui_table</td><td>players, connections and devices at a glance</td></tr>
+    <tr><td>Overview with cards and sparklines</td><td>egui_plot</td><td>online, emergencies, mesh, voice in one view</td></tr>
+    <tr><td>Messages as cards with a team-colour edge, badges for team and role; one colour per team everywhere (marker, badge, filter)</td><td>own helpers, from our P2000 app (same egui version)</td><td>see at a glance who said what; SOS stands out in red</td></tr>
+    <tr><td>Filter column (teams, channels, time) in Command post and Replay</td><td><code>Panel::left</code>, folds away on phones</td><td>find the one message that matters</td></tr>
+    <tr><td><b>Wallboard</b> for the command post: big clock, game timer, map, score, last messages, ticker; opens with <code>#wallboard</code> on a TV</td><td>egui, idea from P2000 and our narrowcasting app</td><td>everyone at the command post sees the game state; optionally SkirmTAK feeds scores and SOS to a narrowcasting screen designed by the organiser</td></tr>
+    <tr><td><b>Field map editor</b>: drag spawns, objectives and zones on the map, resize with handles, snap lines, property panel, undo/redo</td><td>pattern from our narrowcasting editor</td><td>make a field kit in the browser instead of in a file</td></tr>
+    <tr><td>Broadcast templates with live values, like <code>{{score.blue}}</code> or <code>{{time_left}}</code></td><td>tiny template filler, no dependencies</td><td>"Blue leads {{score.blue}}–{{score.red}}" in one click</td></tr>
+    <tr><td>Notification bell with a panel</td><td>egui</td><td>missed messages and alerts in one place</td></tr>
+    <tr><td>Flows editor inside the app</td><td>iframe now, <code>egui_webview</code> after egui 0.38</td><td>egui popups can draw over the editor</td></tr>
+  </table>
+</section>
+
+<section id="binary">
+  <h2>Everything in one static binary <span class="stand s-bezig">in progress</span></h2>
+  <div class="tekst">
+    <p>SkirmTAK already ships as one file per CPU (x86_64 and aarch64), statically linked with musl. It runs on any Linux
+      from a VPS to a Raspberry Pi, without installing anything. We want to keep it that way with flows built in, and we
+      check every step:</p>
+  </div>
+  <table class="lijst">
+    <tr><th>Step</th><th>Status</th></tr>
+    <tr><td>EdgeLink engine + editor API inside the server, <code>/flows/</code> behind the admin login</td><td><span class="stand s-test">works</span></td></tr>
+    <tr><td>Editor files (7 MB compressed) embedded in the binary</td><td><span class="stand s-test">works</span></td></tr>
+    <tr><td>Static musl build with flows for x86_64 and aarch64 (QuickJS is C, TLS via rustls)</td><td><span class="stand s-bezig">testing</span></td></tr>
+    <tr><td>Serve editor files straight from memory, no unpacking</td><td><span class="stand s-idee">next</span></td></tr>
+    <tr><td>Build the editor from source with nix instead of downloading it</td><td><span class="stand s-idee">next</span></td></tr>
+    <tr><td>Offer our EdgeLink patches upstream</td><td><span class="stand s-idee">next</span></td></tr>
+  </table>
+</section>
+
+<section id="auth">
+  <h2>Log in with what you already have <span class="stand s-idee">idea</span></h2>
+  <div class="tekst">
+    <p>Today SkirmTAK has its own accounts, API tokens, and it can trust a login header from a reverse proxy. Clubs, fields
+      and bigger events often already have a user directory. Next to the own accounts we want:</p>
+  </div>
+  <div class="raster">
+    <div class="kaart"><h3>🗂 LDAP / Active Directory</h3><p>Log in with the club account (LDAP, AD, lldap, FreeIPA). LDAP groups map to
+      SkirmTAK teams and roles, so "red-team" in the directory means team Red on the map.</p></div>
+    <div class="kaart"><h3>🔑 Single sign-on (OIDC)</h3><p>One login via Authentik, Keycloak, Authelia, Zitadel, or Google, Microsoft or
+      Discord. Claims for groups and roles, with optional two-factor login from the provider.</p></div>
+    <div class="kaart"><h3>📱 Phones too</h3><p>ATAK/iTAK enrollment with the same username and password (TAK enrollment checks LDAP),
+      and the client certificate is revoked automatically when someone leaves the directory.</p></div>
+    <div class="kaart"><h3>🧩 Same rights everywhere</h3><p>One user, one role in the web app, Mumble, MQTT, Flows and the API, whatever
+      system they log in with. Own accounts keep working as a fallback when there is no internet on the field.</p></div>
+  </div>
+  <p class="klein">Possible building blocks, pure Rust so the binary stays static: <code>ldap3</code> (with rustls) and
+    <code>openidconnect</code>, both MIT/Apache. The existing proxy-header login already works with Authelia or oauth2-proxy.</p>
+</section>
+
+<section id="fieldnode">
+  <h2>A field node in your pocket <span class="stand s-idee">idea</span></h2>
+  <div class="tekst">
+    <p>One small box that runs the whole field: the TAK server, its own Wi-Fi for the phones, LoRa where there is no
+      coverage, listening in on the radios, and a 5G link to the central server. It keeps working without internet and
+      catches up later (store-and-forward). You read the status and change settings on its own small screen and buttons,
+      without a laptop.</p>
+    <p>New open Linux handhelds, like the <b>Flipper One</b> class of devices, have exactly the right parts: a fast ARM SoC
+      with an NPU, a second low-power processor that drives a small screen and buttons, and plug-in modules for 5G, LoRa
+      and SDR. SkirmTAK already runs on such hardware as one aarch64 binary. This is an idea for compatibility and use;
+      we are not affiliated with Flipper Devices and don't have a device yet. The first version will be built on a
+      Raspberry Pi 5.</p>
+  </div>
+  <figure><img src="/img/roadmap/lookalike-hand-home.webp" alt="Impression: a gloved hand holds a rugged handheld with four antennas on an airsoft field; the amber screen shows the SkirmTAK status screen" loading="lazy" width="1360" height="768">
+    <figcaption>Impression (generated image with our real status screen composited in). Not a photo of an existing device.</figcaption></figure>
+  <div class="drie scherm">
+    <figure><img src="/img/roadmap/screen-home.png" alt="Status screen" loading="lazy" width="768" height="432"><figcaption>Status: players, uplink, LoRa mesh, PMR446</figcaption></figure>
+    <figure><img src="/img/roadmap/screen-menu.png" alt="Menu" loading="lazy" width="768" height="432"><figcaption>Menu, driven by the D-pad and five buttons</figcaption></figure>
+    <figure><img src="/img/roadmap/screen-pair.png" alt="Pairing screen with QR code" loading="lazy" width="768" height="432"><figcaption>Pair a phone: Wi-Fi QR, then ATAK/iTAK QR</figcaption></figure>
+    <figure><img src="/img/roadmap/screen-map.png" alt="Map screen" loading="lazy" width="768" height="432"><figcaption>Map: boundary, spawns, objectives</figcaption></figure>
+    <figure><img src="/img/roadmap/screen-network.png" alt="Network screen" loading="lazy" width="768" height="432"><figcaption>Network: 5G → cable → Wi-Fi failover</figcaption></figure>
+    <figure><img src="/img/roadmap/screen-alert.png" alt="Alert confirmation screen" loading="lazy" width="768" height="432"><figcaption>ENDEX to everyone: hold to confirm</figcaption></figure>
+  </div>
+  <p class="klein">Screen designs: real pixel layouts at 256×144 with 64 grey levels.</p>
+  <figure><img class="licht" src="/img/roadmap/architecture.svg" alt="Architecture diagram of the field node: microcontroller with screen and buttons, Linux with SkirmTAK, modules for 5G, SDR and LoRa" loading="lazy">
+    <figcaption>Which hardware carries which SkirmTAK function.</figcaption></figure>
+  <div class="twee">
+    <figure><img src="/img/roadmap/concept-vest.webp" alt="Impression of a handheld with antennas on the chest of an airsoft player" loading="lazy" width="1360" height="768"><figcaption>On the vest of the team leader or game control.</figcaption></figure>
+    <figure><img src="/img/roadmap/concept-sketch.webp" alt="Design sketch of a handheld with M.2 modem, antenna rail, LoRa module and SDR module" loading="lazy" width="1360" height="768"><figcaption>Design sketch: modem, antenna rail, LoRa and SDR.</figcaption></figure>
+  </div>
+  <table class="lijst">
+    <tr><th>Part</th><th>Status in SkirmTAK</th></tr>
+    <tr><td>aarch64 binary, federation with store-and-forward, Meshtastic gateway, PMR446 via SDR, gpsd</td><td><span class="stand s-klaar">done</span></td></tr>
+    <tr><td>Image (Debian/NixOS) with hotspot and uplink failover</td><td><span class="stand s-idee">to build</span>: Raspberry Pi 5 first</td></tr>
+    <tr><td>Display app with menu on the device screen</td><td><span class="stand s-idee">to build</span>: designed for 256×144</td></tr>
+  </table>
+</section>
+
+<section id="radio">
+  <h2>Radios in the mix <span class="stand s-test">partly done</span></h2>
+  <div class="twee">
+    <div class="kaart"><h3>📡 SDR: listen to all 16 PMR446 channels</h3>
+      <p>One cheap SDR hears the whole PMR446 band at once. SkirmTAK demodulates FM, squelch and CTCSS itself, records each
+        transmission and streams it live to Mumble and the web app. Works today with an RTL-SDR stick.</p></div>
+    <div class="kaart"><h3>🎙 Your own radio in Mumble</h3>
+      <p>A USB sound card with a Kenwood 2-pin plug on a handheld radio: what the radio hears goes to Mumble, and what
+        someone says in the Mumble radio channel goes out on the radio. Receive and transmit work today; next is a
+        hardware PTT button on the field node.</p></div>
+  </div>
+  <div class="let"><b>Transmitting:</b> on PMR446 only a type-approved PMR446 radio (fixed antenna, 0.5 W) may transmit.
+    Popular cheap dual-band radios are not approved for PMR446: listening is fine, transmitting there is not.</div>
+  <div class="twee">
+    <figure class="scherm"><img src="/img/roadmap/screen-radio.png" alt="PMR446 screen with 16 channels" loading="lazy" width="768" height="432"><figcaption>PMR446 on the field node screen.</figcaption></figure>
+    <figure class="scherm"><img src="/img/roadmap/screen-link.png" alt="Radio link screen via USB audio" loading="lazy" width="768" height="432"><figcaption>Radio link: USB audio, levels, PTT, bridge to Mumble.</figcaption></figure>
+  </div>
+</section>
+
+<section id="ai">
+  <h2>Local AI <span class="stand s-idee">idea</span></h2>
+  <div class="raster">
+    <div class="kaart"><h3>📝 Radio to text</h3><p>Speech-to-text for every PMR transmission and Mumble message, with time and channel, for the command post and replay.</p></div>
+    <div class="kaart"><h3>🚨 Keyword alerts</h3><p>"Medic", "contact", "ENDEX": an alert to game control with channel and time.</p></div>
+    <div class="kaart"><h3>📋 Debrief</h3><p>After the game: a summary of who was where, when objectives fell and what was said, next to the replay timeline.</p></div>
+    <div class="kaart"><h3>🔒 Nothing to the cloud</h3><p>Everything runs on the server or field node. Recording only when all players know about it.</p></div>
+  </div>
+  <figure class="scherm" style="max-width:620px"><img src="/img/roadmap/screen-ai.png" alt="Screen with transcribed radio traffic and a MEDIC alert" loading="lazy" width="768" height="432"><figcaption>Transcribed radio traffic with a keyword alert (screen design).</figcaption></figure>
+  <p class="klein">Honest note: NPU drivers for these ARM chips are not in the mainline Linux kernel yet. Small speech models also
+    run on the CPU, at the cost of battery, so this starts on the central server, where recordings already exist.</p>
+</section>
+
+<section id="done">
+  <h2>Already in SkirmTAK <span class="stand s-klaar">0.1</span></h2>
+  <figure><img src="/img/replay.webp" alt="Screenshot of the SkirmTAK replay view with tracks of players on an aerial photo" loading="lazy"><figcaption>Screenshot: replay after a game.</figcaption></figure>
+  <div class="raster">
+    <div class="kaart"><h3>📱 Phones</h3><ul><li>ATAK, iTAK, WinTAK over TLS</li><li>pairing by QR, packages per player</li><li>teams, roles, groups</li></ul></div>
+    <div class="kaart"><h3>🗺 Field</h3><ul><li>field kits with boundary, spawns, objectives</li><li>offline aerial photos</li><li>replay with timeline</li></ul></div>
+    <div class="kaart"><h3>📻 Voice &amp; radio</h3><ul><li>built-in Mumble server</li><li>PMR446 via SDR, recordings</li><li>Meshtastic LoRa gateway</li></ul></div>
+    <div class="kaart"><h3>🔌 Integrations</h3><ul><li>MQTT broker, webhooks, REST API</li><li>federation field ↔ central</li><li>English and Dutch</li></ul></div>
+  </div>
+  <p><a class="knop hoofd" href="https://skirmtak.com/download/">Download SkirmTAK</a> <a class="knop" href="https://skirmtak.com/guide/">Read the guide</a></p>
+</section>
+
+<section id="study">
+  <h2>Under study <span class="stand s-idee">research</span></h2>
+  <div class="raster">
+    <div class="kaart"><h3>🗄 Storage: SQLite or SurrealDB?</h3><p>SkirmTAK stores everything in one embedded SQLite file and pushes live
+      changes through its own event bus (WebSocket, SSE, MQTT). SurrealDB is attractive: documents, graphs, geo queries and
+      <b>live queries</b> in one embedded engine. But its licence is the Business Source License, not open source, and it would
+      make the binary much bigger. So for now: SQLite stays the default; we look at a storage layer that could later hold an
+      optional SurrealDB backend for big events, and at what live queries would add over the event bus we already have.</p></div>
+    <div class="kaart"><h3>🧭 Mission data sync</h3><p>ATAK Data Sync / missions, so a briefing package with markers, routes and files
+      reaches every phone and stays in sync during the game.</p></div>
+  </div>
+</section>
+
+<section id="help">
+  <h2>Get involved, or pick up where we left off</h2>
+  <div class="tekst">
+    <p>Everything is open source (MIT or Apache-2.0) and documented in the repository, so anyone can continue on any machine:</p>
+    <ul>
+      <li><b>Code:</b> <a href="https://github.com/phendriksnl/skirmtak">github.com/phendriksnl/skirmtak</a>. Releases are on
+        <code>main</code>; flows work is on the <a href="https://github.com/phendriksnl/skirmtak/tree/flows"><code>flows</code></a> branch.</li>
+      <li><b>EdgeLink fork:</b> <a href="https://github.com/phendriksnl/edgelinkd/tree/skirmtak">phendriksnl/edgelinkd</a>, branch
+        <code>skirmtak</code>, with small patches meant for upstream.</li>
+      <li><b>How to build:</b> <code>scripts/flows-ui.sh</code> then <code>scripts/build.sh</code>, see
+        <a href="https://github.com/phendriksnl/skirmtak/blob/flows/docs/FLOWS.md">docs/FLOWS.md</a> and the README.</li>
+      <li><b>Ideas and questions:</b> <a href="https://github.com/phendriksnl/skirmtak/discussions">GitHub Discussions</a> ·
+        bugs in <a href="https://github.com/phendriksnl/skirmtak/issues">Issues</a>.</li>
+    </ul>
+  </div>
+</section>
+</main>
+<footer>SkirmTAK · open source, MIT or Apache-2.0 · <a href="https://github.com/phendriksnl/skirmtak">GitHub</a> ·
+  started by <a href="https://pewpatrol.nl/en/">PewPatrol</a>, an airsoft team from the Netherlands ·
+  not affiliated with Flipper Devices Inc. or the Node-RED project</footer>
+</body>
+</html>
