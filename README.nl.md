@@ -113,6 +113,7 @@ het Engels. Nederlandse versies van de docs staan in [`docs/nl/`](docs/nl/).
 | [Radtel RT-950 PRO](docs/nl/RADIO-RT950.md) | idee: APRS, kanaallijsten & custom firmware (met wettelijke PMR446-noot) |
 | [Externe hardware](docs/nl/HARDWARE.md) | idee: ESP32 capture points, bom-prop, tripwire, Shelly-sirene, Pelicase field-in-a-box |
 | [Rhai-scripts](docs/nl/RHAI.md) | optionele `--features rhai`: puur-Rust sandboxed spelregels & voorbeelden |
+| [Kaartpakket met AI](docs/nl/VELDPAKKET-AI.md) | gids: met AI objecten/zones maken, inladen in SkirmTAK & toekomstmuziek (3D-kaarten) |
 | [Telefonie](docs/nl/TELEFONIE.md) | idee: SIP naast Mumble, SOS-belronde, DECT, veldtelefoons |
 | [ZeroTier & Zenoh](docs/nl/ZEROTIER-ZENOH.md) | idee: optioneel overlay-netwerk en pub/sub-bus voor veldnodes |
 | [CoreMP135 demo-node](docs/nl/COREMP135.md) | onderzoek: armv7-build en 320×240 touchscreen-menu |
