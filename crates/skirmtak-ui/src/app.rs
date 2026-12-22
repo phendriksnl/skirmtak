@@ -4124,20 +4124,49 @@ impl App {
             self.v.tab = Tab::Overzicht;
             self.ververs(Tab::Overzicht);
         }
-        crate::stijl::pagina_kop(ui, egui_phosphor::regular::USER_CIRCLE, &me.username, None);
-        ui.horizontal_wrapped(|ui| {
-            crate::stijl::rol_badge(ui, &me.role);
-            if me.groups.is_empty() {
-                crate::stijl::badge(ui, "__ANON__", p.zacht, p.vlak2);
-            } else {
-                for grp in &me.groups {
-                    crate::stijl::badge(ui, grp, p.tekst, p.vlak2);
-                }
-            }
-        });
-        ui.add_space(10.0);
-        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-            ui.set_max_width(560.0);
+        fastframe_ui::Scrollable::vertical()
+            .id_salt("account-scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_max_width(640.0);
+                // Header wash banner: subtiele kleurwash achter avatar, naam, rol en groepen.
+                let titel = if self.mijn_profiel.display.is_empty() {
+                    me.username.clone()
+                } else {
+                    self.mijn_profiel.display.clone()
+                };
+                let wash_kleur = profiel::hex_kleur(&self.mijn_profiel.avatar_kleur, p.accent);
+                let wash_bg = p.vlak.lerp_to_gamma(wash_kleur, if p.donker { 0.22 } else { 0.14 });
+                let r = p.radius.saturating_add(2);
+                egui::Frame::new()
+                    .fill(wash_bg)
+                    .stroke(egui::Stroke::new(1.0, wash_kleur.gamma_multiply(0.35)))
+                    .corner_radius(egui::CornerRadius::same(r))
+                    .inner_margin(egui::Margin::symmetric(16, 14))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal(|ui| {
+                            profiel::avatar_foto(ui, &self.net.basis, &self.mijn_profiel.avatar_url, &titel, &self.mijn_profiel.avatar_kleur, 64.0);
+                            ui.add_space(10.0);
+                            ui.vertical(|ui| {
+                                ui.heading(RichText::new(&titel).size(22.0).strong().color(p.tekst));
+                                ui.label(RichText::new(format!("@{}", me.username)).small().monospace().color(p.zacht));
+                                ui.add_space(4.0);
+                                ui.horizontal_wrapped(|ui| {
+                                    crate::stijl::rol_badge(ui, &me.role);
+                                    if me.groups.is_empty() {
+                                        crate::stijl::badge(ui, "__ANON__", p.zacht, p.vlak2);
+                                    } else {
+                                        for grp in &me.groups {
+                                            let k = kaart::team_kleur(grp);
+                                            crate::stijl::badge(ui, grp, crate::stijl::leesbaar_op(k), k);
+                                        }
+                                    }
+                                });
+                            });
+                        });
+                    });
+                ui.add_space(10.0);
             self.eigen_profiel_kaart(ui, &me.username);
             ui.add_space(8.0);
             crate::stijl::kaartje(ui, Some(p.blauw), |ui| {
@@ -4662,94 +4691,40 @@ impl eframe::App for App {
                     });
             } else {
                 let compact = self.v.nav_compact;
-                let breedte = if compact { 52.0 } else { 224.0 };
                 let groepen: &[(&str, &[Tab])] = if self.admin() {
                     if self.v.basis_modus { &NAV_GROEPEN_BASIS } else { &NAV_GROEPEN_ADMIN }
                 } else {
                     &NAV_GROEPEN_USER
                 };
                 egui::Panel::left("nav")
-                    .exact_size(breedte)
+                    .exact_size(if compact { 52.0 } else { 204.0 })
                     .resizable(false)
-                    .frame(egui::Frame::NONE)
+                    .frame(
+                        egui::Frame::new()
+                            .fill(p.chrome)
+                            .stroke(egui::Stroke::new(1.0, p.rand))
+                            .inner_margin(egui::Margin::symmetric(if compact { 8 } else { 10 }, 8)),
+                    )
                     .show(ui, |ui| {
-                fastframe_ui::Sidebar::new("nav-ff")
-                    .width(breedte)
-                    .collapsible(fastframe_ui::SidebarCollapsible::Icon)
-                    .collapsed(compact)
-                    .show(ui, |sb| {
-                        sb.content(|sb| {
+                        egui::ScrollArea::vertical().id_salt("nav-scroll").show(ui, |ui| {
                             for (titel, tabs) in groepen {
-                                sb.group(t(titel), |sb| {
-                                    for &tab in *tabs {
-                                        let actief = self.v.tab == tab;
-                                        let iconen_kleur = crate::stijl::kleur_iconen(&ctx);
-                                        let icoon_kleur = if iconen_kleur {
-                                            match tab {
-                                                Tab::Overzicht => p.accent,
-                                                Tab::Kaart | Tab::Verbindingen => p.groen,
-                                                Tab::Commandopost => p.rood,
-                                                Tab::Team | Tab::Spelers | Tab::Api => p.blauw,
-                                                Tab::Certificaten | Tab::Mesh => p.geel,
-                                                Tab::Pmr | Tab::Spraak | Tab::Video => p.accent,
-                                                Tab::Flows | Tab::Docs | Tab::Bestanden | Tab::Instellingen | Tab::Account => p.blauw,
-                                            }
-                                        } else if actief {
-                                            p.accent
-                                        } else {
-                                            p.zacht
-                                        };
-                                        let fg = if actief { p.accent } else { p.tekst };
-                                        let mut job = egui::text::LayoutJob::default();
-                                        let font = egui::FontId::proportional(14.0);
-                                        job.append(tab.icoon(), 0.0, egui::TextFormat { font_id: font.clone(), color: icoon_kleur, ..Default::default() });
-                                        if !compact {
-                                            job.append(&format!("  {}", tab.label()), 0.0, egui::TextFormat { font_id: font, color: fg, ..Default::default() });
-                                        }
-                                        let mut item = fastframe_ui::SidebarMenuItem::new(job).active(actief);
-                                        if tab == Tab::Commandopost && self.ongelezen > 0 {
-                                            item = item.badge(self.ongelezen);
-                                        }
-                                        if sb.item(item).clicked() {
-                                            if tab == Tab::Commandopost {
-                                                self.ongelezen = 0;
-                                            }
-                                            self.v.tab = tab;
-                                            self.ververs(tab);
-                                        }
-                                    }
-                                });
+                                if !compact {
+                                    crate::stijl::sectie_kop(ui, t(titel));
+                                } else {
+                                    ui.add_space(4.0);
+                                }
+                                for &tab in *tabs {
+                                    self.nav_knop(ui, tab, compact);
+                                }
                             }
                         });
-                        sb.footer(|sb| {
-                            let acc_actief = self.v.tab == Tab::Account;
-                            let acc_ik = if crate::stijl::kleur_iconen(&ctx) { p.blauw } else if acc_actief { p.accent } else { p.zacht };
-                            let acc_fg = if acc_actief { p.accent } else { p.tekst };
-                            let mut acc_job = egui::text::LayoutJob::default();
-                            let acc_font = egui::FontId::proportional(14.0);
-                            acc_job.append(Tab::Account.icoon(), 0.0, egui::TextFormat { font_id: acc_font.clone(), color: acc_ik, ..Default::default() });
-                            if !compact {
-                                acc_job.append(&format!("  {}", Tab::Account.label()), 0.0, egui::TextFormat { font_id: acc_font, color: acc_fg, ..Default::default() });
-                            }
-                            if sb.item(fastframe_ui::SidebarMenuItem::new(acc_job).active(acc_actief)).clicked() {
-                                self.v.tab = Tab::Account;
-                                self.ververs(Tab::Account);
-                            }
-                            let ui = sb.ui();
+                        ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
+                            ui.add_space(2.0);
                             if compact {
                                 if ui.button(egui_phosphor::regular::CARET_DOUBLE_RIGHT).on_hover_text(t("Navigatie uitklappen")).clicked() {
                                     self.v.nav_compact = false;
                                 }
                             } else {
-                                if self.admin() {
-                                    ui.horizontal(|ui| {
-                                        let lbl = if self.v.basis_modus { "Basis" } else { "Pro" };
-                                        let btn = fastframe_ui::Button::new(lbl).small().selected(!self.v.basis_modus);
-                                        if ui.add(btn).on_hover_text(t("Wissel tussen Basis (eenvoudig) en Pro (alles voor beheer/IT/dev)")).clicked() {
-                                            self.v.basis_modus = !self.v.basis_modus;
-                                        }
-                                    });
-                                }
                                 ui.horizontal(|ui| {
                                     let th = &mut self.v.thema;
                                     for (val, icoon, tip) in [
@@ -4774,10 +4749,20 @@ impl eframe::App for App {
                                         }
                                     });
                                 });
+                                if self.admin() {
+                                    ui.horizontal(|ui| {
+                                        let lbl = if self.v.basis_modus { "Basis" } else { "Pro" };
+                                        let btn = fastframe_ui::Button::new(lbl).small().selected(!self.v.basis_modus);
+                                        if ui.add(btn).on_hover_text(t("Wissel tussen Basis (eenvoudig) en Pro (alles voor beheer/IT/dev)")).clicked() {
+                                            self.v.basis_modus = !self.v.basis_modus;
+                                        }
+                                    });
+                                }
                             }
+                            ui.separator();
+                            self.nav_knop(ui, Tab::Account, compact);
                         });
                     });
-                });
             }
         }
 
