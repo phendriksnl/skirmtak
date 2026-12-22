@@ -29,6 +29,10 @@ impl App {
                 if ui.button(format!("{} Query", egui_phosphor::regular::MAGNIFYING_GLASS)).on_hover_text(t("Live Query-Builder met SurrealQL-export")).clicked() {
                     self.qb.open = true;
                 }
+                if ui.button(format!("{} Welkom", egui_phosphor::regular::WHATSAPP_LOGO)).on_hover_text(t("Open de /welkom onboarding-pagina (handig om in WhatsApp te pinnen)")).clicked() {
+                    let url = format!("{}/welkom", self.net.basis);
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                }
             });
         });
         ui.add_space(6.0);

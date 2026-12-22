@@ -7,11 +7,11 @@
 
 | Omgeving | Versie / inhoud | Status |
 |---|---|---|
-| **Prod (`app.pewpatrol.nl`)** | **`skirmtak 0.1.12`** (45 MB static, **4,54 MB gzipped wasm**, Phosphor-iconen, Wallboard-carrousel + visuele 16:9 builder, `Docs`-tab, Instellingen-tabs, `Basis / Pro`, gastaccounts + `/publiek`, ingest, in-app updates, offline MBTiles, replay-heatmap, Open-Meteo weer, Tokio audit) | `active`, **MQTT/TLS 8883** bevestigd (`TLSv1.3`) |
-| **Demo (`pewpatrol-demo.barfu.nl`)** | **`skirmtak 0.1.12`** (`demo / demo`, simulatie + mesh + PMR + `/publiek`) | `active` |
-| **Beta (`beta.pewpatrol.nl`, CT 147)** | Branch **`sprint13-live-queries`** (`16ab913`, **4,55 MB gzipped wasm**, **70/70 tests groen**): live topologiegraaf, Kaartpakket/Data Package/zip-viewers, `GET /api/live/queries` + `Dichtstbij:`-badges bij SOS, Mumble admin-console (drag-and-drop + mute/deafen/kick), **Meshtastic ATAK Plugin `1.1.42`** geüpload (met toestemming) | `active`, HTTP `200` |
+| **Prod (`app.pewpatrol.nl`)** | **`skirmtak 0.1.13`** (47,3 MB static, **4,60 MB gzipped wasm**, topologiegraaf, zip/kaartpakket-viewers, Live Queries + SurrealQL Query-Builder, spelerprofielen + `/speler`, `/aanvraag` wachtrij, 6-rollen matrix `server_admin` vs `admin`, veldserver koppelen, Mumble admin-console, 13-pagina *Docs*-tab, gepimpte *API-explorer*, **74/74 tests groen**) | `active`, **MQTT/TLS 8883** bevestigd (`TLSv1.3`), `.vorig` bewaard |
+| **Demo (`pewpatrol-demo.barfu.nl`)** | **`skirmtak 0.1.13`** (`demo / demo`, simulatie + mesh + PMR + `/publiek`) | `active` |
+| **Beta (`beta.pewpatrol.nl`, CT 147)** | Branch **`sprint17-avatars-tegels`**: eigen avatar-upload (`POST /api/me/avatar`), opt-in publieke `/team` & `/welkom` onboarding-pagina (Open Graph/Schema.org voor WhatsApp), *Team & Agenda* UI-polish, profielkleuren/badges in *Spelers*, **Meshtastic ATAK Plugin `1.1.42`** geüpload | `active`, HTTP `200` |
 | **CoreMP135 (`10.10.10.132:8085`)** | `skirmtak-demo` (23 MB static `armv7`, `--no-default-features`, **11,7 MB RAM**) + `skirmtak-lcd` (`crates/skirmtak-lcd/`, 426 KB static `armv7`, **0,74 MB RAM**) | `active`, **321 / 441 MB RAM vrij**, tabs **STATUS / QR / POORT / INFO** op `/dev/fb1` |
-| **GitHub Releases** | **`v0.1.12`** (`x86_64` 45 MB, `aarch64` 43 MB, `SHA256SUMS`, **69/69 tests groen**) | `Latest` |
+| **GitHub Releases** | **`v0.1.13`** (`x86_64` 47,3 MB, `aarch64` 44,5 MB, `SHA256SUMS`, **74/74 tests groen**) | `Latest` |
 | **Websites & roadmaps** | `skirmtak.com`, `skirmtak.com/download/`, `roadmap.skirmtak.com`, `pewpatrol.nl`, `roadmap.pewpatrol.nl`, `pewpatrol.nl/evenement.html`, **`hendriks.pm/projecten/skirmtak/`** | HTTP `200`, voorzien van verse live `.webp`-screenshots |
 
 ## Releases & wat er in zit

@@ -203,6 +203,7 @@ pub enum Msg {
     AvatarGelezen(String, Res<Vec<u8>>),
     /// Spelerprofiel van iemand anders (voor de profielkaart-modal).
     BekijkProfiel(Res<SpelerProfiel>),
+    AlleSpelerProfielen(Res<Vec<SpelerProfiel>>),
     /// Account-aanvragen (admin-wachtrij).
     Aanvragen(Res<Vec<serde_json::Value>>),
     AanvraagKlaar(Res<serde_json::Value>),
@@ -383,6 +384,7 @@ pub struct App {
     mijn_profiel: SpelerProfiel,
     profiel_open: Option<String>,
     profiel_bekijk: Option<SpelerProfiel>,
+    speler_profielen: HashMap<String, SpelerProfiel>,
     aanvragen: Vec<serde_json::Value>,
     speler_open: Option<String>,
     /// Veldserver koppelen (code of adres, kant, deel posities met leiding).
@@ -606,6 +608,7 @@ impl App {
             mijn_profiel: Default::default(),
             profiel_open: None,
             profiel_bekijk: None,
+            speler_profielen: HashMap::new(),
             aanvragen: vec![],
             speler_open: None,
             veld_koppel: (String::new(), "Blauw".into(), true),
@@ -715,6 +718,7 @@ impl App {
             Tab::Spelers => {
                 n.get("/api/users", Msg::Users);
                 n.get("/api/profielen", Msg::Profielen);
+                n.get("/api/spelerprofielen", Msg::AlleSpelerProfielen);
                 if self.me().is_some_and(|u| u.is_admin()) {
                     n.get("/api/aanvragen", Msg::Aanvragen);
                 }
@@ -1079,6 +1083,10 @@ impl App {
                     self.profiel_bekijk = Some(p);
                 }
                 Msg::BekijkProfiel(Err(_)) => {}
+                Msg::AlleSpelerProfielen(Ok(list)) => {
+                    self.speler_profielen = list.into_iter().map(|p| (p.username.clone(), p)).collect();
+                }
+                Msg::AlleSpelerProfielen(Err(_)) => {}
                 Msg::Aanvragen(Ok(v)) => {
                     self.aanvragen = v;
                 }
@@ -1946,7 +1954,8 @@ impl App {
                 };
                 crate::stijl::kaartje(ui, accent, |ui| {
                     ui.horizontal_wrapped(|ui| {
-                        let av_kleur = if u.role == "server_admin" {
+                        let sp = self.speler_profielen.get(&u.username);
+                        let fallback_kleur = if u.role == "server_admin" {
                             "#f2a541"
                         } else if u.groups.iter().any(|g| g.eq_ignore_ascii_case("blauw")) {
                             "#4aa3df"
@@ -1957,9 +1966,20 @@ impl App {
                         } else {
                             "#5b6770"
                         };
-                        profiel::avatar_cirkel(ui, &u.username, av_kleur, 32.0);
+                        let av_kleur = sp.map(|x| x.avatar_kleur.as_str()).filter(|k| !k.is_empty()).unwrap_or(fallback_kleur);
+                        let av_naam = sp.map(|x| x.display.as_str()).filter(|d| !d.is_empty()).unwrap_or(u.username.as_str());
+                        profiel::avatar_cirkel(ui, av_naam, av_kleur, 34.0);
                         crate::stijl::stip(ui, if online { p.groen } else { p.zacht.gamma_multiply(0.45) }, 4.0);
-                        ui.label(RichText::new(&u.username).strong().color(if u.active { p.tekst } else { p.zacht }));
+                        ui.label(RichText::new(av_naam).strong().color(if u.active { p.tekst } else { p.zacht }));
+                        if av_naam != u.username {
+                            ui.label(RichText::new(format!("@{}", u.username)).small().color(p.zacht));
+                        }
+                        if let Some(rl) = sp.map(|x| x.rol_voorkeur.as_str()).filter(|r| !r.is_empty()) {
+                            crate::stijl::badge(ui, rl, p.tekst, p.vlak2);
+                        }
+                        if sp.is_some_and(|x| x.publiek) {
+                            crate::stijl::badge(ui, egui_phosphor::regular::GLOBE, p.groen, p.vlak2);
+                        }
                         let rol_lbl = if u.role == "kijker" { t("kijker") } else { u.role.as_str() };
                         let (rol_fg, rol_bg) = match u.role.as_str() {
                             "server_admin" => (crate::stijl::leesbaar_op(p.accent), p.accent),
