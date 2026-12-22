@@ -276,3 +276,49 @@ pub fn toon_toasts(ctx: &egui::Context, toasts: &mut Vec<Toast>) {
         toasts.retain(|t| t.id != id);
     }
 }
+
+/// Consistente paginakop met Phosphor-icoon, titel en optionele subtekst.
+pub fn pagina_kop(ui: &mut egui::Ui, icoon: &str, titel: &str, sub: Option<&str>) {
+    let p = Palet::van(ui);
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(icoon).size(22.0).color(p.accent));
+        ui.heading(RichText::new(titel).strong().color(p.tekst));
+    });
+    if let Some(s) = sub {
+        ui.label(RichText::new(s).small().color(p.zacht));
+    }
+    ui.add_space(4.0);
+}
+
+/// Compacte KPI-kaart voor dashboards en statusoverzichten.
+pub fn kpi_kaart(ui: &mut egui::Ui, label: &str, waarde: &str, kleur: Color32, sub: Option<&str>) {
+    let p = Palet::van(ui);
+    egui::Frame::new()
+        .fill(p.vlak)
+        .stroke(Stroke::new(1.0, p.rand))
+        .corner_radius(CornerRadius::same(9))
+        .inner_margin(Margin::symmetric(12, 9))
+        .show(ui, |ui| {
+            ui.set_min_width(120.0);
+            ui.label(RichText::new(label).small().strong().color(p.zacht));
+            ui.label(RichText::new(waarde).size(20.0).strong().color(kleur));
+            if let Some(s) = sub {
+                ui.label(RichText::new(s).small().color(p.zacht));
+            }
+        });
+}
+
+/// Rustige lege-staat kaart met icoon, korte titel en uitleg.
+pub fn lege_staat(ui: &mut egui::Ui, icoon: &str, titel: &str, uitleg: &str) {
+    let p = Palet::van(ui);
+    kaartje(ui, None, |ui| {
+        ui.vertical_centered(|ui| {
+            ui.add_space(10.0);
+            ui.label(RichText::new(icoon).size(28.0).color(p.zacht));
+            ui.add_space(4.0);
+            ui.label(RichText::new(titel).strong().color(p.tekst));
+            ui.label(RichText::new(uitleg).small().color(p.zacht));
+            ui.add_space(10.0);
+        });
+    });
+}

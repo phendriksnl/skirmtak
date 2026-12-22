@@ -1842,16 +1842,25 @@ impl App {
 
     fn certificaten_tab(&mut self, ui: &mut egui::Ui) {
         let p = crate::stijl::Palet::van(ui);
+        let actief_n = self.certs.iter().filter(|c| c.revoked.is_none()).count();
+        let ingetrokken_n = self.certs.len().saturating_sub(actief_n);
         ui.horizontal_wrapped(|ui| {
-            ui.heading(t("Certificaten"));
-            if ui.button("⟳").on_hover_text(t("Verversen")).clicked() {
-                self.ververs(Tab::Certificaten);
-            }
+            crate::stijl::pagina_kop(ui, egui_phosphor::regular::CERTIFICATE, t("Certificaten"), Some(t("Intrekken werkt direct: de telefoon wordt verbroken en komt er met dit certificaat niet meer in.")));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(egui_phosphor::regular::ARROW_CLOCKWISE).on_hover_text(t("Verversen")).clicked() {
+                    self.ververs(Tab::Certificaten);
+                }
                 ui.add(egui::TextEdit::singleline(&mut self.cert_zoek).hint_text(t("Zoek certificaat…")).desired_width(200.0));
             });
         });
-        ui.label(RichText::new(t("Intrekken werkt direct: de telefoon wordt verbroken en komt er met dit certificaat niet meer in.")).small().weak());
+        ui.horizontal_wrapped(|ui| {
+            crate::stijl::badge(ui, &format!("Actief: {actief_n}"), crate::stijl::leesbaar_op(p.groen), p.groen);
+            if ingetrokken_n > 0 {
+                crate::stijl::badge(ui, &format!("Ingetrokken: {ingetrokken_n}"), Color32::WHITE, p.rood);
+            }
+            crate::stijl::badge(ui, &format!("Totaal: {}", self.certs.len()), p.zacht, p.vlak2);
+        });
+        ui.add_space(6.0);
         let q = self.cert_zoek.trim().to_lowercase();
         let mut certs: Vec<_> = self
             .certs
@@ -2438,32 +2447,34 @@ impl App {
             self.ververs(Tab::Spraak);
         }
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
-        ui.heading(t("🎧 Spraak (Mumble)"));
+        let p = crate::stijl::Palet::van(ui);
+        crate::stijl::pagina_kop(ui, egui_phosphor::regular::HEADPHONES, t("Spraak (Mumble)"), Some(t("Teamkanalen zijn alleen voor de leden van die groep. Onder PMR446 hoor je de portofoons live mee (alleen luisteren).")));
         let Some(m) = self.mumble.clone() else {
-            ui.label(t("laden…"));
+            ui.label(RichText::new(t("laden…")).color(p.zacht));
             return;
         };
         if !m.enabled {
-            ui.label(t("De spraakserver staat uit. Zet hem aan onder ⚙ Instellingen → 🎧 Spraak (Mumble) en herstart de server."));
+            crate::stijl::lege_staat(ui, egui_phosphor::regular::MICROPHONE_SLASH, t("Spraakserver staat uit"), t("Zet hem aan onder Instellingen → Spraak (Mumble) en herstart de server."));
             return;
         }
         let me = self.me().map(|u| u.username.clone()).unwrap_or_default();
-        ui.horizontal_wrapped(|ui| {
-            ui.label(t("Verbinden met"));
-            ui.label(RichText::new("Mumla").strong());
-            ui.label(t("(Android) of"));
-            ui.label(RichText::new("Mumble").strong());
-            ui.label(tf("(iPhone, pc): server {}, poort {}, je callsign en SkirmTAK-wachtwoord.", &[&m.host, &m.port]));
-            if !me.is_empty() && ui.button(t("🎧 Openen in Mumla/Mumble")).on_hover_text(t("Op de telefoon: opent de app met deze server")).clicked() {
-                ui.ctx().open_url(egui::OpenUrl::new_tab(format!("mumble://{me}@{}:{}/?title=SkirmTAK&version=1.2.0", m.host, m.port)));
+        let aantal: usize = m.kanalen.iter().map(|k| k.gebruikers.iter().filter(|g| !g.bot).count()).sum();
+        crate::stijl::kaartje(ui, Some(p.accent), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                crate::stijl::badge(ui, &format!("{aantal} {}", t("verbonden")), if aantal > 0 { crate::stijl::leesbaar_op(p.groen) } else { p.zacht }, if aantal > 0 { p.groen } else { p.vlak2 });
+                ui.label(RichText::new(tf("Server {}:{} · Mumla (Android) / Mumble (iPhone, pc)", &[&m.host, &m.port])).color(p.tekst));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if !me.is_empty() && ui.button(format!("{} {}", egui_phosphor::regular::HEADPHONES, t("Openen in Mumla/Mumble"))).on_hover_text(t("Op de telefoon: opent de app met deze server")).clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(format!("mumble://{me}@{}:{}/?title=SkirmTAK&version=1.2.0", m.host, m.port)));
+                    }
+                });
+            });
+            if self.me().is_some_and(|u| u.is_admin()) {
+                ui.label(RichText::new(t("Admin-tip: sleep spelers direct tussen kanalen om ze te verplaatsen.")).small().color(p.zacht));
             }
         });
-        ui.label(RichText::new(t("Teamkanalen zijn alleen voor de leden van die groep. Onder PMR446 hoor je de portofoons live mee (alleen luisteren). Met \"meeluisteren\" (Mumble 1.4+) volg je een PMR-kanaal vanuit je teamkanaal.")).small().weak());
-        ui.separator();
-        let aantal: usize = m.kanalen.iter().map(|k| k.gebruikers.iter().filter(|g| !g.bot).count()).sum();
-        ui.label(tf("{} verbonden", &[&aantal]));
+        ui.add_space(8.0);
         let is_admin = self.me().is_some_and(|u| u.is_admin());
-        let p = crate::stijl::Palet::van(ui);
         let mut acties: Vec<(&'static str, serde_json::Value, String)> = vec![];
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             let mut boom = |ui: &mut egui::Ui, alle: &[MumbleKanaal]| {
@@ -2571,58 +2582,66 @@ impl App {
             self.mesh_ververs = nu;
             self.ververs(Tab::Mesh);
         }
+        let p = crate::stijl::Palet::van(ui);
         ui.horizontal(|ui| {
-            ui.heading("Meshtastic (LoRa)");
-            if ui.button("⟳").clicked() {
-                self.ververs(Tab::Mesh);
-            }
+            crate::stijl::pagina_kop(ui, egui_phosphor::regular::BROADCAST, "Meshtastic (LoRa)", Some(t("Off-grid LoRa-gateways en live node-status als backup voor 5G.")));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(egui_phosphor::regular::ARROW_CLOCKWISE).on_hover_text(t("Verversen")).clicked() {
+                    self.ververs(Tab::Mesh);
+                }
+            });
         });
         let Some(gws) = self.mesh.clone() else {
-            ui.label(t("laden…"));
+            ui.label(RichText::new(t("laden…")).color(p.zacht));
             return;
         };
         if gws.is_empty() {
-            ui.label(t("Geen gateway ingesteld. Voeg er een toe onder ⚙ Instellingen → Meshtastic: sluit een node (RAK4631, T1000-E, …) met USB aan op de server en kies serial:/dev/ttyACM0, of tcp://<ip>:4403 voor een node met wifi of meshtasticd."));
+            crate::stijl::lege_staat(ui, egui_phosphor::regular::BROADCAST, t("Geen gateway ingesteld"), t("Voeg er een toe onder Instellingen → Meshtastic (serial:/dev/ttyACM0 of tcp://<ip>:4403)."));
             return;
         }
-        ui.horizontal(|ui| {
-            ui.label(t("Bericht naar het mesh:"));
-            let r = ui.add(egui::TextEdit::singleline(&mut self.mesh_tekst).desired_width(420.0).hint_text(t("bijv. Einde spel, terug naar de safezone")));
-            let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (ui.button(t("📶 Versturen")).clicked() || enter) && !self.mesh_tekst.trim().is_empty() {
-                let tekst = std::mem::take(&mut self.mesh_tekst);
-                self.actie("POST", "/api/mesh/send", Some(serde_json::json!({"text": tekst})), t("naar het mesh gestuurd"), Some(Tab::Mesh));
-            }
+        let online_gw = gws.iter().filter(|g| g.connected).count();
+        let total_nodes: usize = gws.iter().map(|g| g.nodes.len()).sum();
+        let total_rx: u64 = gws.iter().map(|g| g.received).sum();
+        let total_tx: u64 = gws.iter().map(|g| g.sent).sum();
+        ui.horizontal_wrapped(|ui| {
+            crate::stijl::kpi_kaart(ui, "GATEWAYS", &format!("{online_gw}/{}", gws.len()), if online_gw > 0 { p.groen } else { p.rood }, None);
+            crate::stijl::kpi_kaart(ui, "NODES", &total_nodes.to_string(), p.blauw, None);
+            crate::stijl::kpi_kaart(ui, "ONTVANGEN", &total_rx.to_string(), p.tekst, None);
+            crate::stijl::kpi_kaart(ui, "VERSTUURD", &total_tx.to_string(), p.accent, None);
         });
-        ui.separator();
+        ui.add_space(6.0);
+        crate::stijl::kaartje(ui, Some(p.blauw), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(t("Bericht naar het mesh:")).strong().color(p.tekst));
+                let r = ui.add(egui::TextEdit::singleline(&mut self.mesh_tekst).desired_width(380.0).hint_text(t("bijv. Einde spel, terug naar de safezone")));
+                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if (ui.button(format!("{} {}", egui_phosphor::regular::PAPER_PLANE_TILT, t("Versturen"))).clicked() || enter) && !self.mesh_tekst.trim().is_empty() {
+                    let tekst = std::mem::take(&mut self.mesh_tekst);
+                    self.actie("POST", "/api/mesh/send", Some(serde_json::json!({"text": tekst})), t("naar het mesh gestuurd"), Some(Tab::Mesh));
+                }
+            });
+        });
+        ui.add_space(8.0);
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             for g in &gws {
-                ui.horizontal(|ui| {
-                    let (k, st) = if g.connected { (Color32::LIGHT_GREEN, t("● verbonden")) } else { (rood(), t("○ niet verbonden")) };
-                    ui.label(RichText::new(&g.name).strong());
-                    ui.label(RichText::new(st).color(k));
-                    ui.label(RichText::new(tf(
-                        "{} · node {} {}{} · TAK {} · ontvangen {} · verstuurd {} · wachtrij {}",
-                        &[
-                            &g.source,
-                            &g.my_node.clone().unwrap_or_else(|| "?".into()),
-                            &g.my_name.clone().unwrap_or_default(),
-                            &g.firmware.as_deref().map(|f| format!(" (fw {f})")).unwrap_or_default(),
-                            &g.tak_formaat,
-                            &g.received,
-                            &g.sent,
-                            &g.queued,
-                        ],
-                    ))
-                    .weak());
-                    if g.dubbel + g.bespaard > 0 {
-                        ui.label(RichText::new(tf("5G+LoRa: {} dubbel ontvangen, {} uitzendingen bespaard", &[&g.dubbel, &g.bespaard])).weak())
-                            .on_hover_text(t("Spelers met 5G én LoRa: wat via beide wegen kwam, is één keer doorgegeven; wat hun eigen telefoon al op LoRa zette, is niet nog eens uitgezonden."));
+                crate::stijl::kaartje(ui, Some(if g.connected { p.groen } else { p.rood }), |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        crate::stijl::stip(ui, if g.connected { p.groen } else { p.rood }, 4.5);
+                        ui.label(RichText::new(&g.name).strong().color(p.tekst));
+                        crate::stijl::badge(ui, if g.connected { t("VERBONDEN") } else { t("OFFLINE") }, if g.connected { crate::stijl::leesbaar_op(p.groen) } else { Color32::WHITE }, if g.connected { p.groen } else { p.rood });
+                        crate::stijl::badge(ui, &g.source, p.zacht, p.vlak2);
+                        if let Some(fw) = &g.firmware {
+                            crate::stijl::badge(ui, &format!("fw {fw}"), p.zacht, p.vlak2);
+                        }
+                        if g.dubbel + g.bespaard > 0 {
+                            crate::stijl::badge(ui, &format!("5G+LoRa: {} bespaard", g.bespaard), p.blauw, p.vlak2);
+                        }
+                    });
+                    ui.label(RichText::new(format!("node {} {} · TAK {} · wachtrij {}", g.my_node.clone().unwrap_or_else(|| "?".into()), g.my_name.clone().unwrap_or_default(), g.tak_formaat, g.queued)).small().color(p.zacht));
+                    if let Some(e) = &g.error {
+                        ui.label(RichText::new(e).color(p.rood).small());
                     }
-                });
-                if let Some(e) = &g.error {
-                    ui.label(RichText::new(e).color(rood()));
-                }
+                    ui.add_space(4.0);
                 egui::Grid::new(("mesh-nodes", &g.name)).striped(true).num_columns(8).show(ui, |ui| {
                     for h in ["node", "naam", "callsign", "laatst gehoord", "SNR", "hops", "batterij", "positie"] {
                         ui.label(RichText::new(t(h)).strong());
@@ -2657,49 +2676,74 @@ impl App {
                         ui.end_row();
                     }
                 });
+                });
                 ui.add_space(10.0);
             }
         });
     }
 
     fn pmr_tab(&mut self, ui: &mut egui::Ui) {
+        let p = crate::stijl::Palet::van(ui);
         ui.horizontal(|ui| {
-            ui.heading(t("PMR446-ontvanger"));
-            if ui.button("⟳").clicked() {
-                self.ververs(Tab::Pmr);
-            }
+            crate::stijl::pagina_kop(ui, egui_phosphor::regular::RADIO, t("PMR446-ontvanger"), Some(t("16 PMR446-kanalen live meeluisteren via RTL-SDR (alleen ontvangst).")));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(egui_phosphor::regular::ARROW_CLOCKWISE).on_hover_text(t("Verversen")).clicked() {
+                    self.ververs(Tab::Pmr);
+                }
+            });
         });
         match &self.pmr_status {
             None => {
-                ui.label(t("status onbekend"));
+                ui.label(RichText::new(t("status onbekend")).color(p.zacht));
             }
             Some(s) if !s.enabled => {
-                ui.label(t("Staat uit. Zet hem aan onder ⚙ Instellingen → PMR446 (SDR nodig, bijv. Flipper One SDR-module of RTL-SDR met rtl_tcp)."));
+                crate::stijl::lege_staat(ui, egui_phosphor::regular::RADIO, t("PMR446 staat uit"), t("Zet hem aan onder Instellingen → PMR446 (SDR nodig, bijv. RTL-SDR met rtl_tcp)."));
             }
             Some(s) => {
-                ui.label(tf("bron {} · {}", &[&s.source, &if s.running { t("ontvangt") } else { t("niet actief") }]));
-                if let Some(e) = &s.error {
-                    ui.label(RichText::new(e).color(rood()));
-                }
+                crate::stijl::kaartje(ui, Some(if s.running { p.groen } else { p.rood }), |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        crate::stijl::stip(ui, if s.running { p.groen } else { p.rood }, 4.5);
+                        crate::stijl::badge(ui, if s.running { t("ONTVANGT") } else { t("NIET ACTIEF") }, if s.running { crate::stijl::leesbaar_op(p.groen) } else { Color32::WHITE }, if s.running { p.groen } else { p.rood });
+                        crate::stijl::badge(ui, &format!("bron {}", s.source), p.zacht, p.vlak2);
+                        if let Some(e) = &s.error {
+                            ui.label(RichText::new(e).color(p.rood).small());
+                        }
+                    });
+                });
             }
         }
-        ui.add_space(6.0);
+        ui.add_space(8.0);
         let mut wissel = None;
-        egui::Grid::new("pmr-kanalen").num_columns(8).spacing([6.0, 6.0]).show(ui, |ui| {
+        egui::Grid::new("pmr-kanalen").num_columns(8).spacing([8.0, 8.0]).show(ui, |ui| {
             for ch in 1u8..=16 {
                 let act = self.pmr_act.get(&ch);
                 let aan = act.is_some_and(|a| a.active);
                 let luistert = self.luister_kanalen.contains(&ch);
-                let kleur = if aan { Color32::from_rgb(60, 200, 90) } else { Color32::from_gray(60) };
-                let tekst = tf(
-                    "{}kanaal {}\n{}",
-                    &[
-                        &if luistert { "🔊 " } else { "" },
-                        &ch,
-                        &act.and_then(|a| a.ctcss).map(|c| format!("CTCSS {c}")).unwrap_or_else(|| act.map(|a| klok(&a.time)).unwrap_or_default()),
-                    ],
-                );
-                if ui.add(egui::Button::new(RichText::new(tekst).size(13.0)).fill(kleur).min_size(egui::vec2(110.0, 44.0))).on_hover_text(t("klik: meeluisteren aan/uit")).clicked() {
+                let kleur = if aan {
+                    p.groen
+                } else if luistert {
+                    p.accent_bg
+                } else {
+                    p.vlak
+                };
+                let fg = if aan {
+                    crate::stijl::leesbaar_op(p.groen)
+                } else if luistert {
+                    p.accent
+                } else {
+                    p.tekst
+                };
+                let sub = act
+                    .and_then(|a| a.ctcss)
+                    .map(|c| format!("CTCSS {c}"))
+                    .unwrap_or_else(|| act.map(|a| klok(&a.time)).unwrap_or_else(|| format!("{:.4}", 446.00625 + (ch as f64 - 1.0) * 0.0125)));
+                let ico = if luistert { format!("{} ", egui_phosphor::regular::SPEAKER_HIGH) } else { String::new() };
+                let btn = egui::Button::new(RichText::new(format!("{ico}CH {ch}\n{sub}")).size(12.5).strong().color(fg))
+                    .fill(kleur)
+                    .stroke(egui::Stroke::new(if luistert || aan { 1.5 } else { 1.0 }, if aan { p.groen } else if luistert { p.accent } else { p.rand }))
+                    .corner_radius(egui::CornerRadius::same(8))
+                    .min_size(egui::vec2(110.0, 48.0));
+                if ui.add(btn).on_hover_text(t("klik: meeluisteren aan/uit")).clicked() {
                     wissel = Some(ch);
                 }
                 if ch % 8 == 0 {
@@ -3242,48 +3286,69 @@ impl App {
 
     fn account_tab(&mut self, ui: &mut egui::Ui) {
         let Some(me) = self.me().cloned() else { return };
-        ui.heading(format!("👤 {}", me.username));
-        ui.label(tf("rol {} · groepen {}", &[&me.role, &if me.groups.is_empty() { "__ANON__".into() } else { me.groups.join(", ") }]));
-        ui.add_space(8.0);
-        if !me.is_viewer() {
-            if ui
-                .button(RichText::new(t("📱 Telefoon koppelen (QR / link)")).strong())
-                .on_hover_text(t("QR-codes voor ATAK en iTAK, of een link om naar je telefoon te sturen"))
-                .clicked()
-            {
-                self.net.post("/api/koppel", serde_json::json!({}), Msg::Koppel);
-            }
-            ui.horizontal(|ui| {
-                if ui.button(t("📦 ATAK-pakket")).on_hover_text(t("Openen op je Android-telefoon in ATAK: Import → het zipbestand. Daarna ben je verbonden.")).clicked() {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/me/package")));
-                }
-                if ui.button(t("📦 iTAK-pakket")).on_hover_text(t("Voor iPhone/iPad: delen naar iTAK, of iTAK → Settings → Network → Servers → + → Upload Server Package")).clicked() {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/me/itak")));
-                }
-            });
-        }
-        ui.add_space(8.0);
-        ui.label(RichText::new(t("Wachtwoord wijzigen")).strong());
-        ui.add(egui::TextEdit::singleline(&mut self.wachtwoord.0).password(true).hint_text(t("huidig wachtwoord")));
-        ui.add(egui::TextEdit::singleline(&mut self.wachtwoord.1).password(true).hint_text(t("nieuw (min. 8 tekens)")));
-        if ui.add_enabled(self.wachtwoord.1.len() >= 8, egui::Button::new(t("Wijzigen"))).clicked() {
-            self.actie("POST", "/api/me/password", Some(serde_json::json!({"old": self.wachtwoord.0, "new": self.wachtwoord.1})), t("wachtwoord gewijzigd"), None);
-            self.wachtwoord = Default::default();
-        }
-        ui.add_space(12.0);
-        ui.label(RichText::new(t("Schermgrootte (tablet / tv)")).strong());
-        ui.horizontal(|ui| {
-            let cur = ui.ctx().zoom_factor();
-            for (z, lbl) in [(0.9f32, "90%"), (1.0, "100%"), (1.15, "115%"), (1.3, "130%")] {
-                if ui.selectable_label((cur - z).abs() < 0.03, lbl).clicked() {
-                    ui.ctx().set_zoom_factor(z);
+        let p = crate::stijl::Palet::van(ui);
+        crate::stijl::pagina_kop(ui, egui_phosphor::regular::USER_CIRCLE, &me.username, None);
+        ui.horizontal_wrapped(|ui| {
+            crate::stijl::badge(ui, &me.role, crate::stijl::leesbaar_op(p.accent), p.accent);
+            if me.groups.is_empty() {
+                crate::stijl::badge(ui, "__ANON__", p.zacht, p.vlak2);
+            } else {
+                for grp in &me.groups {
+                    crate::stijl::badge(ui, grp, p.tekst, p.vlak2);
                 }
             }
         });
-        ui.add_space(12.0);
-        if ui.button(t("Uitloggen")).clicked() {
-            self.uitloggen();
-        }
+        ui.add_space(10.0);
+        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+            ui.set_max_width(560.0);
+            if !me.is_viewer() {
+                crate::stijl::kaartje(ui, Some(p.accent), |ui| {
+                    ui.label(RichText::new(format!("{} {}", egui_phosphor::regular::DEVICE_MOBILE, t("Telefoon koppelen"))).strong().color(p.tekst));
+                    ui.label(RichText::new(t("QR-codes voor ATAK en iTAK, of download direct je verbindingspakket.")).small().color(p.zacht));
+                    ui.add_space(6.0);
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button(RichText::new(format!("{} {}", egui_phosphor::regular::QR_CODE, t("QR / koppel-link"))).strong()).clicked() {
+                            self.net.post("/api/koppel", serde_json::json!({}), Msg::Koppel);
+                        }
+                        if ui.button(format!("{} {}", egui_phosphor::regular::PACKAGE, t("ATAK-pakket"))).on_hover_text(t("Openen op je Android-telefoon in ATAK: Import → het zipbestand.")).clicked() {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/me/package")));
+                        }
+                        if ui.button(format!("{} {}", egui_phosphor::regular::PACKAGE, t("iTAK-pakket"))).on_hover_text(t("Voor iPhone/iPad: delen naar iTAK.")).clicked() {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/me/itak")));
+                        }
+                    });
+                });
+                ui.add_space(8.0);
+            }
+            crate::stijl::kaartje(ui, None, |ui| {
+                ui.label(RichText::new(format!("{} {}", egui_phosphor::regular::KEY, t("Wachtwoord wijzigen"))).strong().color(p.tekst));
+                ui.add_space(4.0);
+                ui.add(egui::TextEdit::singleline(&mut self.wachtwoord.0).password(true).desired_width(280.0).hint_text(t("huidig wachtwoord")));
+                ui.add(egui::TextEdit::singleline(&mut self.wachtwoord.1).password(true).desired_width(280.0).hint_text(t("nieuw (min. 8 tekens)")));
+                ui.add_space(4.0);
+                if ui.add_enabled(self.wachtwoord.1.len() >= 8, egui::Button::new(t("Wijzigen"))).clicked() {
+                    self.actie("POST", "/api/me/password", Some(serde_json::json!({"old": self.wachtwoord.0, "new": self.wachtwoord.1})), t("wachtwoord gewijzigd"), None);
+                    self.wachtwoord = Default::default();
+                }
+            });
+            ui.add_space(8.0);
+            crate::stijl::kaartje(ui, None, |ui| {
+                ui.label(RichText::new(format!("{} {}", egui_phosphor::regular::MONITOR, t("Schermgrootte (tablet / tv)"))).strong().color(p.tekst));
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    let cur = ui.ctx().zoom_factor();
+                    for (z, lbl) in [(0.9f32, "90%"), (1.0, "100%"), (1.15, "115%"), (1.3, "130%")] {
+                        if ui.selectable_label((cur - z).abs() < 0.03, lbl).clicked() {
+                            ui.ctx().set_zoom_factor(z);
+                        }
+                    }
+                });
+            });
+            ui.add_space(10.0);
+            if ui.button(RichText::new(format!("{} {}", egui_phosphor::regular::SIGN_OUT, t("Uitloggen"))).color(p.rood)).clicked() {
+                self.uitloggen();
+            }
+        });
     }
 
     /// Welkomstberichten met QR-code na aanmaken/wachtwoord resetten.
