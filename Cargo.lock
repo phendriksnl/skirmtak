@@ -7682,7 +7682,7 @@ checksum = "54b968a05db2b6e4775083dace666558c5ebb5fce602385006c48dfe8d68454e"
 
 [[package]]
 name = "skirmtak"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "aes 0.8.4",
  "anyhow",
@@ -7742,14 +7742,14 @@ dependencies = [
 
 [[package]]
 name = "skirmtak-api"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "skirmtak-ui"
-version = "0.1.11"
+version = "0.1.12"
 dependencies = [
  "chrono",
  "console_error_panic_hook",
