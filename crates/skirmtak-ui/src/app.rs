@@ -17,6 +17,7 @@ mod api_docs;
 mod docs;
 mod flows;
 mod overzicht;
+mod query_builder;
 mod team;
 mod terug;
 mod topologie;
@@ -362,6 +363,8 @@ pub struct App {
     kit_viewer_objs: Vec<kaart::VeldObject>,
     bestand_viewer: Option<FileRow>,
     zip_entries: Vec<(String, u64)>,
+    /// Live Query-Builder modal (filtert live spelers + SurrealQL-export).
+    qb: query_builder::QueryBuilder,
 }
 
 fn web_basis() -> String {
@@ -575,6 +578,7 @@ impl App {
             kit_viewer_objs: vec![],
             bestand_viewer: None,
             zip_entries: vec![],
+            qb: Default::default(),
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -3834,6 +3838,7 @@ impl eframe::App for App {
         self.bulk_venster(&ctx);
         self.vraag_venster(&ctx);
         self.hernoem_venster(&ctx);
+        self.query_builder_modal(&ctx);
         // Kaartpakket-viewer modal
         if let Some(k) = self.kit_viewer.clone() {
             let mut sluit = false;

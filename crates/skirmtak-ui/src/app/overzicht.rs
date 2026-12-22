@@ -26,6 +26,9 @@ impl App {
                 {
                     self.wb_builder.open = true;
                 }
+                if ui.button(format!("{} Query", egui_phosphor::regular::MAGNIFYING_GLASS)).on_hover_text(t("Live Query-Builder met SurrealQL-export")).clicked() {
+                    self.qb.open = true;
+                }
             });
         });
         ui.add_space(6.0);

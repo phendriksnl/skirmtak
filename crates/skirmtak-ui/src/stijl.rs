@@ -299,12 +299,14 @@ pub fn kpi_kaart(ui: &mut egui::Ui, label: &str, waarde: &str, kleur: Color32, s
         .corner_radius(CornerRadius::same(9))
         .inner_margin(Margin::symmetric(12, 9))
         .show(ui, |ui| {
-            ui.set_min_width(120.0);
-            ui.label(RichText::new(label).small().strong().color(p.zacht));
-            ui.label(RichText::new(waarde).size(20.0).strong().color(kleur));
-            if let Some(s) = sub {
-                ui.label(RichText::new(s).small().color(p.zacht));
-            }
+            ui.vertical(|ui| {
+                ui.set_min_width(105.0);
+                ui.label(RichText::new(label).small().strong().color(p.zacht));
+                ui.label(RichText::new(waarde).size(22.0).strong().color(kleur));
+                if let Some(s) = sub {
+                    ui.label(RichText::new(s).small().color(p.zacht));
+                }
+            });
         });
 }
 
