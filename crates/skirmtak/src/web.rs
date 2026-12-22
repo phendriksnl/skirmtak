@@ -162,6 +162,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/aanvragen", get(aanvragen_lijst))
         .route("/api/aanvragen/{id}/goedkeuren", post(aanvraag_goedkeuren))
         .route("/api/aanvragen/{id}/afwijzen", post(aanvraag_afwijzen))
+        .route("/api/rollen", get(rollen_lijst))
+        .route("/api/rollen/{rol}", axum::routing::put(rollen_opslaan))
         .route("/api/enrollment-package", get(enrollment_package))
         .route("/api/koppel", post(koppel_nieuw))
         .route("/koppel/{code}", get(koppel_pagina))
@@ -1206,6 +1208,20 @@ async fn aanvraag_afwijzen(State(app): State<Arc<App>>, Admin(a): Admin, Path(id
     let _ = app.db.set_aanvraag_status(id, "afgewezen");
     tracing::info!("accountaanvraag #{id} ({username}) afgewezen door {}", a.username);
     ok()
+}
+
+async fn rollen_lijst(State(app): State<Arc<App>>, Auth(_u): Auth) -> Json<Vec<serde_json::Value>> {
+    Json(app.db.alle_rol_rechten())
+}
+
+async fn rollen_opslaan(State(app): State<Arc<App>>, Admin(a): Admin, Path(rol): Path<String>, Json(body): Json<serde_json::Value>) -> Response {
+    match app.db.set_rol_rechten(&rol, &body) {
+        Ok(()) => {
+            tracing::info!("rolrechten voor '{rol}' bijgewerkt door {}", a.username);
+            Json(app.db.alle_rol_rechten()).into_response()
+        }
+        Err(e) => bad(e.to_string()),
+    }
 }
 
 /// Eenvoudig publiek aanvraagformulier (`/aanvraag`) om te delen in Signal/WhatsApp/Discord.

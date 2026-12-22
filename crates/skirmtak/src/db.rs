@@ -97,6 +97,10 @@ CREATE TABLE IF NOT EXISTS account_aanvragen (
     status     TEXT NOT NULL DEFAULT 'open',
     created    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
+CREATE TABLE IF NOT EXISTS rol_rechten (
+    rol        TEXT PRIMARY KEY,
+    rechten    TEXT NOT NULL
+);
 "#;
 
 #[derive(Clone)]
@@ -765,6 +769,58 @@ impl Db {
         self.c().execute("UPDATE account_aanvragen SET status=?1 WHERE id=?2", params![status, id])?;
         Ok(())
     }
+
+    pub fn alle_rol_rechten(&self) -> Vec<serde_json::Value> {
+        let standaarden = [
+            ("admin", "Beheerder", true, true, true, true, true, true, true),
+            ("marshal", "Spelleiding / Marshal", true, true, false, false, false, false, true),
+            ("team_lead", "Teamleider", false, true, false, false, false, false, true),
+            ("user", "Speler", false, false, false, false, false, false, false),
+            ("kijker", "Kijker (alleen lezen)", false, false, false, false, false, false, false),
+        ];
+        let c = self.c();
+        standaarden
+            .iter()
+            .map(|(rol, label, zie, omr, aan, sp, fl, vk, mm)| {
+                let saved: Option<String> = c
+                    .query_row("SELECT rechten FROM rol_rechten WHERE rol=?1", params![rol], |r| r.get(0))
+                    .optional()
+                    .ok()
+                    .flatten();
+                if let Some(s) = saved {
+                    if let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&s) {
+                        v["rol"] = serde_json::json!(rol);
+                        v["label"] = serde_json::json!(label);
+                        return v;
+                    }
+                }
+                serde_json::json!({
+                    "rol": rol,
+                    "label": label,
+                    "zie_alles": zie,
+                    "omroep": omr,
+                    "aanvragen": aan,
+                    "spelers": sp,
+                    "flows_scripts": fl,
+                    "veld_koppelen": vk,
+                    "mumble_admin": mm,
+                })
+            })
+            .collect()
+    }
+
+    pub fn set_rol_rechten(&self, rol: &str, rechten: &serde_json::Value) -> anyhow::Result<()> {
+        let r = rol.trim().to_lowercase();
+        if !["admin", "marshal", "team_lead", "user", "kijker"].contains(&r.as_str()) {
+            bail!("onbekende rol: {r}");
+        }
+        let s = serde_json::to_string(rechten)?;
+        self.c().execute(
+            "INSERT INTO rol_rechten(rol, rechten) VALUES(?1, ?2) ON CONFLICT(rol) DO UPDATE SET rechten=excluded.rechten",
+            params![r, s],
+        )?;
+        Ok(())
+    }
 }
 
 pub fn random_token() -> String {
@@ -838,6 +894,17 @@ mod tests {
         assert_eq!(db.aanvraag_by_id(id).unwrap().2, "open");
         db.set_aanvraag_status(id, "goedgekeurd").unwrap();
         assert_eq!(db.aanvraag_by_id(id).unwrap().2, "goedgekeurd");
+    }
+
+    #[test]
+    fn rol_rechten_opslaan() {
+        let db = Db::memory();
+        let rollen = db.alle_rol_rechten();
+        assert_eq!(rollen.len(), 5);
+        db.set_rol_rechten("marshal", &serde_json::json!({"zie_alles": true, "omroep": true, "aanvragen": true, "spelers": false, "flows_scripts": false, "veld_koppelen": false, "mumble_admin": true})).unwrap();
+        let m = db.alle_rol_rechten().into_iter().find(|v| v["rol"] == "marshal").unwrap();
+        assert_eq!(m["aanvragen"], true);
+        assert!(db.set_rol_rechten("onbekend", &serde_json::json!({})).is_err());
     }
 
     #[test]

@@ -19,6 +19,7 @@ mod flows;
 mod overzicht;
 mod profiel;
 mod query_builder;
+mod rollen;
 mod team;
 mod terug;
 mod topologie;
@@ -204,6 +205,9 @@ pub enum Msg {
     /// Account-aanvragen (admin-wachtrij).
     Aanvragen(Res<Vec<serde_json::Value>>),
     AanvraagKlaar(Res<serde_json::Value>),
+    /// Rechtenmatrix per rol (`Instellingen → Rollen & rechten`).
+    Rollen(Res<Vec<serde_json::Value>>),
+    RollenOpgeslagen(Res<Vec<serde_json::Value>>),
 }
 
 enum Live {
@@ -382,6 +386,8 @@ pub struct App {
     speler_open: Option<String>,
     /// Veldserver koppelen (code of adres, kant, deel posities met leiding).
     veld_koppel: (String, String, bool),
+    rollen_data: Vec<serde_json::Value>,
+    rollen_geladen: bool,
 }
 
 fn web_basis() -> String {
@@ -602,6 +608,8 @@ impl App {
             aanvragen: vec![],
             speler_open: None,
             veld_koppel: (String::new(), "Blauw".into(), true),
+            rollen_data: vec![],
+            rollen_geladen: false,
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -1068,6 +1076,13 @@ impl App {
                     self.ververs(Tab::Spelers);
                 }
                 Msg::AanvraagKlaar(Err(e)) => self.melden(&e, true, ctx),
+                Msg::Rollen(Ok(v)) => self.rollen_data = v,
+                Msg::Rollen(Err(_)) => {}
+                Msg::RollenOpgeslagen(Ok(v)) => {
+                    self.rollen_data = v;
+                    self.melden(t("rolrechten opgeslagen"), false, ctx);
+                }
+                Msg::RollenOpgeslagen(Err(e)) => self.melden(&e, true, ctx),
                 Msg::Team(r) => match r {
                     Ok(t) => self.team = Some(t),
                     Err(e) => self.melden(format!("team: {e}"), true, ctx),
@@ -3096,6 +3111,7 @@ impl App {
                 (4, "Mesh (LoRa)"),
                 (5, "Koppelingen"),
                 (6, "Scripts (Rhai)"),
+                (7, "Rollen & rechten"),
             ] {
                 let actief = self.inst_tab == idx;
                 let b = egui::Button::new(RichText::new(t(lbl)).strong().color(if actief { p.accent } else { p.tekst }))
@@ -3433,6 +3449,9 @@ impl App {
                     c.webhooks.push(w);
                 }
             });
+            }
+            if tab == 7 {
+                self.rollen_instellingen(ui);
             }
             if tab == 6 {
                 crate::stijl::kaartje(ui, Some(p.accent), |ui| {
