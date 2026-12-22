@@ -2462,39 +2462,106 @@ impl App {
         ui.separator();
         let aantal: usize = m.kanalen.iter().map(|k| k.gebruikers.iter().filter(|g| !g.bot).count()).sum();
         ui.label(tf("{} verbonden", &[&aantal]));
+        let is_admin = self.me().is_some_and(|u| u.is_admin());
+        let p = crate::stijl::Palet::van(ui);
+        let mut acties: Vec<(&'static str, serde_json::Value, String)> = vec![];
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-            fn boom(ui: &mut egui::Ui, alle: &[MumbleKanaal], ouder: Option<u32>, diepte: usize) {
-                for k in alle.iter().filter(|k| k.parent == ouder) {
-                    ui.horizontal(|ui| {
-                        ui.add_space(diepte as f32 * 18.0);
-                        let icoon = if k.pmr.is_some() { "📻" } else if ouder.is_none() { "🏠" } else { "#" };
-                        ui.label(RichText::new(format!("{icoon} {}", k.naam)).strong());
-                        if let Some(c) = k.pmr {
-                            ui.label(RichText::new(format!("{:.5} MHz", 446.00625 + (c as f64 - 1.0) * 0.0125)).small().weak());
+            let mut boom = |ui: &mut egui::Ui, alle: &[MumbleKanaal]| {
+                fn rec(
+                    ui: &mut egui::Ui,
+                    alle: &[MumbleKanaal],
+                    ouder: Option<u32>,
+                    diepte: usize,
+                    is_admin: bool,
+                    p: crate::stijl::Palet,
+                    acties: &mut Vec<(&'static str, serde_json::Value, String)>,
+                ) {
+                    for k in alle.iter().filter(|k| k.parent == ouder) {
+                        let (_, dropped) = ui.dnd_drop_zone::<String, ()>(
+                            egui::Frame::new()
+                                .fill(if diepte == 0 { p.vlak2 } else { p.vlak })
+                                .stroke(egui::Stroke::new(1.0, p.rand))
+                                .corner_radius(egui::CornerRadius::same(7))
+                                .inner_margin(egui::Margin::symmetric(10, 6)),
+                            |ui| {
+                                ui.set_width((ui.available_width() - diepte as f32 * 18.0).max(200.0));
+                                ui.horizontal(|ui| {
+                                    let icoon = if k.pmr.is_some() {
+                                        egui_phosphor::regular::RADIO
+                                    } else if ouder.is_none() {
+                                        egui_phosphor::regular::HOUSE
+                                    } else {
+                                        egui_phosphor::regular::HASH
+                                    };
+                                    ui.label(RichText::new(format!("{icoon} {}", k.naam)).strong().color(p.tekst));
+                                    if let Some(c) = k.pmr {
+                                        ui.label(RichText::new(format!("{:.5} MHz", 446.00625 + (c as f64 - 1.0) * 0.0125)).small().color(p.zacht));
+                                    }
+                                    let cnt = k.gebruikers.iter().filter(|g| !g.bot).count();
+                                    if cnt > 0 {
+                                        crate::stijl::badge(ui, &cnt.to_string(), p.accent, p.accent_bg);
+                                    }
+                                });
+                                for g in &k.gebruikers {
+                                    ui.horizontal(|ui| {
+                                        ui.add_space(10.0);
+                                        let (icoon, kleur) = if g.praat {
+                                            (egui_phosphor::regular::SPEAKER_HIGH, p.groen)
+                                        } else if g.deaf {
+                                            (egui_phosphor::regular::SPEAKER_SLASH, p.zacht)
+                                        } else if g.mute {
+                                            (egui_phosphor::regular::MICROPHONE_SLASH, p.zacht)
+                                        } else {
+                                            ("•", p.tekst)
+                                        };
+                                        let row = |ui: &mut egui::Ui| {
+                                            ui.label(RichText::new(icoon).color(kleur));
+                                            let lbl = RichText::new(&g.naam).color(kleur);
+                                            ui.label(if g.bot { lbl.italics() } else { lbl });
+                                        };
+                                        if is_admin && !g.bot {
+                                            let id = ui.scope_id().with(("mbl-u", k.id, &g.naam));
+                                            ui.dnd_drag_source(id, g.naam.clone(), |ui| {
+                                                ui.horizontal(row);
+                                            });
+                                        } else {
+                                            row(ui);
+                                        }
+                                        if is_admin && !g.bot {
+                                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                                if ui.small_button(egui_phosphor::regular::USER_MINUS).on_hover_text(t("Uit spraak kicken")).clicked() {
+                                                    acties.push(("/api/mumble/kick", serde_json::json!({"name": g.naam}), format!("{} gekickt", g.naam)));
+                                                }
+                                                let d_ico = egui_phosphor::regular::SPEAKER_SLASH;
+                                                if ui.small_button(RichText::new(d_ico).color(if g.deaf { p.rood } else { p.zacht })).on_hover_text("Deafen / Undeafen").clicked() {
+                                                    acties.push(("/api/mumble/mute", serde_json::json!({"name": g.naam, "mute": !g.deaf, "deaf": !g.deaf}), format!("{} bijgewerkt", g.naam)));
+                                                }
+                                                let m_ico = egui_phosphor::regular::MICROPHONE_SLASH;
+                                                if ui.small_button(RichText::new(m_ico).color(if g.mute { p.accent } else { p.zacht })).on_hover_text("Mute / Unmute").clicked() {
+                                                    acties.push(("/api/mumble/mute", serde_json::json!({"name": g.naam, "mute": !g.mute, "deaf": g.deaf}), format!("{} bijgewerkt", g.naam)));
+                                                }
+                                            });
+                                        }
+                                    });
+                                }
+                            },
+                        );
+                        if is_admin {
+                            if let Some(wie) = dropped {
+                                acties.push(("/api/mumble/move", serde_json::json!({"name": (*wie).clone(), "channel_id": k.id}), format!("{} → {}", *wie, k.naam)));
+                            }
                         }
-                    });
-                    for g in &k.gebruikers {
-                        ui.horizontal(|ui| {
-                            ui.add_space(diepte as f32 * 18.0 + 22.0);
-                            let (icoon, kleur) = if g.praat {
-                                ("🔊", Color32::LIGHT_GREEN)
-                            } else if g.deaf {
-                                ("🔇", Color32::GRAY)
-                            } else if g.mute {
-                                ("🎙̸", Color32::GRAY)
-                            } else {
-                                ("•", ui.visuals().text_color())
-                            };
-                            ui.label(RichText::new(icoon).color(kleur));
-                            let t = RichText::new(&g.naam).color(kleur);
-                            ui.label(if g.bot { t.italics() } else { t });
-                        });
+                        ui.add_space(4.0);
+                        rec(ui, alle, Some(k.id), diepte + 1, is_admin, p, acties);
                     }
-                    boom(ui, alle, Some(k.id), diepte + 1);
                 }
-            }
-            boom(ui, &m.kanalen, None, 0);
+                rec(ui, alle, None, 0, is_admin, p, &mut acties);
+            };
+            boom(ui, &m.kanalen);
         });
+        for (path, body, msg) in acties {
+            self.actie("POST", path, Some(body), &msg, Some(Tab::Spraak));
+        }
     }
 
     fn mesh_tab(&mut self, ui: &mut egui::Ui) {

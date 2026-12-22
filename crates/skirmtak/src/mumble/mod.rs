@@ -261,6 +261,59 @@ impl Mumble {
         MumbleStatus { enabled: true, listen: self.cfg.listen.clone(), kanalen, ..Default::default() }
     }
 
+    /// Admin-actie: verplaats een verbonden speler naar een ander spraakkanaal.
+    pub fn admin_move(&self, naam: &str, channel_id: u32) -> bool {
+        let mut st = self.state.lock().unwrap();
+        if !st.kanalen.iter().any(|k| k.id == channel_id) {
+            return false;
+        }
+        let Some((&sid, _)) = st.sessies.iter().find(|(_, s)| s.tx.is_some() && s.naam.eq_ignore_ascii_case(naam)) else {
+            return false;
+        };
+        if let Some(s) = st.sessies.get_mut(&sid) {
+            s.kanaal = channel_id;
+        }
+        if let Some(us) = Self::user_state(&st, sid, self.en) {
+            let m: Arc<[u8]> = Arc::from(msg(t::USER_STATE, &us));
+            Self::naar_iedereen(&st, &m);
+        }
+        true
+    }
+
+    /// Admin-actie: zet mute/deafen van een verbonden speler.
+    pub fn admin_mute(&self, naam: &str, mute: bool, deaf: bool) -> bool {
+        let mut st = self.state.lock().unwrap();
+        let Some((&sid, _)) = st.sessies.iter().find(|(_, s)| s.tx.is_some() && s.naam.eq_ignore_ascii_case(naam)) else {
+            return false;
+        };
+        if let Some(s) = st.sessies.get_mut(&sid) {
+            s.self_deaf = deaf;
+            s.self_mute = mute || deaf;
+        }
+        if let Some(us) = Self::user_state(&st, sid, self.en) {
+            let m: Arc<[u8]> = Arc::from(msg(t::USER_STATE, &us));
+            Self::naar_iedereen(&st, &m);
+        }
+        true
+    }
+
+    /// Admin-actie: kick een verbonden speler uit spraak.
+    pub fn admin_kick(&self, naam: &str) -> bool {
+        let mut st = self.state.lock().unwrap();
+        let Some((&sid, _)) = st.sessies.iter().find(|(_, s)| s.tx.is_some() && s.naam.eq_ignore_ascii_case(naam)) else {
+            return false;
+        };
+        let removed = st.sessies.remove(&sid);
+        if removed.is_some() {
+            let rm = UserRemove { session: sid, actor: None, reason: Some("door beheerder verwijderd".into()) };
+            let m: Arc<[u8]> = Arc::from(msg(t::USER_REMOVE, &rm));
+            Self::naar_iedereen(&st, &m);
+            true
+        } else {
+            false
+        }
+    }
+
     fn channel_state(k: &Kanaal) -> ChannelState {
         ChannelState {
             channel_id: Some(k.id),

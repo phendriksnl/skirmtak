@@ -188,6 +188,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/tegels/veld/{slug}/{z}/{x}/{y}", get(veld_tegel))
         .route("/api/mesh", get(mesh_status))
         .route("/api/mumble", get(mumble_status))
+        .route("/api/mumble/move", post(mumble_move))
+        .route("/api/mumble/mute", post(mumble_mute))
+        .route("/api/mumble/kick", post(mumble_kick))
         .route("/api/mesh/send", post(mesh_send))
         .route("/api/pmr/status", get(pmr_status))
         .route("/api/pmr/recordings", get(pmr_recordings))
@@ -1504,6 +1507,42 @@ async fn pmr_listen(State(app): State<Arc<App>>, Admin(_): Admin, Query(q): Quer
 // ---------- Meshtastic ----------
 
 /// Spraakserver: kanalen en wie er in zit (iedereen die is ingelogd, ook kijkers).
+async fn mumble_move(State(app): State<Arc<App>>, Admin(a): Admin, Json(body): Json<serde_json::Value>) -> Response {
+    let Some(m) = &app.mumble else { return err(StatusCode::NOT_FOUND, "spraakserver staat uit") };
+    let naam = body["name"].as_str().unwrap_or("");
+    let Some(ch) = body["channel_id"].as_u64() else { return bad("channel_id ontbreekt") };
+    if m.admin_move(naam, ch as u32) {
+        tracing::info!("mumble: {} moved {} to channel {}", a.username, naam, ch);
+        ok()
+    } else {
+        err(StatusCode::NOT_FOUND, "gebruiker of kanaal niet gevonden")
+    }
+}
+
+async fn mumble_mute(State(app): State<Arc<App>>, Admin(a): Admin, Json(body): Json<serde_json::Value>) -> Response {
+    let Some(m) = &app.mumble else { return err(StatusCode::NOT_FOUND, "spraakserver staat uit") };
+    let naam = body["name"].as_str().unwrap_or("");
+    let mute = body["mute"].as_bool().unwrap_or(false);
+    let deaf = body["deaf"].as_bool().unwrap_or(false);
+    if m.admin_mute(naam, mute, deaf) {
+        tracing::info!("mumble: {} set {naam} mute={mute} deaf={deaf}", a.username);
+        ok()
+    } else {
+        err(StatusCode::NOT_FOUND, "gebruiker niet gevonden")
+    }
+}
+
+async fn mumble_kick(State(app): State<Arc<App>>, Admin(a): Admin, Json(body): Json<serde_json::Value>) -> Response {
+    let Some(m) = &app.mumble else { return err(StatusCode::NOT_FOUND, "spraakserver staat uit") };
+    let naam = body["name"].as_str().unwrap_or("");
+    if m.admin_kick(naam) {
+        tracing::info!("mumble: {} kicked {naam}", a.username);
+        ok()
+    } else {
+        err(StatusCode::NOT_FOUND, "gebruiker niet gevonden")
+    }
+}
+
 async fn mumble_status(State(app): State<Arc<App>>, Auth(_): Auth) -> Json<MumbleStatus> {
     let poort = app.cfg.mumble.listen.rsplit(':').next().unwrap_or("64738").to_string();
     Json(match &app.mumble {
