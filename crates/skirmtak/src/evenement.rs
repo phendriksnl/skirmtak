@@ -187,14 +187,15 @@ async fn verbinden(State(app): State<Arc<App>>, crate::web::Auth(u): crate::web:
     let deel_leiding = body["deel_posities_met_leiding"].as_bool().unwrap_or(true);
     match parse_koppelcode(invoer, kant) {
         Ok(k) => {
-            app.evenement.zet(
-                k.host.clone(),
-                KoppelRegel {
-                    kant: k.kant.clone(),
-                    deel_posities_met_leiding: deel_leiding,
-                    ..Default::default()
-                },
-            );
+            let regel = KoppelRegel {
+                kant: k.kant.clone(),
+                deel_posities_met_leiding: deel_leiding,
+                ..Default::default()
+            };
+            if let Err(e) = app.db.evenement_save(&k.host, &regel) {
+                tracing::warn!("evenement: opslaan in SQLite mislukt: {e}");
+            }
+            app.evenement.zet(k.host.clone(), regel);
             tracing::info!("evenement: koppeling met veldserver '{}' opgeslagen (kant '{}')", k.host, k.kant);
             Json(serde_json::json!({
                 "ok": true,
@@ -206,6 +207,87 @@ async fn verbinden(State(app): State<Arc<App>>, crate::web::Auth(u): crate::web:
             .into_response()
         }
         Err(e) => (axum::http::StatusCode::BAD_REQUEST, Json(serde_json::json!({"error": e}))).into_response(),
+    }
+}
+
+/// Eén bericht in de OpenMANET / Deck store-and-forward outbox.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OutboxBericht {
+    pub msg_id: String,
+    pub uid: String,
+    pub soort: EventSoort,
+    pub tijd_s: u64,
+    pub payload: String,
+}
+
+/// Prioriteit-wachtrij voor smalle of wegvallende links (OpenMANET / HaLow / LoRa / federatie):
+/// 1. `Veiligheid` (SOS, medic, CEASE FIRE, ENDEX) gaat altijd eerst.
+/// 2. `ChatKant` blijft in volgorde, gededupliceerd op `msg_id`.
+/// 3. `MarkerKant` blijft bewaard tot levering.
+/// 4. `Positie` bewaart **alleen de nieuwste** positie per `uid` (geen verouderde backlog).
+#[derive(Default)]
+pub struct PrioriteitOutbox {
+    veiligheid: Vec<OutboxBericht>,
+    chat: Vec<OutboxBericht>,
+    markers: Vec<OutboxBericht>,
+    posities: BTreeMap<String, OutboxBericht>,
+    gezien: std::collections::HashSet<String>,
+    pub max_items: usize,
+}
+
+impl PrioriteitOutbox {
+    pub fn new(max_items: usize) -> Self {
+        Self { max_items: max_items.max(16), ..Default::default() }
+    }
+
+    /// Voeg een bericht toe als de koppelregels dat toestaan.
+    /// Geeft `true` terug als het bericht is opgenomen (niet geweigerd of dubbel).
+    pub fn enqueue(&mut self, van: &KoppelRegel, naar: &KoppelRegel, b: OutboxBericht) -> bool {
+        if !mag_doorsturen(van, naar, b.soort) {
+            return false;
+        }
+        if !matches!(b.soort, EventSoort::Positie) && !self.gezien.insert(b.msg_id.clone()) {
+            return false;
+        }
+        match b.soort {
+            EventSoort::Veiligheid => {
+                if self.veiligheid.len() < self.max_items {
+                    self.veiligheid.push(b);
+                }
+            }
+            EventSoort::ChatKant => {
+                if self.chat.len() < self.max_items {
+                    self.chat.push(b);
+                }
+            }
+            EventSoort::MarkerKant => {
+                if self.markers.len() < self.max_items {
+                    self.markers.push(b);
+                }
+            }
+            EventSoort::Positie => {
+                let vervang = self.posities.get(&b.uid).is_none_or(|oud| b.tijd_s >= oud.tijd_s);
+                if vervang {
+                    self.posities.insert(b.uid.clone(), b);
+                }
+            }
+            EventSoort::ChatIntern => return false,
+        }
+        true
+    }
+
+    pub fn len(&self) -> usize {
+        self.veiligheid.len() + self.chat.len() + self.markers.len() + self.posities.len()
+    }
+
+    /// Haal alle wachtende berichten in strikte prioriteitsvolgorde op (SOS → chat → markers → posities).
+    pub fn drain_prioriteit(&mut self) -> Vec<OutboxBericht> {
+        let mut out = Vec::with_capacity(self.len());
+        out.append(&mut self.veiligheid);
+        out.append(&mut self.chat);
+        out.append(&mut self.markers);
+        out.extend(std::mem::take(&mut self.posities).into_values());
+        out
     }
 }
 
@@ -248,5 +330,65 @@ mod tests {
         let c = parse_koppelcode("https://veld.example.org/", "Blauw").unwrap();
         assert_eq!(c.url, "wss://veld.example.org/api/federatie");
         assert!(parse_koppelcode("", "Blauw").is_err());
+    }
+
+    #[test]
+    fn drie_servers_90s_uitval_en_herstel() {
+        // SQLite-herstel van koppelregels (simuleert serverherstart)
+        let dir = tempfile::tempdir().unwrap();
+        let db_pad = dir.path().join("ev.db");
+        let blauw = KoppelRegel { kant: "Blauw".into(), deel_posities_met_leiding: true, deel_posities_met_kant: true, deel_chat_met_kant: true, is_leiding: false };
+        let rood = KoppelRegel { kant: "Rood".into(), deel_posities_met_leiding: true, deel_posities_met_kant: true, deel_chat_met_kant: true, is_leiding: false };
+        let evenement = KoppelRegel { is_leiding: true, ..Default::default() };
+
+        {
+            let db = crate::db::Db::open(&db_pad).unwrap();
+            db.evenement_save("blauw.local", &blauw).unwrap();
+            db.evenement_save("rood.local", &rood).unwrap();
+        }
+        let db_herstart = crate::db::Db::open(&db_pad).unwrap();
+        let geladen = db_herstart.evenement_load();
+        assert_eq!(geladen["blauw.local"], blauw);
+        assert_eq!(geladen["rood.local"], rood);
+
+        // 90 seconden uitval: Team Blauw -> Evenementserver (leiding) en Team Blauw -> Team Rood
+        let mut naar_event = PrioriteitOutbox::new(128);
+        let mut naar_rood = PrioriteitOutbox::new(128);
+
+        for t in [10u64, 30, 50, 70, 90] {
+            let pos = OutboxBericht { msg_id: format!("pos-{t}"), uid: "viper".into(), soort: EventSoort::Positie, tijd_s: t, payload: format!("lat@t={t}") };
+            assert!(naar_event.enqueue(&blauw, &evenement, pos.clone()));
+            assert!(!naar_rood.enqueue(&blauw, &rood, pos)); // andere kant ziet NOOIT posities
+        }
+        // Interne teamchat verlaat de teamserver nooit
+        let intern = OutboxBericht { msg_id: "int-1".into(), uid: "viper".into(), soort: EventSoort::ChatIntern, tijd_s: 40, payload: "geheim flank".into() };
+        assert!(!naar_event.enqueue(&blauw, &evenement, intern.clone()));
+        assert!(!naar_rood.enqueue(&blauw, &rood, intern));
+
+        // Kant-chat + marker + SOS (+ dubbele SOS) tijdens uitval
+        let marker = OutboxBericht { msg_id: "mk-1".into(), uid: "obj-a".into(), soort: EventSoort::MarkerKant, tijd_s: 45, payload: "bunker".into() };
+        let chat = OutboxBericht { msg_id: "ch-1".into(), uid: "viper".into(), soort: EventSoort::ChatKant, tijd_s: 55, payload: "onderweg".into() };
+        let sos = OutboxBericht { msg_id: "sos-1".into(), uid: "viper".into(), soort: EventSoort::Veiligheid, tijd_s: 60, payload: "MEDIC".into() };
+        assert!(naar_event.enqueue(&blauw, &evenement, marker.clone()));
+        assert!(naar_event.enqueue(&blauw, &evenement, chat.clone()));
+        assert!(naar_event.enqueue(&blauw, &evenement, sos.clone()));
+        assert!(!naar_event.enqueue(&blauw, &evenement, sos.clone())); // duplicaat geweigerd!
+        assert!(naar_rood.enqueue(&blauw, &rood, sos)); // veiligheid gaat ALTIJD naar beide kanten
+        assert!(!naar_rood.enqueue(&blauw, &rood, marker));
+        assert!(!naar_rood.enqueue(&blauw, &rood, chat));
+
+        // Verbinding hersteld na 90 s: SOS eerst, dan chat, marker, en ALLEEN de nieuwste positie (t=90)
+        let ev_out = naar_event.drain_prioriteit();
+        assert_eq!(ev_out.len(), 4);
+        assert_eq!(ev_out[0].soort, EventSoort::Veiligheid);
+        assert_eq!(ev_out[1].soort, EventSoort::ChatKant);
+        assert_eq!(ev_out[2].soort, EventSoort::MarkerKant);
+        assert_eq!(ev_out[3].soort, EventSoort::Positie);
+        assert_eq!(ev_out[3].tijd_s, 90);
+        assert_eq!(naar_event.len(), 0);
+
+        let rood_out = naar_rood.drain_prioriteit();
+        assert_eq!(rood_out.len(), 1);
+        assert_eq!(rood_out[0].soort, EventSoort::Veiligheid);
     }
 }

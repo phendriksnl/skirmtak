@@ -29,6 +29,10 @@ CREATE TABLE IF NOT EXISTS speler_status (
     status   TEXT NOT NULL DEFAULT 'actief',
     sinds    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
+CREATE TABLE IF NOT EXISTS evenement_koppelingen (
+    host  TEXT PRIMARY KEY,
+    regel TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS users (
     username   TEXT PRIMARY KEY,
     password   TEXT NOT NULL,
@@ -1018,6 +1022,31 @@ impl Db {
             status,
             sinds,
         })
+    }
+
+    pub fn evenement_save(&self, host: &str, regel: &crate::evenement::KoppelRegel) -> anyhow::Result<()> {
+        let s = serde_json::to_string(regel)?;
+        self.c().execute(
+            "INSERT INTO evenement_koppelingen(host, regel) VALUES(?1, ?2) \
+             ON CONFLICT(host) DO UPDATE SET regel = excluded.regel",
+            params![host, s],
+        )?;
+        Ok(())
+    }
+
+    pub fn evenement_load(&self) -> std::collections::BTreeMap<String, crate::evenement::KoppelRegel> {
+        let c = self.c();
+        let Ok(mut stmt) = c.prepare("SELECT host, regel FROM evenement_koppelingen") else {
+            return Default::default();
+        };
+        stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            .ok()
+            .map(|rows| {
+                rows.filter_map(Result::ok)
+                    .filter_map(|(h, raw)| serde_json::from_str(&raw).ok().map(|reg| (h, reg)))
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 }
 
