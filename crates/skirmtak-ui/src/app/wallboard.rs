@@ -106,15 +106,9 @@ impl App {
         let weer_txt = self.weer.as_ref().map(|(_, s)| s.clone()).unwrap_or_else(|| "–".into());
         let naam = self.naam();
 
-        // Auto-rotatie alleen als er geen actieve SOS is (SOS krijgt altijd voorrang!).
-        if self.wb.auto_roteer && actief_sos.is_empty() && !self.wb.dias.is_empty() {
-            let duur = self.wb.dias[self.wb.actief.min(self.wb.dias.len() - 1)].seconden.max(3.0);
-            if nu - self.wb.laatste_wissel >= duur {
-                self.wb.actief = (self.wb.actief + 1) % self.wb.dias.len();
-                self.wb.laatste_wissel = nu;
-            }
-            ctx.request_repaint_after(std::time::Duration::from_millis(250));
-        }
+        // Auto-rotatie wordt door `fastframe_ui::Carousel::autoplay` afgehandeld
+        // (en pauzeert automatisch zodra er een actieve SOS-melding is).
+        let _ = nu;
 
         // Bovenbalk: merknaam, teambadges, dia-knoppen, grote klok, sluitknop
         egui::Panel::top("wb-top")
@@ -255,9 +249,30 @@ impl App {
             ("laatste_bericht", laatste_bericht.clone()),
         ];
 
+        let mut actief_idx = self.wb.actief.min(self.wb.dias.len().saturating_sub(1));
+        let dia_count = self.wb.dias.len().max(1);
+        let duur_s = self.wb.dias.get(actief_idx).map(|d| d.seconden.max(3.0)).unwrap_or(10.0);
+        let auto_actief = self.wb.auto_roteer && actief_sos.is_empty() && dia_count > 1;
+        let dias_snap = self.wb.dias.clone();
+
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(p.achtergrond).inner_margin(egui::Margin::same(14)))
-            .show(ui, |ui| match soort {
+            .show(ui, |ui| {
+                let total_h = (ui.available_height() - 32.0).max(200.0);
+                let mut car = fastframe_ui::Carousel::new(&mut actief_idx, dia_count)
+                    .id_salt("wb-carousel")
+                    .looping(true)
+                    .indicators(fastframe_ui::CarouselIndicators::Dots)
+                    .height(total_h)
+                    .label("Wallboard");
+                if auto_actief {
+                    car = car.autoplay(std::time::Duration::from_secs_f64(duur_s));
+                }
+                car.show(ui, |ui, slide_idx| {
+                    let slide = dias_snap.get(slide_idx);
+                    let slide_soort = slide.map(|d| d.soort).unwrap_or(soort);
+                    let slide_titel = slide.map(|d| d.titel.as_str()).unwrap_or(&dia_titel);
+                    match slide_soort {
                 WbSoort::KaartChat => {
                     let breedte = ui.available_width();
                     let links_w = (breedte * 0.56).max(320.0);
@@ -289,7 +304,7 @@ impl App {
                         ui.allocate_ui_with_layout(egui::vec2(rechts_w, h), egui::Layout::top_down(egui::Align::LEFT), |ui| {
                             ui.label(RichText::new(t("Recente berichten")).size(18.0).strong().color(p.zacht));
                             ui.add_space(6.0);
-                            egui::ScrollArea::vertical().id_salt("wb-chat").auto_shrink([false, false]).show(ui, |ui| {
+                            egui::ScrollArea::vertical().id_salt(("wb-chat", slide_idx)).auto_shrink([false, false]).show(ui, |ui| {
                                 if self.chat.is_empty() {
                                     crate::stijl::kaartje(ui, None, |ui| {
                                         ui.label(RichText::new(t("Nog geen berichten.")).size(18.0).color(p.zacht));
@@ -345,18 +360,21 @@ impl App {
                     });
                 }
                 WbSoort::Tekst => {
-                    let ruw = self.wb.dias.get(dia_idx).map(|d| d.tekst.as_str()).unwrap_or("");
+                    let ruw = slide.map(|d| d.tekst.as_str()).unwrap_or("");
                     let tekst = vul_sjabloon(ruw, &vars);
                     ui.vertical_centered(|ui| {
                         ui.add_space(24.0);
                         ui.set_max_width(980.0);
                         crate::stijl::kaartje(ui, Some(p.accent), |ui| {
-                            ui.label(RichText::new(&dia_titel).size(30.0).strong().color(p.accent));
+                            ui.label(RichText::new(slide_titel).size(30.0).strong().color(p.accent));
                             ui.add_space(14.0);
                             ui.add(egui::Label::new(RichText::new(tekst).size(26.0).color(p.tekst)).wrap());
                         });
                     });
                 }
+                    }
+                });
             });
+        self.wb.actief = actief_idx;
     }
 }

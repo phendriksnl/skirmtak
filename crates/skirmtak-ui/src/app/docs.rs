@@ -66,6 +66,15 @@ impl App {
     pub(super) fn docs_tab(&mut self, ui: &mut egui::Ui) {
         let p = crate::stijl::Palet::van(ui);
         let host = self.status.as_ref().map(|s| s.hostname.clone()).unwrap_or_else(|| "tak.example.org".into());
+        let doc_lbl = DOC_PAGINAS.iter().find(|(pg, _)| *pg == self.doc_pagina).map(|(_, n)| t(n)).unwrap_or("Start");
+        if let Some(level) = crate::stijl::breadcrumb(ui, "bc-docs", &[t("Veld"), t("Documentatie"), doc_lbl]) {
+            if level == 0 {
+                self.v.tab = Tab::Overzicht;
+                self.ververs(Tab::Overzicht);
+            } else if level == 1 {
+                self.doc_pagina = DocPagina::Start;
+            }
+        }
 
         crate::stijl::pagina_kop(
             ui,

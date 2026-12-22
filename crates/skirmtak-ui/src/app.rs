@@ -131,7 +131,11 @@ const NAV_GROEPEN_USER: [(&str, &[Tab]); 2] = [
     ("Radio & meer", &[Tab::Spraak, Tab::Video]),
 ];
 
-#[derive(Serialize, Deserialize, Default)]
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Serialize, Deserialize)]
 #[serde(default)]
 struct Voorkeur {
     tab: Tab,
@@ -145,8 +149,37 @@ struct Voorkeur {
     nav_compact: bool,
     /// "" / "donker", "licht" of "systeem".
     thema: String,
+    /// FastFrame look: "" / "fastframe", "signal", "shadcn", "studio".
+    look: String,
+    /// FastFrame kleurthema: "" / "SkirmTAK", of een built-in / preset zoals "Catppuccin", "Gruvbox", "Tokyo Night".
+    kleurthema: String,
+    /// Opgeslagen dashboard-indeling voor Overzicht (`localStorage` via eframe persistence).
+    overzicht_grid: Vec<fastframe_ui::GridArea>,
+    /// Gekleurde iconen als standaard (`true`); `false` = rustigere grijze iconen.
+    #[serde(default = "default_true")]
+    kleur_iconen: bool,
     /// Eenvoudige weergave (alleen dagelijkse tabs) i.p.v. volledig sysadmin/dev-menu.
     basis_modus: bool,
+}
+
+impl Default for Voorkeur {
+    fn default() -> Self {
+        Self {
+            tab: Tab::default(),
+            bron: Bron::default(),
+            sporen: false,
+            velden: false,
+            token: None,
+            taal: String::new(),
+            nav_compact: false,
+            thema: String::new(),
+            look: String::new(),
+            kleurthema: String::new(),
+            overzicht_grid: Vec::new(),
+            kleur_iconen: true,
+            basis_modus: false,
+        }
+    }
 }
 
 pub enum Msg {
@@ -503,6 +536,8 @@ impl App {
             "systeem" => cc.egui_ctx.set_theme(egui::ThemePreference::System),
             _ => cc.egui_ctx.set_theme(egui::ThemePreference::Dark),
         }
+        crate::stijl::pas_look_en_thema(&cc.egui_ctx, &v.look, &v.kleurthema);
+        crate::stijl::zet_kleur_iconen(&cc.egui_ctx, v.kleur_iconen);
         let (tx, rx) = channel();
         let mut net = Net::new(basis, tx, cc.egui_ctx.clone());
         net.token = v.token.clone();
@@ -1320,8 +1355,8 @@ impl App {
                         let r = ui.add(egui::TextEdit::singleline(&mut self.login.1).hint_text(t("wachtwoord")).password(true).desired_width(f32::INFINITY));
                         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                         ui.add_space(10.0);
-                        let knop = egui::Button::new(RichText::new(t("Inloggen")).strong().color(p.accent_tekst)).fill(p.accent).min_size(egui::vec2(max_w, 34.0));
-                        if ui.add(knop).clicked() || enter {
+                        let knop = fastframe_ui::Button::primary(t("Inloggen"));
+                        if ui.add_sized(egui::vec2(max_w, 36.0), knop).clicked() || enter {
                             self.net.post("/api/login", LoginRequest { username: self.login.0.trim().to_lowercase(), password: self.login.1.clone() }, Msg::Login);
                         }
                         ui.add_space(6.0);
@@ -2054,19 +2089,12 @@ impl App {
                             ui.label(RichText::new(format!("@{}", u.username)).small().color(p.zacht));
                         }
                         if let Some(rl) = sp.map(|x| x.rol_voorkeur.as_str()).filter(|r| !r.is_empty()) {
-                            crate::stijl::badge(ui, rl, p.tekst, p.vlak2);
+                            crate::stijl::rol_badge(ui, rl);
                         }
                         if sp.is_some_and(|x| x.publiek) {
                             crate::stijl::badge(ui, egui_phosphor::regular::GLOBE, p.groen, p.vlak2);
                         }
-                        let rol_lbl = if u.role == "kijker" { t("kijker") } else { u.role.as_str() };
-                        let (rol_fg, rol_bg) = match u.role.as_str() {
-                            "server_admin" => (crate::stijl::leesbaar_op(p.accent), p.accent),
-                            "admin" => (crate::stijl::leesbaar_op(p.blauw), p.blauw),
-                            "marshal" => (crate::stijl::leesbaar_op(p.groen), p.groen),
-                            _ => (p.zacht, p.vlak2),
-                        };
-                        crate::stijl::badge(ui, rol_lbl, rol_fg, rol_bg);
+                        crate::stijl::rol_badge(ui, &u.role);
                         for g in &u.groups {
                             let k = kaart::team_kleur(g);
                             crate::stijl::badge(ui, g, crate::stijl::leesbaar_op(k), k);
@@ -2094,27 +2122,72 @@ impl App {
                         ui.add_space(6.0);
                         ui.separator();
                         ui.add_space(4.0);
+                        let groepen_txt = if u.groups.is_empty() { "–".to_string() } else { u.groups.join(", ") };
+                        let rol_txt = format!("{} {}", crate::stijl::rol_icoon(&u.role), if u.role == "kijker" { t("kijker") } else { u.role.as_str() });
+                        let status_txt = if u.active { t("Actief") } else { t("Uit") };
+                        let mut dl = fastframe_ui::DescriptionList::new()
+                            .bordered(true)
+                            .columns(2)
+                            .size(fastframe_ui::Size::Small)
+                            .item(t("Account"), &u.username, 1)
+                            .item(t("Rol"), rol_txt, 1)
+                            .item(t("Groepen"), groepen_txt, 1)
+                            .item(t("Status"), status_txt, 1);
+                        if let Some(sp) = self.speler_profielen.get(&u.username) {
+                            if !sp.replica.is_empty() {
+                                dl = dl.item(t("Replica"), &sp.replica, 1);
+                            }
+                            if !sp.rol_voorkeur.is_empty() {
+                                dl = dl.item(t("Voorkeur"), &sp.rol_voorkeur, 1);
+                            }
+                            if !sp.bio.is_empty() {
+                                dl = dl.separator().item(t("Bio"), &sp.bio, 2);
+                            }
+                        }
+                        ui.add(dl);
+                        ui.add_space(6.0);
                         ui.horizontal_wrapped(|ui| {
                             ui.label(RichText::new(t("Rol:")).small().color(p.zacht));
                             let mut rol = u.role.clone();
                             egui::ComboBox::from_id_salt(("rol", &u.username))
                                 .selected_text(if rol == "kijker" { t("kijker") } else { rol.as_str() })
                                 .show_ui(ui, |ui| {
-                                    ui.selectable_value(&mut rol, "server_admin".into(), "server_admin");
-                                    ui.selectable_value(&mut rol, "admin".into(), "admin");
-                                    ui.selectable_value(&mut rol, "marshal".into(), "marshal");
-                                    ui.selectable_value(&mut rol, "team_lead".into(), "team_lead");
-                                    ui.selectable_value(&mut rol, "user".into(), "user");
-                                    ui.selectable_value(&mut rol, "kijker".into(), t("kijker"));
+                                    for r_id in ["server_admin", "admin", "marshal", "team_lead", "user", "kijker"] {
+                                        let lbl = if r_id == "kijker" { t("kijker") } else { r_id };
+                                        ui.selectable_value(&mut rol, r_id.into(), format!("{} {lbl}", crate::stijl::rol_icoon(r_id)));
+                                    }
                                 });
                             if rol != u.role {
                                 acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"role": rol})), tf("rol {} gewijzigd", &[&u.username])));
                             }
-                            ui.label(RichText::new(t("Groepen:")).small().color(p.zacht));
-                            let gt = self.groepen_tekst.entry(u.username.clone()).or_default();
-                            let r = ui.add_sized([150.0, 24.0], egui::TextEdit::singleline(gt).hint_text(t("Blauw, Rood, *")));
-                            if r.lost_focus() && groepen(gt) != u.groups {
-                                acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"groups": groepen(gt)})), tf("groepen {} gewijzigd (telefoon verbindt opnieuw)", &[&u.username])));
+                            ui.label(RichText::new(t("Groepen / tags:")).small().color(p.zacht));
+                            let mut gekozen_groepen = u.groups.clone();
+                            let mut opties: Vec<String> = vec!["Blauw", "Rood", "Groen", "Geel", "Oranje", "Cyan", "HQ", "Marshal", "*"]
+                                .into_iter()
+                                .map(str::to_string)
+                                .collect();
+                            for g in &u.groups {
+                                if !opties.iter().any(|x| x == g) {
+                                    opties.push(g.clone());
+                                }
+                            }
+                            let gresp = ui.add(
+                                fastframe_ui::Combobox::multiple(("user-groepen", u.username.as_str()), &mut gekozen_groepen)
+                                    .items(opties.into_iter().map(|g| {
+                                        let lbl = g.clone();
+                                        (g, lbl)
+                                    }))
+                                    .create(|s| s.trim().to_string())
+                                    .placeholder(t("Kies of typ tag…"))
+                                    .width(220.0)
+                                    .size(fastframe_ui::Size::Small)
+                                    .cleanable(true),
+                            );
+                            if gresp.changed() && gekozen_groepen != u.groups {
+                                gekozen_groepen.retain(|g| !g.trim().is_empty());
+                                gekozen_groepen.dedup();
+                                self.groepen_tekst.insert(u.username.clone(), gekozen_groepen.join(", "));
+                                acties.push(("PATCH".into(), format!("/api/users/{}", u.username), Some(serde_json::json!({"groups": gekozen_groepen})), tf("groepen {} gewijzigd (telefoon verbindt opnieuw)", &[&u.username])));
                             }
                             let mut actief = u.active;
                             if ui.checkbox(&mut actief, t("Actief")).changed() {
@@ -2131,24 +2204,35 @@ impl App {
                         });
                         ui.add_space(6.0);
                         ui.horizontal_wrapped(|ui| {
-                            if ui.small_button(format!("{} {}", egui_phosphor::regular::QR_CODE, t("QR / koppelen"))).on_hover_text(t("QR-codes voor ATAK en iTAK en een eenmalige koppel-link")).clicked() {
+                            if ui.add(fastframe_ui::Button::primary(format!("{} {}", egui_phosphor::regular::QR_CODE, t("QR / koppelen"))).small()).on_hover_text(t("QR-codes voor ATAK en iTAK en een eenmalige koppel-link")).clicked() {
                                 acties.push(("KOPPEL".into(), u.username.clone(), None, String::new()));
                             }
-                            if ui.small_button(format!("{} ATAK .zip", egui_phosphor::regular::PACKAGE)).clicked() {
-                                ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/users/{}/package", u.username))));
-                            }
-                            if ui.small_button(format!("{} iTAK .zip", egui_phosphor::regular::PACKAGE)).clicked() {
-                                ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/users/{}/itak", u.username))));
-                            }
-                            if ui.small_button(format!("{} {}", egui_phosphor::regular::PENCIL_SIMPLE, t("Hernoemen"))).clicked() {
-                                acties.push(("HERNOEM".into(), u.username.clone(), None, String::new()));
-                            }
-                            if ui.small_button(format!("{} {}", egui_phosphor::regular::KEY, t("Nieuw wachtwoord"))).clicked() {
-                                acties.push(("PASSWORD".into(), u.username.clone(), None, String::new()));
-                            }
-                            if u.username != me && ui.small_button(RichText::new(format!("{} {}", egui_phosphor::regular::TRASH, t("Verwijderen"))).color(p.rood)).clicked() {
-                                vraag = Some((u.username.clone(), tf("{} verwijderen? Certificaten worden ingetrokken en de telefoon wordt verbroken.", &[&u.username])));
-                            }
+                            let trigger = ui.add(fastframe_ui::Button::new(format!("{} {}", egui_phosphor::regular::DOTS_THREE, t("Bewerken"))).small().chevron());
+                            fastframe_ui::Menu::new()
+                                .id(egui::Id::unique(("speler-edit-menu", &u.username)))
+                                .width(220.0)
+                                .show(&trigger, |menu| {
+                                    menu.header(&u.username, Some(if u.role == "kijker" { t("kijker") } else { u.role.as_str() }));
+                                    if menu.add(fastframe_ui::MenuItem::new(format!("{} ATAK .zip", egui_phosphor::regular::PACKAGE))).clicked() {
+                                        ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/users/{}/package", u.username))));
+                                    }
+                                    if menu.add(fastframe_ui::MenuItem::new(format!("{} iTAK .zip", egui_phosphor::regular::PACKAGE))).clicked() {
+                                        ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/users/{}/itak", u.username))));
+                                    }
+                                    menu.separator();
+                                    if menu.add(fastframe_ui::MenuItem::new(format!("{} {}", egui_phosphor::regular::PENCIL_SIMPLE, t("Hernoemen")))).clicked() {
+                                        acties.push(("HERNOEM".into(), u.username.clone(), None, String::new()));
+                                    }
+                                    if menu.add(fastframe_ui::MenuItem::new(format!("{} {}", egui_phosphor::regular::KEY, t("Nieuw wachtwoord")))).clicked() {
+                                        acties.push(("PASSWORD".into(), u.username.clone(), None, String::new()));
+                                    }
+                                    if u.username != me {
+                                        menu.separator();
+                                        if menu.add(fastframe_ui::MenuItem::new(format!("{} {}", egui_phosphor::regular::TRASH, t("Verwijderen"))).destructive()).clicked() {
+                                            vraag = Some((u.username.clone(), tf("{} verwijderen? Certificaten worden ingetrokken en de telefoon wordt verbroken.", &[&u.username])));
+                                        }
+                                    }
+                                });
                         });
                     }
                 });
@@ -2171,23 +2255,92 @@ impl App {
             self.vraag = Some((tf("{} verwijderen?", &[&u]), tekst, Box::new(move |app: &App| app.actie("DELETE", &path, None, t("speler verwijderd"), Some(Tab::Spelers)))));
         }
         ui.separator();
-        ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.nieuwe_speler.username).hint_text(t("callsign (kleine letters)")).desired_width(160.0));
-            let g = self.groepen_tekst.entry(String::new()).or_default();
-            ui.add(egui::TextEdit::singleline(g).hint_text(t("groepen")).desired_width(120.0));
-            egui::ComboBox::from_id_salt("nieuw-rol").selected_text(if self.nieuwe_speler.role == "kijker" { t("kijker") } else { self.nieuwe_speler.role.as_str() }).show_ui(ui, |ui| {
-                ui.selectable_value(&mut self.nieuwe_speler.role, "user".into(), "user");
-                ui.selectable_value(&mut self.nieuwe_speler.role, "admin".into(), "admin");
-                ui.selectable_value(&mut self.nieuwe_speler.role, "kijker".into(), t("kijker"));
-            });
-            if ui.add_enabled(!self.nieuwe_speler.username.trim().is_empty(), egui::Button::new(t("➕ Toevoegen"))).clicked() {
-                let mut n = self.nieuwe_speler.clone();
-                n.username = n.username.trim().to_lowercase();
-                n.groups = groepen(self.groepen_tekst.get("").map(String::as_str).unwrap_or(""));
-                self.net.post("/api/users", n, Msg::Credentials);
-                self.nieuwe_speler.username.clear();
-            }
+        let mut nieuw_groepen = groepen(self.groepen_tekst.get("").map(String::as_str).unwrap_or(""));
+        let mut add_user = false;
+        let naam_trim = self.nieuwe_speler.username.trim().to_lowercase();
+        let naam_ongeldig = !naam_trim.is_empty()
+            && !naam_trim.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
+        let kan_toevoegen = !naam_trim.is_empty() && !naam_ongeldig;
+        crate::stijl::kaartje(ui, Some(p.accent), |ui| {
+            ui.label(RichText::new(format!("{} {}", egui_phosphor::regular::USER_PLUS, t("Nieuwe speler aanmelden"))).strong().color(p.tekst));
+            ui.add_space(6.0);
+            fastframe_ui::Form::vertical()
+                .columns(if crate::stijl::smal(ui.ctx()) { 1 } else { 3 })
+                .size(fastframe_ui::Size::Small)
+                .show(ui, |form| {
+                    let mut naam_veld = fastframe_ui::Field::new()
+                        .label(t("Callsign"))
+                        .required(true)
+                        .description(t("Kleine letters, cijfers, - of _."));
+                    if naam_ongeldig {
+                        naam_veld = naam_veld.error(t("Ongeldige tekens in callsign."));
+                    }
+                    form.field(naam_veld, |ui| {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.nieuwe_speler.username)
+                                .hint_text(t("callsign (kleine letters)"))
+                                .desired_width(f32::INFINITY),
+                        );
+                    });
+                    form.field(
+                        fastframe_ui::Field::new()
+                            .label(t("Groepen"))
+                            .description(t("Kies bestaande teams of typ een nieuwe tag.")),
+                        |ui| {
+                            let opties: Vec<String> = ["Blauw", "Rood", "Groen", "Geel", "Oranje", "Cyan", "HQ", "Marshal", "*"]
+                                .into_iter()
+                                .map(str::to_string)
+                                .collect();
+                            let gresp = ui.add(
+                                fastframe_ui::Combobox::multiple("nieuw-speler-groepen", &mut nieuw_groepen)
+                                    .items(opties.into_iter().map(|g| {
+                                        let lbl = g.clone();
+                                        (g, lbl)
+                                    }))
+                                    .create(|s| s.trim().to_string())
+                                    .placeholder(t("Kies of typ tag…"))
+                                    .width((ui.available_width() - 4.0).max(160.0))
+                                    .size(fastframe_ui::Size::Small)
+                                    .cleanable(true),
+                            );
+                            if gresp.changed() {
+                                nieuw_groepen.retain(|g| !g.trim().is_empty());
+                                nieuw_groepen.dedup();
+                                self.groepen_tekst.insert(String::new(), nieuw_groepen.join(", "));
+                            }
+                        },
+                    );
+                    form.field(
+                        fastframe_ui::Field::new()
+                            .label(t("Rol"))
+                            .description(t("Bepaalt toegang en badge-icoon.")),
+                        |ui| {
+                            let sel_lbl = format!(
+                                "{} {}",
+                                crate::stijl::rol_icoon(&self.nieuwe_speler.role),
+                                if self.nieuwe_speler.role == "kijker" { t("kijker") } else { self.nieuwe_speler.role.as_str() }
+                            );
+                            egui::ComboBox::from_id_salt("nieuw-rol").selected_text(sel_lbl).show_ui(ui, |ui| {
+                                for r_id in ["user", "team_lead", "marshal", "admin", "server_admin", "kijker"] {
+                                    let lbl = if r_id == "kijker" { t("kijker") } else { r_id };
+                                    ui.selectable_value(&mut self.nieuwe_speler.role, r_id.into(), format!("{} {lbl}", crate::stijl::rol_icoon(r_id)));
+                                }
+                            });
+                        },
+                    );
+                    form.footer(|ui| {
+                        add_user = ui.add_enabled(kan_toevoegen, fastframe_ui::Button::primary(t("➕ Toevoegen")).small()).clicked();
+                    });
+                });
         });
+        if add_user {
+            let mut n = self.nieuwe_speler.clone();
+            n.username = naam_trim;
+            n.groups = nieuw_groepen;
+            self.net.post("/api/users", n, Msg::Credentials);
+            self.nieuwe_speler.username.clear();
+            self.groepen_tekst.remove("");
+        }
     }
 
     fn certificaten_tab(&mut self, ui: &mut egui::Ui) {
@@ -2645,12 +2798,25 @@ impl App {
                     ui.add_space(12.0);
                     ui.label(RichText::new(t("Nog geen berichten.")).color(p.zacht));
                 }
+                let eigen_naam = app.me().map(|m| m.username.clone()).unwrap_or_default();
                 let mut vorige: Option<String> = None;
-                for c in &gefilterd {
+                for (msg_i, c) in gefilterd.iter().enumerate() {
                     let afzender = c.chat_sender.as_deref().or(c.callsign.as_deref()).unwrap_or("?").to_string();
                     let kamer = c.chat.as_deref().unwrap_or("");
                     let zelfde = vorige.as_deref() == Some(afzender.as_str());
                     vorige = Some(afzender.clone());
+                    let is_eigen = (!eigen_naam.is_empty() && afzender.eq_ignore_ascii_case(&eigen_naam))
+                        || c.sender.as_deref().is_some_and(|s| !eigen_naam.is_empty() && s.eq_ignore_ascii_case(&eigen_naam));
+                    let align = if is_eigen {
+                        fastframe_ui::MessageAlignment::End
+                    } else {
+                        fastframe_ui::MessageAlignment::Start
+                    };
+                    let variant = if is_eigen {
+                        fastframe_ui::BubbleVariant::Filled
+                    } else {
+                        fastframe_ui::BubbleVariant::Secondary
+                    };
                     let rand = app.chat_randkleur(c, p);
                     let vers = chrono::DateTime::parse_from_rfc3339(&c.time)
                         .ok()
@@ -2659,24 +2825,39 @@ impl App {
                     if vers > 0.0 {
                         ui.ctx().request_repaint_after(std::time::Duration::from_millis(120));
                     }
-                    crate::stijl::kaartje_vers(ui, Some(rand), vers, |ui| {
-                        if !zelfde || c.private {
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(RichText::new(afzender).strong().color(p.tekst));
-                                if !kamer.is_empty() {
-                                    ui.label(RichText::new(format!("→ {kamer}")).small().color(p.zacht));
-                                }
+                    let mut msg = fastframe_ui::Message::new()
+                        .id_salt(("cp-msg", msg_i, c.time.as_str()))
+                        .alignment(align)
+                        .content_inset(false);
+                    if !zelfde || c.private {
+                        let kop = if !kamer.is_empty() {
+                            format!("{afzender} → {kamer}")
+                        } else {
+                            afzender.clone()
+                        };
+                        msg = msg.author(kop).time(klok(&c.time));
+                        if !is_eigen {
+                            msg = msg.avatar(fastframe_ui::Avatar::new().name(afzender.clone()).small());
+                        }
+                    } else if !is_eigen {
+                        msg = msg.empty_avatar();
+                    }
+                    let bubble_w = (ui.available_width() * 0.80).clamp(160.0, 560.0);
+                    msg.show(ui, |ui| {
+                        fastframe_ui::Bubble::new()
+                            .id_salt(("cp-bub", msg_i, c.time.as_str()))
+                            .alignment(align)
+                            .variant(variant)
+                            .max_width(bubble_w)
+                            .show(ui, |ui| {
                                 if c.private {
                                     crate::stijl::badge(ui, t("privé"), p.geel, p.accent_bg);
                                 }
-                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    ui.label(RichText::new(klok(&c.time)).small().monospace().color(p.zacht));
-                                });
+                                let _ = rand;
+                                ui.add(egui::Label::new(RichText::new(&c.remarks)).wrap());
                             });
-                        }
-                        ui.add(egui::Label::new(RichText::new(&c.remarks).color(p.tekst)).wrap());
                     });
-                    ui.add_space(4.0);
+                    ui.add_space(if zelfde { 2.0 } else { 6.0 });
                 }
             });
             ui.add_space(6.0);
@@ -3200,6 +3381,25 @@ impl App {
     }
 
     fn instellingen_tab(&mut self, ui: &mut egui::Ui) {
+        let inst_labels = [
+            (0, "Algemeen"),
+            (1, "Netwerk & poorten"),
+            (2, "Audio & spraak"),
+            (3, "Kaart & weer"),
+            (4, "Mesh (LoRa)"),
+            (5, "Koppelingen"),
+            (6, "Scripts (Rhai)"),
+            (7, "Rollen & rechten"),
+        ];
+        let sub_lbl = inst_labels.iter().find(|(i, _)| *i == self.inst_tab).map(|(_, l)| t(l)).unwrap_or(t("Algemeen"));
+        if let Some(level) = crate::stijl::breadcrumb(ui, "bc-instellingen", &[t("Veld"), t("Instellingen"), sub_lbl]) {
+            if level == 0 {
+                self.v.tab = Tab::Overzicht;
+                self.ververs(Tab::Overzicht);
+            } else if level == 1 {
+                self.inst_tab = 0;
+            }
+        }
         let restart = self.status.as_ref().is_some_and(|s| s.restart_needed);
         ui.horizontal(|ui| {
             ui.heading(t("Instellingen"));
@@ -3628,17 +3828,48 @@ impl App {
             }
             if tab == 6 {
                 crate::stijl::kaartje(ui, Some(p.accent), |ui| {
-                    ui.strong("Rhai-scripts (optionele --features rhai)");
-                    ui.label(RichText::new("Sandboxed scripts in puur Rust. Helpers: get_var(k), set_var(k, v), log(msg).").small().color(p.zacht));
-                    ui.add_space(4.0);
-                    ui.add(egui::TextEdit::multiline(&mut self.script_code).code_editor().desired_rows(6).desired_width(f32::INFINITY));
-                    ui.add_space(4.0);
-                    if ui.button(t("▶ Uitvoeren")).clicked() {
-                        self.net.post("/api/scripts/run", serde_json::json!({"code": self.script_code}), Msg::ScriptOut);
-                    }
+                    ui.horizontal_wrapped(|ui| {
+                        ui.strong("Rhai-scripts (optionele --features rhai)");
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            crate::stijl::badge(ui, "FastFrame Editor", p.accent, p.accent_bg);
+                        });
+                    });
+                    ui.label(RichText::new("Sandboxed scripts in puur Rust. Helpers: get_var(k), set_var(k, v), log(msg). Ctrl+F om te zoeken.").small().color(p.zacht));
+                    ui.add_space(6.0);
+                    fastframe_ui_editor::CodeEditor::new(&mut self.script_code)
+                        .id_salt("rhai-script-editor")
+                        .language(fastframe_ui_editor::Language::Rust)
+                        .find_labels(crate::stijl::editor_find_labels())
+                        .rows(10)
+                        .max_height(320.0)
+                        .show(ui);
+                    ui.add_space(6.0);
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.add(fastframe_ui::Button::primary(t("▶ Uitvoeren"))).clicked() {
+                            self.net.post("/api/scripts/run", serde_json::json!({"code": self.script_code}), Msg::ScriptOut);
+                        }
+                        if ui.add(fastframe_ui::Button::ghost(t("Kopiëren")).small()).clicked() {
+                            ui.ctx().copy_text(self.script_code.clone());
+                            self.melden(t("Script gekopieerd"), false, ui.ctx());
+                        }
+                    });
                     if !self.script_out.is_empty() {
-                        ui.add_space(6.0);
-                        ui.label(RichText::new(&self.script_out).monospace().color(p.groen));
+                        ui.add_space(8.0);
+                        ui.label(RichText::new(t("Uitvoer")).small().strong().color(p.zacht));
+                        let mut out_copy = self.script_out.clone();
+                        let out_lang = if out_copy.trim_start().starts_with('{') || out_copy.trim_start().starts_with('[') {
+                            fastframe_ui_editor::Language::Json
+                        } else {
+                            fastframe_ui_editor::Language::Plain
+                        };
+                        fastframe_ui_editor::CodeEditor::new(&mut out_copy)
+                            .id_salt("rhai-script-output")
+                            .language(out_lang)
+                            .readonly(true)
+                            .line_numbers(false)
+                            .rows(3)
+                            .max_height(180.0)
+                            .show(ui);
                     }
                 });
             }
@@ -3677,9 +3908,13 @@ impl App {
     fn account_tab(&mut self, ui: &mut egui::Ui) {
         let Some(me) = self.me().cloned() else { return };
         let p = crate::stijl::Palet::van(ui);
+        if let Some(0) = crate::stijl::breadcrumb(ui, "bc-account", &[t("Veld"), t("Account"), &me.username]) {
+            self.v.tab = Tab::Overzicht;
+            self.ververs(Tab::Overzicht);
+        }
         crate::stijl::pagina_kop(ui, egui_phosphor::regular::USER_CIRCLE, &me.username, None);
         ui.horizontal_wrapped(|ui| {
-            crate::stijl::badge(ui, &me.role, crate::stijl::leesbaar_op(p.accent), p.accent);
+            crate::stijl::rol_badge(ui, &me.role);
             if me.groups.is_empty() {
                 crate::stijl::badge(ui, "__ANON__", p.zacht, p.vlak2);
             } else {
@@ -3692,6 +3927,18 @@ impl App {
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             ui.set_max_width(560.0);
             self.eigen_profiel_kaart(ui, &me.username);
+            ui.add_space(8.0);
+            crate::stijl::kaartje(ui, Some(p.blauw), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(format!("{} {}", egui_phosphor::regular::PAINT_BRUSH, t("Uiterlijk & Thema"))).strong().color(p.tekst));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        crate::stijl::badge(ui, "FastFrame", p.blauw, p.vlak2);
+                    });
+                });
+                ui.label(RichText::new(t("Kies een look en kleurthema (inclusief Catppuccin, Gruvbox, Tokyo Night en Solarized).")).small().color(p.zacht));
+                ui.add_space(6.0);
+                crate::stijl::thema_kiezer(ui, &mut self.v.thema, &mut self.v.look, &mut self.v.kleurthema, &mut self.v.kleur_iconen);
+            });
             ui.add_space(8.0);
             if !me.is_viewer() {
                 crate::stijl::kaartje(ui, Some(p.accent), |ui| {
@@ -3936,28 +4183,33 @@ impl App {
 
     fn hernoem_venster(&mut self, ctx: &egui::Context) {
         let Some((oud, nieuw)) = self.hernoem.as_mut() else { return };
+        let mut open = true;
         let mut sluit = false;
         let mut doen = false;
         let oud_kop = oud.clone();
-        let modal = egui::Modal::new(egui::Id::unique("hernoem-modal")).show(ctx, |ui| {
-            ui.set_max_width(380.0);
-            ui.heading(tf("{}: naam wijzigen", &[&oud_kop]));
-            ui.add_space(4.0);
-            ui.label(t("Nieuwe gebruikersnaam (kleine letters, cijfers, - of _). Wachtwoord, telefoons en teamgegevens gaan mee; de speler logt daarna in met de nieuwe naam."));
-            ui.add_space(4.0);
-            let r = ui.add(egui::TextEdit::singleline(nieuw).desired_width(f32::INFINITY));
-            let n = nieuw.trim().to_lowercase();
-            let geldig = !n.is_empty() && n != *oud && n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
-            ui.label(RichText::new(t("De callsign in ATAK/iTAK stelt de speler zelf in op de telefoon.")).small().weak());
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                doen = ui.add_enabled(geldig, egui::Button::new(t("✏ Wijzigen"))).clicked() || (geldig && r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
-                if ui.button(t("Annuleren")).clicked() {
-                    sluit = true;
-                }
+        let oud_cmp = oud.clone();
+        let res = fastframe_ui::Dialog::new("hernoem-modal")
+            .title(tf("{}: naam wijzigen", &[&oud_kop]))
+            .description(t("Nieuwe gebruikersnaam (kleine letters, cijfers, - of _). Wachtwoord, telefoons en teamgegevens gaan mee; de speler logt daarna in met de nieuwe naam."))
+            .width(420.0)
+            .centered()
+            .overlay_closable(true)
+            .show(ctx, &mut open, |ui| {
+                let r = ui.add(egui::TextEdit::singleline(nieuw).desired_width(f32::INFINITY));
+                let n = nieuw.trim().to_lowercase();
+                let geldig = !n.is_empty() && n != oud_cmp && n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
+                ui.add_space(4.0);
+                ui.label(RichText::new(t("De callsign in ATAK/iTAK stelt de speler zelf in op de telefoon.")).small().weak());
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    doen = ui.add_enabled(geldig, fastframe_ui::Button::primary(t("✏ Wijzigen"))).clicked()
+                        || (geldig && r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)));
+                    if ui.add(fastframe_ui::Button::ghost(t("Annuleren"))).clicked() {
+                        sluit = true;
+                    }
+                });
             });
-        });
-        if modal.should_close() {
+        if res.closed || !open {
             sluit = true;
         }
         if doen {
@@ -3973,30 +4225,20 @@ impl App {
     fn vraag_venster(&mut self, ctx: &egui::Context) {
         let Some((titel, tekst, _)) = &self.vraag else { return };
         let (titel, tekst) = (titel.clone(), tekst.clone());
-        let p = crate::stijl::Palet::van_ctx(ctx);
-        let mut sluit = false;
-        let mut ja = false;
-        let modal = egui::Modal::new(egui::Id::unique("vraag-modal")).show(ctx, |ui| {
-            ui.set_max_width(360.0);
-            ui.heading(titel);
-            ui.add_space(4.0);
-            ui.label(tekst);
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                ja = ui.add(egui::Button::new(RichText::new(t("Ja, doen")).strong().color(Color32::WHITE)).fill(p.rood)).clicked();
-                if ui.button(t("Annuleren")).clicked() {
-                    sluit = true;
-                }
-            });
-        });
-        if modal.should_close() {
-            sluit = true;
-        }
-        if ja {
+        let mut open = true;
+        let res = fastframe_ui::AlertDialog::new("vraag-modal")
+            .title(titel)
+            .description(tekst)
+            .destructive()
+            .ok_text(t("Ja, doen"))
+            .cancel_text(t("Annuleren"))
+            .centered()
+            .show(ctx, &mut open);
+        if matches!(res.action, Some(fastframe_ui::AlertDialogAction::Ok)) {
             if let Some((_, _, f)) = self.vraag.take() {
                 f(self);
             }
-        } else if sluit {
+        } else if matches!(res.action, Some(fastframe_ui::AlertDialogAction::Cancel)) || !open {
             self.vraag = None;
         }
     }
@@ -4007,17 +4249,41 @@ impl App {
         if tab == Tab::Commandopost && actief {
             self.ongelezen = 0;
         }
-        let tekst = if compact {
-            tab.icoon().to_string()
-        } else if tab == Tab::Commandopost && self.ongelezen > 0 {
-            format!("{}  {}  ({})", tab.icoon(), tab.label(), self.ongelezen)
+        let iconen_kleur = crate::stijl::kleur_iconen(ui.ctx());
+        let icoon_kleur = if iconen_kleur {
+            match tab {
+                Tab::Overzicht => p.accent,
+                Tab::Kaart | Tab::Verbindingen => p.groen,
+                Tab::Commandopost => p.rood,
+                Tab::Team | Tab::Spelers | Tab::Api => p.blauw,
+                Tab::Certificaten | Tab::Mesh => p.geel,
+                Tab::Pmr | Tab::Spraak | Tab::Video => p.accent,
+                Tab::Flows | Tab::Docs | Tab::Bestanden | Tab::Instellingen | Tab::Account => p.blauw,
+            }
+        } else if actief {
+            p.accent
         } else {
-            format!("{}  {}", tab.icoon(), tab.label())
+            p.zacht
         };
-        let fill = if actief { p.accent_bg } else { Color32::TRANSPARENT };
         let fg = if actief { p.accent } else { p.tekst };
+        let mut job = egui::text::LayoutJob::default();
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        job.append(
+            tab.icoon(),
+            0.0,
+            egui::TextFormat { font_id: font.clone(), color: icoon_kleur, ..Default::default() },
+        );
+        if !compact {
+            let lbl = if tab == Tab::Commandopost && self.ongelezen > 0 {
+                format!("  {}  ({})", tab.label(), self.ongelezen)
+            } else {
+                format!("  {}", tab.label())
+            };
+            job.append(&lbl, 0.0, egui::TextFormat { font_id: font, color: fg, ..Default::default() });
+        }
+        let fill = if actief { p.accent_bg } else { Color32::TRANSPARENT };
         let min_w = if compact { 32.0 } else { ui.available_width() };
-        let knop = egui::Button::new(RichText::new(tekst).color(fg).strong())
+        let knop = egui::Button::new(job)
             .fill(fill)
             .stroke(egui::Stroke::new(1.0, if actief { p.accent.gamma_multiply(0.35) } else { Color32::TRANSPARENT }))
             .corner_radius(egui::CornerRadius::same(7))
@@ -4113,7 +4379,7 @@ impl eframe::App for App {
                                         if !leiding.as_ref().is_some_and(|u| u.is_admin() || u.username == *wie) { return; }
                                         ("afronden", t("Taak afronden"))
                                     } else { ("bevestig", t("SOS bevestigen")) };
-                                    if ui.add_enabled(mag, egui::Button::new(tekst)).clicked() {
+                                    if ui.add_enabled(mag, fastframe_ui::Button::primary(tekst).small()).clicked() {
                                         self.sos_bezig = true;
                                         self.sos_volgende = nu + 10.0;
                                         self.sos_nr += 1;

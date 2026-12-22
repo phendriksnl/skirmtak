@@ -159,58 +159,61 @@ impl App {
     /// Mooie modal om de spelerkaart van iemand anders te bekijken.
     pub(super) fn profiel_modal(&mut self, ctx: &egui::Context) {
         let Some(u) = self.profiel_open.clone() else { return };
-        let p = crate::stijl::Palet::van_ctx(ctx);
+        let _p = crate::stijl::Palet::van_ctx(ctx);
         let prof = self.profiel_bekijk.clone().unwrap_or_else(|| SpelerProfiel { username: u.clone(), ..Default::default() });
         let titel = if prof.display.is_empty() { u.clone() } else { prof.display.clone() };
+        let mut open = true;
         let mut sluit = false;
-        let modal = egui::Modal::new(egui::Id::unique("speler-profiel-modal")).show(ctx, |ui| {
-            ui.set_max_width(400.0);
-            ui.vertical_centered(|ui| {
-                avatar_cirkel(ui, &titel, &prof.avatar_kleur, 82.0);
-                ui.add_space(6.0);
-                ui.heading(RichText::new(&titel).strong().color(p.tekst));
-                ui.label(RichText::new(format!("@{u}")).monospace().small().color(p.zacht));
-                if !prof.rol_voorkeur.is_empty() {
-                    ui.add_space(4.0);
-                    crate::stijl::badge(ui, &prof.rol_voorkeur, crate::stijl::leesbaar_op(p.accent), p.accent);
-                }
-            });
-            ui.add_space(8.0);
-            crate::stijl::kaartje(ui, None, |ui| {
-                let bio = if prof.bio.is_empty() { t("Nog geen bio ingevuld.") } else { prof.bio.as_str() };
-                ui.label(RichText::new(bio).color(if prof.bio.is_empty() { p.zacht } else { p.tekst }));
-            });
-            if !prof.replica.is_empty() {
-                ui.add_space(6.0);
-                crate::stijl::kaartje(ui, None, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(t("Replica")).color(p.zacht));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(RichText::new(&prof.replica).strong().color(p.tekst));
-                        });
-                    });
+        let modal = fastframe_ui::Dialog::new("speler-profiel-modal")
+            .title(&titel)
+            .description(format!("@{u}"))
+            .width(420.0)
+            .centered()
+            .overlay_closable(true)
+            .show(ctx, &mut open, |ui| {
+                ui.vertical_centered(|ui| {
+                    avatar_cirkel(ui, &titel, &prof.avatar_kleur, 82.0);
+                    if !prof.rol_voorkeur.is_empty() {
+                        ui.add_space(6.0);
+                        crate::stijl::rol_badge(ui, &prof.rol_voorkeur);
+                    }
                 });
-            }
-            if !prof.avatar_url.is_empty() {
-                ui.add_space(4.0);
-                ui.hyperlink_to(format!("{} {}", egui_phosphor::regular::IMAGE, t("Avatar-foto openen")), &prof.avatar_url);
-            }
-            ui.add_space(8.0);
-            let url = format!("{}/speler/{u}", self.net.basis);
-            ui.horizontal(|ui| {
-                if ui.button(format!("{} {}", egui_phosphor::regular::ARROW_SQUARE_OUT, t("Open kaart"))).clicked() {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(url.clone()));
+                ui.add_space(8.0);
+                let bio = if prof.bio.is_empty() { t("Nog geen bio ingevuld.") } else { prof.bio.as_str() };
+                let mut dl = fastframe_ui::DescriptionList::new()
+                    .bordered(true)
+                    .size(fastframe_ui::Size::Small)
+                    .label_width(96.0)
+                    .item(t("Gebruiker"), format!("@{u}"), 1);
+                if !prof.rol_voorkeur.is_empty() {
+                    dl = dl.item(t("Rol"), format!("{} {}", crate::stijl::rol_icoon(&prof.rol_voorkeur), prof.rol_voorkeur), 1);
                 }
-                if ui.button(format!("{} {}", egui_phosphor::regular::COPY, t("ATAK-link"))).clicked() {
-                    ui.ctx().copy_text(url);
-                    self.melden(t("profiellink gekopieerd"), false, ui.ctx());
+                if !prof.replica.is_empty() {
+                    dl = dl.item(t("Replica"), &prof.replica, 1);
                 }
-                if ui.button(t("Sluiten")).clicked() {
-                    sluit = true;
+                dl = dl.item(t("Publiek"), if prof.publiek { t("Ja") } else { t("Nee") }, 1);
+                dl = dl.separator().item(t("Bio"), bio, 1);
+                ui.add(dl);
+                if !prof.avatar_url.is_empty() {
+                    ui.add_space(4.0);
+                    ui.hyperlink_to(format!("{} {}", egui_phosphor::regular::IMAGE, t("Avatar-foto openen")), &prof.avatar_url);
                 }
+                ui.add_space(10.0);
+                let url = format!("{}/speler/{u}", self.net.basis);
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add(fastframe_ui::Button::primary(format!("{} {}", egui_phosphor::regular::ARROW_SQUARE_OUT, t("Open kaart"))).small()).clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(url.clone()));
+                    }
+                    if ui.add(fastframe_ui::Button::new(format!("{} {}", egui_phosphor::regular::COPY, t("ATAK-link"))).small()).clicked() {
+                        ui.ctx().copy_text(url);
+                        self.melden(t("profiellink gekopieerd"), false, ui.ctx());
+                    }
+                    if ui.add(fastframe_ui::Button::ghost(t("Sluiten")).small()).clicked() {
+                        sluit = true;
+                    }
+                });
             });
-        });
-        if sluit || modal.should_close() {
+        if sluit || modal.closed || !open {
             self.profiel_open = None;
         }
     }

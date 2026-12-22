@@ -49,22 +49,37 @@ fn methode_badge(ui: &mut egui::Ui, m: &str) {
     crate::stijl::badge(ui, m, Color32::WHITE, bg);
 }
 
-fn code_blok(ui: &mut egui::Ui, p: crate::stijl::Palet, code: &str) {
-    egui::Frame::new()
-        .fill(if p.donker { Color32::from_rgb(0x0d, 0x11, 0x14) } else { p.vlak2 })
-        .stroke(egui::Stroke::new(1.0, p.rand))
-        .corner_radius(egui::CornerRadius::same(6))
-        .inner_margin(egui::Margin::symmetric(10, 8))
-        .show(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                ui.add(egui::Label::new(RichText::new(code).monospace().size(12.5).color(p.tekst)).wrap());
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
-                    if ui.small_button("📋").on_hover_text(t("Kopiëren")).clicked() {
-                        ui.ctx().copy_text(code.to_string());
-                    }
-                });
+fn code_blok(ui: &mut egui::Ui, _p: crate::stijl::Palet, code: &str) {
+    let trimmed = code.trim_start();
+    let lang = if trimmed.starts_with('{') || trimmed.starts_with('[') {
+        fastframe_ui_editor::Language::Json
+    } else if trimmed.starts_with("curl ") || trimmed.starts_with("export ") || trimmed.starts_with('#') {
+        fastframe_ui_editor::Language::Shell
+    } else if trimmed.starts_with('[') && trimmed.contains('=') {
+        fastframe_ui_editor::Language::Toml
+    } else {
+        fastframe_ui_editor::Language::Plain
+    };
+    let rows = code.lines().count().clamp(1, 14);
+    let mut buf = code.to_string();
+    ui.vertical(|ui| {
+        fastframe_ui_editor::CodeEditor::new(&mut buf)
+            .id_salt(("api-code", code.len(), code.lines().next().unwrap_or("")))
+            .language(lang)
+            .find_labels(crate::stijl::editor_find_labels())
+            .readonly(true)
+            .line_numbers(rows > 2)
+            .rows(rows)
+            .max_height(260.0)
+            .show(ui);
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add(fastframe_ui::Button::ghost(format!("{} {}", egui_phosphor::regular::COPY, t("Kopiëren"))).small()).clicked() {
+                    ui.ctx().copy_text(code.to_string());
+                }
             });
         });
+    });
 }
 
 fn endpoint_rij(ui: &mut egui::Ui, p: crate::stijl::Palet, methode: &str, pad: &str, uitleg: &str, draai: &mut Option<String>, kan_draaien: bool) {
@@ -85,6 +100,15 @@ impl App {
         let b = self.net.basis.clone();
         let ws = b.replacen("http", "ws", 1);
         let host = self.status.as_ref().map(|s| s.hostname.clone()).unwrap_or_else(|| "tak.example.org".into());
+        let sectie_lbl = API_SECTIES.iter().find(|(s, _)| *s == self.api_docs.sectie).map(|(_, n)| t(n)).unwrap_or("Start");
+        if let Some(level) = crate::stijl::breadcrumb(ui, "bc-api", &[t("Veld"), "API-explorer", sectie_lbl]) {
+            if level == 0 {
+                self.v.tab = Tab::Overzicht;
+                self.ververs(Tab::Overzicht);
+            } else if level == 1 {
+                self.api_docs.sectie = ApiSectie::Start;
+            }
+        }
 
         ui.horizontal_wrapped(|ui| {
             crate::stijl::pagina_kop(

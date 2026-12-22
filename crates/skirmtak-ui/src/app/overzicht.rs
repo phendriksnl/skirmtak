@@ -175,6 +175,7 @@ impl App {
             });
             ui.add_space(10.0);
         };
+        let live_actueel = self.live_actueel();
         let mut nood = |ui: &mut egui::Ui| {
             ui.heading(RichText::new(t("Actieve noodmeldingen")).color(p.tekst));
             ui.add_space(4.0);
@@ -202,7 +203,7 @@ impl App {
                         if ui.add_sized([150.0, 48.0], egui::Button::new(t("Bekijk kaart"))).clicked() {
                             locatie = Some((c.lat, c.lon));
                         }
-                        if !geldig(c) || !self.live_actueel() { return; }
+                        if !geldig(c) || !live_actueel { return; }
                         // Live query: 3 dichtstbijzijnde spelers / hulpverleners
                         let mut nabij: Vec<(f64, f64, &CotNotice)> = spelers_live
                             .iter()
@@ -242,12 +243,43 @@ impl App {
             snelle_acties(ui, &mut spring);
             recente_chat(self, ui, &mut spring);
         } else {
-            ui.columns(2, |cols| {
-                recente_chat(self, &mut cols[0], &mut spring);
-                nood(&mut cols[1]);
-                cols[1].add_space(12.0);
-                snelle_acties(&mut cols[1], &mut spring);
+            let standaard = || {
+                vec![
+                    fastframe_ui::GridArea::new("chat").col(0).row(0).col_span(6).row_span(4).min_span(3, 2),
+                    fastframe_ui::GridArea::new("sos").col(6).row(0).col_span(6).row_span(2).min_span(3, 2),
+                    fastframe_ui::GridArea::new("acties").col(6).row(2).col_span(6).row_span(2).min_span(3, 1),
+                ]
+            };
+            if self.v.overzicht_grid.is_empty() {
+                self.v.overzicht_grid = standaard();
+            }
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(t("Sleep blokken om de indeling aan te passen (wordt opgeslagen).")).small().color(p.zacht));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.add(fastframe_ui::Button::ghost(t("↺ Indeling resetten")).small()).clicked() {
+                        self.v.overzicht_grid = standaard();
+                    }
+                });
             });
+            ui.add_space(4.0);
+            let mut areas = std::mem::take(&mut self.v.overzicht_grid);
+            fastframe_ui::GridLayout::new("overzicht-grid", &mut areas)
+                .columns(12)
+                .row_height(88.0)
+                .gap(egui::vec2(12.0, 12.0))
+                .draggable(true)
+                .resizable(true)
+                .show(ui, |ui, area| {
+                    egui::ScrollArea::vertical().id_salt(("ov-grid-scroll", area.id.as_str())).auto_shrink([false, false]).show(ui, |ui| {
+                        match area.id.as_str() {
+                            "chat" => recente_chat(self, ui, &mut spring),
+                            "sos" => nood(ui),
+                            "acties" => snelle_acties(ui, &mut spring),
+                            _ => {}
+                        }
+                    });
+                });
+            self.v.overzicht_grid = areas;
         }
         if let Some((lat, lon)) = locatie {
             self.volg = None;

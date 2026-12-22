@@ -43,7 +43,7 @@ impl App {
             crate::stijl::kaartje(ui, accent, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(&label).strong().color(p.tekst));
-                    crate::stijl::badge(ui, &rol, p.zacht, p.vlak2);
+                    crate::stijl::rol_badge(ui, &rol);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if !locked
                             && ui.small_button(format!("{} {}", egui_phosphor::regular::FLOPPY_DISK, t("Opslaan"))).clicked()
@@ -53,14 +53,25 @@ impl App {
                     });
                 });
                 ui.add_space(4.0);
-                ui.horizontal_wrapped(|ui| {
-                    for (key, lbl) in RECHTEN {
-                        let mut val = if locked { true } else { row[*key].as_bool().unwrap_or(false) };
-                        if ui.add_enabled(!locked, egui::Checkbox::new(&mut val, t(lbl))).changed() {
-                            row[*key] = serde_json::json!(val);
-                        }
+                let mut gekozen: Vec<String> = RECHTEN
+                    .iter()
+                    .filter(|(key, _)| locked || row[*key].as_bool().unwrap_or(false))
+                    .map(|(key, _)| (*key).to_string())
+                    .collect();
+                let resp = ui.add(
+                    fastframe_ui::Combobox::multiple(("rol-rechten", rol.as_str()), &mut gekozen)
+                        .items(RECHTEN.iter().map(|(key, lbl)| ((*key).to_string(), t(lbl))))
+                        .placeholder(t("Kies rechten…"))
+                        .width((ui.available_width() - 8.0).clamp(220.0, 680.0))
+                        .size(fastframe_ui::Size::Small)
+                        .disabled(locked)
+                        .cleanable(!locked),
+                );
+                if !locked && resp.changed() {
+                    for (key, _) in RECHTEN {
+                        row[*key] = serde_json::json!(gekozen.iter().any(|g| g == key));
                     }
-                });
+                }
             });
             ui.add_space(6.0);
         }

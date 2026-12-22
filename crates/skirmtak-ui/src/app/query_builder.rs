@@ -78,14 +78,14 @@ impl App {
             .collect();
 
         let sql = self.qb.surrealql();
-        let modal = egui::Modal::new(egui::Id::unique("surreal-qb-modal")).show(ctx, |ui| {
-            ui.set_max_width(620.0);
-            crate::stijl::pagina_kop(
-                ui,
-                egui_phosphor::regular::MAGNIFYING_GLASS,
-                "Live Query-Builder (SurrealQL)",
-                Some(t("Filter live spelers realtime en kopieer de gegenereerde SurrealQL-query voor experiments/surrealdb-poc/.")),
-            );
+        let mut open = true;
+        let modal = fastframe_ui::Dialog::new("surreal-qb-modal")
+            .title("Live Query-Builder (SurrealQL)")
+            .description(t("Filter live spelers realtime en kopieer de gegenereerde SurrealQL-query voor experiments/surrealdb-poc/."))
+            .width(640.0)
+            .centered()
+            .overlay_closable(true)
+            .show(ctx, &mut open, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.checkbox(&mut self.qb.live, "LIVE SELECT");
                 ui.checkbox(&mut self.qb.alleen_sos, t("Alleen SOS"));
@@ -112,13 +112,21 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("SurrealQL").small().strong().color(p.accent));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.small_button(format!("{} {}", egui_phosphor::regular::COPY, t("Kopiëren"))).clicked() {
+                        if ui.add(fastframe_ui::Button::ghost(format!("{} {}", egui_phosphor::regular::COPY, t("Kopiëren"))).small()).clicked() {
                             ui.ctx().copy_text(sql.clone());
                             self.melden(t("SurrealQL gekopieerd"), false, ui.ctx());
                         }
                     });
                 });
-                ui.label(RichText::new(&sql).monospace().color(p.tekst));
+                let mut sql_buf = sql.clone();
+                fastframe_ui_editor::CodeEditor::new(&mut sql_buf)
+                    .id_salt("qb-surrealql")
+                    .language(fastframe_ui_editor::Language::Rust)
+                    .readonly(true)
+                    .line_numbers(false)
+                    .rows(sql.lines().count().clamp(2, 6))
+                    .max_height(140.0)
+                    .show(ui);
             });
             ui.add_space(6.0);
             ui.strong(format!("Live resultaten ({})", treffers.len()));
@@ -132,7 +140,7 @@ impl App {
                             crate::stijl::stip(ui, k, 4.0);
                             ui.label(RichText::new(c.callsign.as_deref().unwrap_or(&c.uid)).strong());
                             if let Some(rl) = c.role.as_deref().filter(|r| !r.is_empty()) {
-                                crate::stijl::badge(ui, rl, p.zacht, p.vlak2);
+                                crate::stijl::rol_badge(ui, rl);
                             }
                             if c.emergency.as_ref().is_some_and(|e| !e.1) {
                                 crate::stijl::badge(ui, "SOS", Color32::WHITE, p.rood);
@@ -158,7 +166,7 @@ impl App {
             let _ = self.kaart.set_zoom(17.5);
             self.v.tab = Tab::Kaart;
             self.qb.open = false;
-        } else if sluit || modal.should_close() {
+        } else if sluit || modal.closed || !open {
             self.qb.open = false;
         }
     }
