@@ -18,13 +18,27 @@ pub struct IrohStatus {
     pub node_id: Option<String>,
     pub alpn: &'static str,
     pub gossip: bool,
+    pub default_topic: String,
+}
+
+/// Deterministische topic-hash voor een SkirmTAK-kanaal of -evenement (32 bytes).
+pub fn topic_bytes(naam: &str) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    h.update(b"skirmtak:iroh:topic:");
+    h.update(naam.trim().to_lowercase().as_bytes());
+    h.finalize().into()
 }
 
 #[cfg(feature = "iroh")]
 pub mod imp {
     use super::*;
     use iroh::SecretKey;
-    use iroh_gossip::{Gossip, ALPN as GOSSIP_ALPN};
+    use iroh_gossip::{Gossip, TopicId, ALPN as GOSSIP_ALPN};
+
+    pub fn topic_id(naam: &str) -> TopicId {
+        TopicId::from_bytes(topic_bytes(naam))
+    }
 
     /// Laad de vaste `SecretKey` uit `<data_dir>/iroh.key`, of maak er één keer een nieuwe aan.
     pub fn load_or_create_key(data_dir: &Path) -> anyhow::Result<SecretKey> {
@@ -59,11 +73,32 @@ pub mod imp {
             .await?;
         let gossip = Gossip::builder().spawn(endpoint.clone());
         let _alpn = GOSSIP_ALPN;
+        let _topic = topic_id("events");
         Ok((endpoint, gossip, node_id))
+    }
+
+    pub fn spawn(data_dir: std::path::PathBuf) {
+        tokio::spawn(async move {
+            match start_endpoint(&data_dir).await {
+                Ok((_ep, _gossip, node_id)) => {
+                    tracing::info!("iroh P2P + gossip active as node {node_id}");
+                    std::future::pending::<()>().await;
+                }
+                Err(e) => tracing::warn!("iroh: failed to start: {e:#}"),
+            }
+        });
     }
 }
 
+pub fn spawn_if_enabled(data_dir: std::path::PathBuf) {
+    #[cfg(feature = "iroh")]
+    imp::spawn(data_dir);
+    #[cfg(not(feature = "iroh"))]
+    let _ = data_dir;
+}
+
 async fn status(State(app): State<Arc<App>>, _admin: Admin) -> Json<IrohStatus> {
+    let default_topic = hex::encode(topic_bytes("events"));
     #[cfg(feature = "iroh")]
     {
         let node_id = imp::load_or_create_key(&app.cfg.data_dir).ok().map(|k| k.public().to_string());
@@ -72,6 +107,7 @@ async fn status(State(app): State<Arc<App>>, _admin: Admin) -> Json<IrohStatus> 
             node_id,
             alpn: "skirmtak/gossip/1",
             gossip: true,
+            default_topic,
         })
     }
     #[cfg(not(feature = "iroh"))]
@@ -82,6 +118,7 @@ async fn status(State(app): State<Arc<App>>, _admin: Admin) -> Json<IrohStatus> 
             node_id: None,
             alpn: "skirmtak/gossip/1",
             gossip: false,
+            default_topic,
         })
     }
 }
@@ -90,10 +127,17 @@ pub fn router() -> Router<Arc<App>> {
     Router::new().route("/api/iroh", get(status))
 }
 
-#[cfg(all(test, feature = "iroh"))]
+#[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn topic_id_deterministisch() {
+        assert_eq!(topic_bytes("Events"), topic_bytes(" events "));
+        assert_ne!(topic_bytes("blauw"), topic_bytes("rood"));
+    }
+
+    #[cfg(feature = "iroh")]
     #[test]
     fn vaste_node_id_blijft_gelijk() {
         let dir = tempfile::tempdir().unwrap();

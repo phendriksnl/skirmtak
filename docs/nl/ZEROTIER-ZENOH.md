@@ -74,6 +74,16 @@ Eerlijke opmerkingen:
 - **Eerlijke noot:** `iroh` voegt QUIC/TLS-code toe (waarschijnlijk een paar MB extra aan de binary); daarom starten
   we hem als **optionele Cargo-feature** (`default` of `iroh`), en voor `armv7` eerst testen of hij schoon blijft bouwen.
 
+## Licentievergelijking (kort, om later nog eens te overwegen)
+
+| Techniek | Licentie | Inbouwen in SkirmTAK (MIT OR Apache-2.0)? |
+|---|---|---|
+| **ZeroTier (`ZeroTierOne` / `libzt`)** | Gemengd: kern **MPL-2.0** (per-bestand copyleft), `nonfree/` is **source-available** (*geen* open source) | **Opletten:** naast SkirmTAK draaien is prima; inbouwen in één MIT/Apache-binary vraagt extra zorg rond `nonfree/`, MPL-2.0 en C++/lwIP |
+| **Zenoh (`eclipse-zenoh/zenoh`)** | **Apache-2.0 OF EPL-2.0** (dubbele licentie) | **Helemaal schoon** (kies Apache-2.0); alleen optioneel vanwege compileertijd en binary-grootte |
+| **`iroh` (`n0-computer/iroh`)** | **Apache-2.0** (puur Rust) | **Helemaal schoon**; past 1-op-1 bij SkirmTAK (staat als optionele `--features iroh` op branch `sprint8-iroh`) |
+
+*(Technische samenvatting op basis van de openbare licentiebestanden, geen formeel juridisch advies.)*
+
 ## Ingebouwde puur-Rust alternatieven (side project / later)
 
 Voorkeur voor **alles in één Rust-binary** zonder C++/`nonfree/`-code:
