@@ -160,6 +160,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/spelerprofielen/{username}", get(profiel_een).put(set_profiel_admin))
         .route("/speler/{username}", get(speler_kaart_html))
         .route("/team", get(team_publiek_html))
+        .route("/welkom", get(welkom_html))
         .route("/aanvraag", get(aanvraag_pagina))
         .route("/api/aanvraag", post(nieuwe_aanvraag_api))
         .route("/api/aanvragen", get(aanvragen_lijst))
@@ -1301,6 +1302,53 @@ h1{{margin:0 0 6px;color:#f2a541}}.sub{{color:#9aa6ae;margin:0 0 20px;font-size:
 .empty{{color:#9aa6ae;background:#1b2228;border:1px dashed #2e3a42;border-radius:12px;padding:28px;max-width:520px}}
 </style></head><body><h1>Teamoverzicht</h1><div class="sub">{srv} · alleen spelers met een publiek profiel</div><div class="grid">{kaarten}</div></body></html>"#,
         leden.len(),
+    );
+    axum::response::Html(html).into_response()
+}
+
+/// Handige onboarding-pagina (`/welkom`) om vast te pinnen in WhatsApp/Signal/Discord.
+/// Met Open Graph preview-kaart en directe knoppen naar `/aanvraag`, `/team`, `/publiek` en de webapp.
+async fn welkom_html(State(app): State<Arc<App>>) -> Response {
+    let srv = esc(&app.cfg.hostname);
+    let html = format!(
+        r#"<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Welkom · {srv}</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="Welkom bij {srv} — SkirmTAK">
+<meta property="og:description" content="Alles voor nieuwe spelers op één plek: account aanvragen, teamoverzicht, live stand en ATAK/iTAK instellen.">
+<style>
+body{{margin:0;background:#12161a;color:#e3e7ea;font-family:system-ui,-apple-system,sans-serif;padding:24px}}
+.wrap{{max-width:680px;margin:0 auto}}
+h1{{margin:0 0 6px;color:#f2a541;font-size:28px}}
+.sub{{color:#9aa6ae;margin:0 0 22px;font-size:15px;line-height:1.5}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:20px}}
+.card{{display:block;text-decoration:none;color:inherit;background:#1b2228;border:1px solid #2e3a42;border-radius:12px;padding:16px}}
+.card:hover{{border-color:#f2a541}}
+.card b{{display:block;font-size:15px;margin-bottom:4px;color:#f2a541}}
+.card span{{color:#9aa6ae;font-size:13px;line-height:1.4}}
+.steps{{background:#1b2228;border:1px solid #2e3a42;border-radius:12px;padding:18px 20px}}
+.steps h2{{margin:0 0 10px;font-size:16px}}
+.steps li{{margin:6px 0;color:#cfd6db;font-size:14px;line-height:1.45}}
+.foot{{color:#6e7b84;font-size:12px;margin-top:18px;text-align:center}}
+</style></head><body><div class="wrap">
+<h1>Welkom bij {srv}</h1>
+<p class="sub">Pin deze pagina in de team-WhatsApp! Hier vind je alles om mee te doen aan een speeldag met SkirmTAK, ATAK/iTAK en Mumble.</p>
+<div class="grid">
+  <a class="card" href="/aanvraag"><b>1. Account aanvragen →</b><span>Nog geen login? Kies je callsign en team; een beheerder keurt je aanvraag goed.</span></a>
+  <a class="card" href="/team"><b>Teamoverzicht →</b><span>Maak kennis met spelers die hun profiel publiek hebben gezet.</span></a>
+  <a class="card" href="/publiek"><b>Live stand (publiek) →</b><span>Privacy-veilig overzicht per team/sector (zonder exacte locaties).</span></a>
+  <a class="card" href="/"><b>Webapp openen →</b><span>Log in voor de kaart, chat, spelerprofiel, datumprikker en ATAK/iTAK-downloads.</span></a>
+</div>
+<div class="steps">
+  <h2>Snel starten in 3 stappen</h2>
+  <ol>
+    <li>Vraag een account aan via <b>/aanvraag</b> en stel je eigen profiel + avatar in onder <i>Account</i>.</li>
+    <li>Scan je persoonlijke QR-code of download het <b>ATAK / iTAK-pakket</b> voor live kaart &amp; chat op het veld.</li>
+    <li>Installeer <b>Mumla</b> (Android) of <b>Mumble</b> (iPhone/pc) met dezelfde inloggegevens voor teamspraak.</li>
+  </ol>
+</div>
+<div class="foot">Powered by SkirmTAK · {srv}</div>
+</div></body></html>"#
     );
     axum::response::Html(html).into_response()
 }
