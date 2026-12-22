@@ -88,6 +88,9 @@
       <a class="item" href="#app">Mesh topology view<small>after egui 0.38</small></a>
       <a class="item" href="#study">SurrealDB with live queries?<small>under study</small></a>
       <a class="item" href="#study">3D field with Gaussian splatting<small>fly through the field in the browser</small></a>
+      <a class="item" href="#study">ZeroTier &amp; Zenoh<small>optional mesh network &amp; sensor bus</small></a>
+      <a class="item" href="#study">CoreMP135 demo field node<small>320×240 touchscreen menu</small></a>
+      <a class="item" href="#study">Association root server (NABV)<small>fields, teams &amp; OIDC sign-up API</small></a>
     </div>
   </div>
 </section>
@@ -348,6 +351,20 @@
       foot on the field. A candidate is <a href="https://github.com/ArthurBrussee/brush">Brush</a> (Rust, wgpu, Apache-2.0),
       which trains and renders splats and also runs in the browser, so it fits the planned move to egui 0.38 with wgpu.
       Training needs a decent GPU, so it happens once per field at home, not on the field server.</p></div>
+    <div class="kaart"><h3>🏛 Association root server (e.g. NABV)</h3><p>A three-tier federation: a national association runs an
+      optional root server listing registered fields and events, verifying membership and event sign-ups via an open
+      OIDC/REST API (no passwords stored at fields or teams, and no live GPS tracks sent to the association). Fields link
+      their event servers, teams link their team servers. Details:
+      <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/NABV.md">docs/NABV.md</a>.</p></div>
+    <div class="kaart"><h3>🛰 ZeroTier &amp; Zenoh</h3><p>Optional overlay network and data bus for field nodes and event links.
+      ZeroTier keeps servers and nodes behind 4G/CGNAT reachable on fixed addresses (run alongside SkirmTAK; mixed MPL/non-free
+      licence). <a href="https://github.com/eclipse-zenoh/zenoh">Zenoh</a> (Apache-2.0 OR EPL-2.0) fits sensor telemetry,
+      radio/battery status and queryable state — first via MQTT/Flows, or later as an optional feature flag. Notes (Dutch):
+      <a href="https://github.com/phendriksnl/skirmtak/blob/ui/docs/nl/ZEROTIER-ZENOH.md">docs/nl/ZEROTIER-ZENOH.md</a>.</p></div>
+    <div class="kaart"><h3>📟 CoreMP135 demo field node</h3><p>A portable M5Stack CoreMP135 (armv7) with a 320×240 touchscreen menu
+      to bring to fields and demos: status, pairing QR code, demo players and ENDEX button. Verified static build:
+      23 MB stripped ARMv7 binary without Flows (<code>--no-default-features</code>). Notes (Dutch):
+      <a href="https://github.com/phendriksnl/skirmtak/blob/ui/docs/nl/COREMP135.md">docs/nl/COREMP135.md</a>.</p></div>
     <div class="kaart"><h3>🧭 Mission data sync</h3><p>ATAK Data Sync / missions, so a briefing package with markers, routes and files
       reaches every phone and stays in sync during the game.</p></div>
   </div>
