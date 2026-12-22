@@ -7,11 +7,11 @@
 
 | Omgeving | Versie / inhoud | Status |
 |---|---|---|
-| **Prod (`app.pewpatrol.nl`)** | **`skirmtak 0.1.3`** (nieuwe UI Sprint 1–2, Flows, interactieve API-explorer, uitgebreide MIL-STD-2525-symbolen) | `active`, vorige binary als `pewpatrol.vorig`, **MQTT/TLS 8883** bevestigd (`TLSv1.3`) |
-| **Demo (`pewpatrol-demo.barfu.nl`)** | **`skirmtak 0.1.3`** (`demo / demo`, simulatie + mesh + PMR) | `active` |
+| **Prod (`app.pewpatrol.nl`)** | **`skirmtak 0.1.4`** (`egui 0.38 / wgpu`, nieuwe UI Sprint 1–3, Wallboard, chattabbladen, omroep-sjablonen, bel, Modals, `Ctrl+S`, Flows, interactieve API-explorer, uitgebreide MIL-STD-2525-symbolen) | `active`, vorige binary als `pewpatrol.vorig`, **MQTT/TLS 8883** bevestigd (`TLSv1.3`) |
+| **Demo (`pewpatrol-demo.barfu.nl`)** | **`skirmtak 0.1.4`** (`demo / demo`, simulatie + mesh + PMR) | `active` |
 | **CoreMP135 (`10.10.10.132:8085`)** | `skirmtak-demo` (23 MB static `armv7`, `--no-default-features`, **11,7 MB RAM**) + `skirmtak-lcd` (`crates/skirmtak-lcd/`, 426 KB static `armv7`, **0,74 MB RAM**) | `active`, **321 / 441 MB RAM vrij**, tabs **STATUS / QR / POORT / INFO** op `/dev/fb1` |
-| **GitHub Releases** | **`v0.1.3`** (`x86_64` 50 MB, `aarch64` 47 MB, `SHA256SUMS`, 61/61 tests groen) | `Latest` |
-| **Websites & roadmaps** | `skirmtak.com`, `skirmtak.com/download/`, `roadmap.skirmtak.com`, `pewpatrol.nl`, `roadmap.pewpatrol.nl`, `pewpatrol.nl/evenement.html` | HTTP `200`, voorzien van verse live `.webp`-screenshots |
+| **GitHub Releases** | **`v0.1.4`** (`x86_64` 55 MB, `aarch64` 52 MB, `SHA256SUMS`, 61/61 tests groen) | `Latest` |
+| **Websites & roadmaps** | `skirmtak.com`, `skirmtak.com/download/`, `roadmap.skirmtak.com`, `pewpatrol.nl`, `roadmap.pewpatrol.nl`, `pewpatrol.nl/evenement.html`, **`hendriks.pm/projecten/skirmtak/`** | HTTP `200`, voorzien van verse live `.webp`-screenshots |
 
 ## Releases & wat er in zit
 
@@ -38,7 +38,7 @@
 | [ZEROTIER-ZENOH.md](ZEROTIER-ZENOH.md) | ZeroTier (naast SkirmTAK i.v.m. `nonfree/`-licentie) & Zenoh (Apache-2.0 OF EPL-2.0) als sensor-/telemetriebus |
 | [COREMP135.md](COREMP135.md) | Live resultaten & `armv7-unknown-linux-musleabihf`-buildhandleiding (Nix `zig-rw` workaround, `--no-default-features`) |
 | [UI-PLAN.md](UI-PLAN.md) & [UI-WIDGETS.md](UI-WIDGETS.md) | UI-patronen uit P2000 (MIT), vertoon (MIT) en kaartpraat (`UNLICENSED`, eerst licentie kiezen of herschrijven) |
-| Roadmaps | 3D-veld met Gaussian splatting ([Brush](https://github.com/ArthurBrussee/brush), Apache-2.0), evenementmodus, telefonie, NABV, ZeroTier/Zenoh, CoreMP135 |
+| Roadmaps | 3D-veld met Gaussian splatting ([Brush](https://github.com/ArthurBrussee/brush), Apache-2.0), evenementmodus, telefonie, NABV + `airsoftmap.nl`, commandostructuur, **directe USB RTL-SDR**, ZeroTier/Zenoh, CoreMP135, modernere ATAK-CIV-client (lange termijn) |
 
 ## Volgende sprints
 
