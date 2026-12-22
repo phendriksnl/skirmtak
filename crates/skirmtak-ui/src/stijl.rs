@@ -374,6 +374,19 @@ pub fn rol_icoon(rol: &str) -> &'static str {
     }
 }
 
+/// Consistente LifeState-badge met icoon en duidelijke statuskleur.
+pub fn lifestate_badge(ui: &mut egui::Ui, status: skirmtak_api::SpelerStatus) -> egui::Response {
+    let p = Palet::van(ui);
+    let (icoon, fg, bg) = match status {
+        skirmtak_api::SpelerStatus::Actief => (egui_phosphor::regular::CHECK_CIRCLE, leesbaar_op(p.groen), p.groen),
+        skirmtak_api::SpelerStatus::Hit => (egui_phosphor::regular::SKULL, Color32::WHITE, p.rood),
+        skirmtak_api::SpelerStatus::Spawn => (egui_phosphor::regular::ARROW_COUNTER_CLOCKWISE, leesbaar_op(p.blauw), p.blauw),
+        skirmtak_api::SpelerStatus::Medic => (egui_phosphor::regular::FIRST_AID, leesbaar_op(p.geel), p.geel),
+        skirmtak_api::SpelerStatus::Pauze => (egui_phosphor::regular::PAUSE_CIRCLE, p.zacht, p.vlak2),
+    };
+    badge(ui, &format!("{icoon} {}", status.label()), fg, bg)
+}
+
 /// Consistente rol-badge met icoon en onderscheidende kleur uit het actieve FastFrame-thema.
 pub fn rol_badge(ui: &mut egui::Ui, rol: &str) -> egui::Response {
     let p = Palet::van(ui);

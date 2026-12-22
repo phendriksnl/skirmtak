@@ -24,6 +24,11 @@ CREATE TABLE IF NOT EXISTS wallboard_projecten (
     id   INTEGER PRIMARY KEY CHECK (id = 1),
     data TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS speler_status (
+    username TEXT PRIMARY KEY,
+    status   TEXT NOT NULL DEFAULT 'actief',
+    sinds    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
 CREATE TABLE IF NOT EXISTS users (
     username   TEXT PRIMARY KEY,
     password   TEXT NOT NULL,
@@ -982,10 +987,54 @@ impl Db {
         )?;
         Ok(())
     }
+
+    pub fn lifestate_lijst(&self) -> Vec<skirmtak_api::SpelerStatusRij> {
+        let c = self.c();
+        let Ok(mut stmt) = c.prepare("SELECT username, status, sinds FROM speler_status ORDER BY username") else {
+            return vec![];
+        };
+        stmt.query_map([], |r| {
+            let st: String = r.get(1)?;
+            Ok(skirmtak_api::SpelerStatusRij {
+                username: r.get(0)?,
+                status: skirmtak_api::SpelerStatus::from_key(&st),
+                sinds: r.get(2)?,
+            })
+        })
+        .ok()
+        .map(|rows| rows.filter_map(Result::ok).collect())
+        .unwrap_or_default()
+    }
+
+    pub fn lifestate_set(&self, username: &str, status: skirmtak_api::SpelerStatus) -> anyhow::Result<skirmtak_api::SpelerStatusRij> {
+        let sinds = now();
+        self.c().execute(
+            "INSERT INTO speler_status(username, status, sinds) VALUES(?1, ?2, ?3) \
+             ON CONFLICT(username) DO UPDATE SET status = excluded.status, sinds = excluded.sinds",
+            params![username, status.as_key(), sinds],
+        )?;
+        Ok(skirmtak_api::SpelerStatusRij {
+            username: username.to_string(),
+            status,
+            sinds,
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn lifestate_opslaan_en_lezen() {
+        let db = super::Db::memory();
+        assert!(db.lifestate_lijst().is_empty());
+        let r = db.lifestate_set("viper", skirmtak_api::SpelerStatus::Medic).unwrap();
+        assert_eq!(r.status, skirmtak_api::SpelerStatus::Medic);
+        let list = db.lifestate_lijst();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].username, "viper");
+        assert_eq!(list[0].status, skirmtak_api::SpelerStatus::Medic);
+    }
+
     #[test]
     fn wallboards_opslaan_en_laden() {
         let db = super::Db::memory();

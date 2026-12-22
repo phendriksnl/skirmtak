@@ -174,6 +174,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/rollen", get(rollen_lijst))
         .route("/api/rollen/{rol}", axum::routing::put(rollen_opslaan))
         .route("/api/wallboards", get(wallboards_get).put(wallboards_put))
+        .route("/api/lifestate", get(lifestate_get))
+        .route("/api/me/status", post(lifestate_me_set))
+        .route("/api/users/{u}/status", post(lifestate_user_set))
         .route("/wallboard", get(wallboard_kiosk_default))
         .route("/wallboard/{scherm}", get(wallboard_kiosk_html))
         .route("/api/enrollment-package", get(enrollment_package))
@@ -1593,6 +1596,31 @@ async fn rollen_opslaan(State(app): State<Arc<App>>, Admin(a): Admin, Path(rol):
 
 async fn wallboards_get(State(app): State<Arc<App>>, Auth(_u): Auth) -> Response {
     Json(app.db.wallboards_load()).into_response()
+}
+
+async fn lifestate_get(State(app): State<Arc<App>>, Auth(_u): Auth) -> Response {
+    Json(app.db.lifestate_lijst()).into_response()
+}
+
+async fn lifestate_me_set(State(app): State<Arc<App>>, Auth(u): Auth, Json(body): Json<serde_json::Value>) -> Response {
+    let raw = body["status"].as_str().unwrap_or("actief");
+    let st = skirmtak_api::SpelerStatus::from_key(raw);
+    match app.db.lifestate_set(&u.username, st) {
+        Ok(rij) => Json(rij).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+    }
+}
+
+async fn lifestate_user_set(State(app): State<Arc<App>>, Auth(u): Auth, Path(target): Path<String>, Json(body): Json<serde_json::Value>) -> Response {
+    if !u.is_admin() && u.role != "marshal" {
+        return err(StatusCode::FORBIDDEN, "alleen voor beheerders en marshals");
+    }
+    let raw = body["status"].as_str().unwrap_or("actief");
+    let st = skirmtak_api::SpelerStatus::from_key(raw);
+    match app.db.lifestate_set(&target, st) {
+        Ok(rij) => Json(rij).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e}")),
+    }
 }
 
 async fn wallboards_put(State(app): State<Arc<App>>, Admin(_a): Admin, Json(body): Json<Vec<skirmtak_api::WallboardProject>>) -> Response {

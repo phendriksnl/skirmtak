@@ -55,6 +55,60 @@ pub struct WallboardProject {
     pub dias: Vec<WallboardDia>,
 }
 
+/// Airsoft LifeState per speler (geïnspireerd op TAK LifeState).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum SpelerStatus {
+    #[default]
+    Actief,
+    Hit,
+    Spawn,
+    Medic,
+    Pauze,
+}
+
+impl SpelerStatus {
+    pub const ALL: [Self; 5] = [Self::Actief, Self::Hit, Self::Spawn, Self::Medic, Self::Pauze];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Actief => "ACTIEF",
+            Self::Hit => "HIT",
+            Self::Spawn => "SPAWN",
+            Self::Medic => "MEDIC",
+            Self::Pauze => "PAUZE",
+        }
+    }
+
+    pub fn as_key(self) -> &'static str {
+        match self {
+            Self::Actief => "actief",
+            Self::Hit => "hit",
+            Self::Spawn => "spawn",
+            Self::Medic => "medic",
+            Self::Pauze => "pauze",
+        }
+    }
+
+    pub fn from_key(s: &str) -> Self {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "hit" => Self::Hit,
+            "spawn" => Self::Spawn,
+            "medic" => Self::Medic,
+            "pauze" => Self::Pauze,
+            _ => Self::Actief,
+        }
+    }
+}
+
+/// Opgeslagen LifeState van één speler.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SpelerStatusRij {
+    pub username: String,
+    pub status: SpelerStatus,
+    pub sinds: String,
+}
+
 // ======================= instellingen =======================
 
 /// `skirmtak.toml`. Alles heeft een standaardwaarde; een leeg bestand werkt ook.

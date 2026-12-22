@@ -189,6 +189,7 @@ impl Default for Voorkeur {
 pub enum Msg {
     Sos(u64, Res<Vec<SosTaak>>),
     SosActie(u64, Res<serde_json::Value>),
+    Lifestates(Res<Vec<SpelerStatusRij>>),
     Status(Res<Status>),
     Setup(Res<SetupInfo>),
     Login(Res<serde_json::Value>),
@@ -296,6 +297,7 @@ pub struct App {
     sos_bezig: bool,
     sos_wacht: bool,
     cmd_open: bool,
+    lifestates: HashMap<String, SpelerStatus>,
     units: HashMap<String, CotNotice>,
     sporen: HashMap<String, Vec<[f64; 2]>>,
     chat: Vec<CotNotice>,
@@ -568,6 +570,7 @@ impl App {
             sos_bezig: false,
             sos_wacht: false,
             cmd_open: false,
+            lifestates: HashMap::new(),
             units: HashMap::new(),
             sporen: HashMap::new(),
             chat: vec![],
@@ -784,6 +787,7 @@ impl App {
                 n.get("/api/users", Msg::Users);
                 n.get("/api/profielen", Msg::Profielen);
                 n.get("/api/spelerprofielen", Msg::AlleSpelerProfielen);
+                n.get("/api/lifestate", Msg::Lifestates);
                 if self.me().is_some_and(|u| u.is_admin()) {
                     n.get("/api/aanvragen", Msg::Aanvragen);
                 }
@@ -894,6 +898,10 @@ impl App {
                         if let Ok(v) = r { self.sos = v; }
                     }
                 }
+                Msg::Lifestates(Ok(rows)) => {
+                    self.lifestates = rows.into_iter().map(|r| (r.username, r.status)).collect();
+                }
+                Msg::Lifestates(Err(_)) => {}
                 Msg::SosActie(nr, r) => {
                     if nr == self.sos_nr {
                         self.sos_bezig = false;
@@ -2231,6 +2239,10 @@ impl App {
                                                 });
                                                 ui.horizontal_wrapped(|ui| {
                                                     crate::stijl::rol_badge(ui, &u.role);
+                                                    let ls = self.lifestates.get(&u.username).copied().unwrap_or(SpelerStatus::Actief);
+                                                    if ls != SpelerStatus::Actief {
+                                                        crate::stijl::lifestate_badge(ui, ls);
+                                                    }
                                                     let team_lbl = if u.groups.is_empty() {
                                                         if online { t("Online") } else { t("Offline") }
                                                     } else {
@@ -4343,6 +4355,29 @@ impl App {
                         });
                     });
                 ui.add_space(10.0);
+                // 1-tap LifeState selector (airsoft-status)
+                if !me.is_viewer() {
+                    let huidig_ls = self.lifestates.get(&me.username).copied().unwrap_or(SpelerStatus::Actief);
+                    crate::stijl::kaartje(ui, Some(p.groen), |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new("LifeState:").small().strong().color(p.zacht));
+                            for st in SpelerStatus::ALL {
+                                let actief = huidig_ls == st;
+                                if ui.add(fastframe_ui::Button::new(st.label()).small().selected(actief)).clicked() {
+                                    self.lifestates.insert(me.username.clone(), st);
+                                    self.actie(
+                                        "POST",
+                                        "/api/me/status",
+                                        Some(serde_json::json!({ "status": st.as_key() })),
+                                        st.label(),
+                                        None,
+                                    );
+                                }
+                            }
+                        });
+                    });
+                    ui.add_space(8.0);
+                }
             self.eigen_profiel_kaart(ui, &me.username);
             ui.add_space(8.0);
             crate::stijl::kaartje(ui, Some(p.blauw), |ui| {
