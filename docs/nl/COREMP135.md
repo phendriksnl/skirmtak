@@ -30,8 +30,10 @@ De eerste proefbuild liep op twee concrete punten vast:
    error: couldn't find file .../rquickjs-sys-0.11.0/src/bindings/armv7-unknown-linux-musleabihf.rs
    ```
    - **Opties:**
-     - **Snelste route voor de CoreMP135:** bouwen met `--no-default-features` (zonder `flows` — de demo-veldnode
-       heeft geen Node-RED/QuickJS nodig op 512 MB RAM).
+     - **Snelste route voor de CoreMP135 (geverifieerd 22-12-2026!):** bouwen met `--no-default-features` (zonder `flows`).
+       **Resultaat:** `target/armv7-unknown-linux-musleabihf/release/skirmtak`, **23 MB**,
+       `ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), statically linked, stripped`.
+       Nog niet op het apparaat zelf gedraaid (SSH-agent was niet geladen), maar de binary is klaar voor een proef.
      - **Met `flows`:** de `bindgen`-feature van `rquickjs-sys` aanzetten (vraagt libclang) of een upstream-binding
        toevoegen aan de fork `phendriksnl/edgelinkd`.
 

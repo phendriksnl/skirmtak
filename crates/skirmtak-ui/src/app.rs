@@ -14,12 +14,14 @@ use std::sync::mpsc::{channel, Receiver};
 use walkers::{HttpTiles, Map, MapMemory, Position};
 
 mod flows;
+mod overzicht;
 mod team;
 mod terug;
 mod video;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug, Default)]
 pub enum Tab {
+    Overzicht,
     #[default]
     Kaart,
     Team,
@@ -39,7 +41,8 @@ pub enum Tab {
 }
 
 impl Tab {
-    const ADMIN: [Tab; 15] = [
+    const ADMIN: [Tab; 16] = [
+        Tab::Overzicht,
         Tab::Kaart,
         Tab::Team,
         Tab::Commandopost,
@@ -59,6 +62,7 @@ impl Tab {
     const USER: [Tab; 5] = [Tab::Kaart, Tab::Team, Tab::Spraak, Tab::Video, Tab::Account];
     fn icoon(self) -> &'static str {
         match self {
+            Tab::Overzicht => "◉",
             Tab::Kaart => "🗺",
             Tab::Team => "📅",
             Tab::Verbindingen => "📡",
@@ -78,6 +82,7 @@ impl Tab {
     }
     fn label(self) -> &'static str {
         t(match self {
+            Tab::Overzicht => "Overzicht",
             Tab::Kaart => "Kaart",
             Tab::Team => "Team",
             Tab::Verbindingen => "Verbindingen",
@@ -98,7 +103,7 @@ impl Tab {
 }
 
 const NAV_GROEPEN_ADMIN: [(&str, &[Tab]); 4] = [
-    ("Veld", &[Tab::Kaart, Tab::Commandopost, Tab::Team]),
+    ("Veld", &[Tab::Overzicht, Tab::Kaart, Tab::Commandopost, Tab::Team]),
     ("Spelers", &[Tab::Spelers, Tab::Verbindingen, Tab::Certificaten, Tab::Bestanden]),
     ("Radio & meer", &[Tab::Pmr, Tab::Mesh, Tab::Spraak, Tab::Video, Tab::Flows]),
     ("Beheer", &[Tab::Instellingen, Tab::Api]),
@@ -275,6 +280,14 @@ pub struct App {
     wachtwoord: (String, String),
     /// Where the Flows iframe goes this frame (set by the tab).
     flows_vak: Option<egui::Rect>,
+    /// Mobiel: zwevend lagenpaneel op de kaart open of dicht.
+    kaart_lagen_open: bool,
+    /// Zoek- en sorteerstaat voor Spelers, Verbindingen en Commandopost.
+    speler_zoek: String,
+    speler_sort: (u8, bool),
+    verb_zoek: String,
+    cp_zoek: String,
+    cp_filter: u8,
 }
 
 fn web_basis() -> String {
@@ -455,6 +468,12 @@ impl App {
             player: Player::new(),
             wachtwoord: Default::default(),
             flows_vak: None,
+            kaart_lagen_open: false,
+            speler_zoek: String::new(),
+            speler_sort: (0, true),
+            verb_zoek: String::new(),
+            cp_zoek: String::new(),
+            cp_filter: 0,
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -536,6 +555,12 @@ impl App {
     fn ververs(&self, tab: Tab) {
         let n = &self.net;
         match tab {
+            Tab::Overzicht => {
+                n.get("/api/clients", Msg::Clients);
+                n.get("/api/mesh", Msg::Mesh);
+                n.get("/api/mumble", Msg::Mumble);
+                n.get("/api/pmr/status", Msg::PmrStatus);
+            }
             Tab::Verbindingen => {
                 n.get("/api/federatie/status", Msg::Federatie);
                 n.get("/api/clients", Msg::Clients);
@@ -1004,39 +1029,88 @@ impl App {
         let admin = self.admin();
         let velden_cfg = self.status.as_ref().map(|s| s.fields.clone()).unwrap_or_default();
         let mut naar: Option<(f64, f64, f64)> = None;
+        let smal = crate::stijl::smal(ui.ctx());
+        let p = crate::stijl::Palet::van(ui);
         egui::Area::new(egui::Id::unique("kaartknoppen")).fixed_pos(rect.left_top() + egui::vec2(8.0, 8.0)).show(ui.ctx(), |ui| {
-            egui::Frame::popup(ui.style()).inner_margin(6).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut self.v.bron, Bron::Luchtfoto, t("luchtfoto"));
-                    ui.selectable_value(&mut self.v.bron, Bron::Kaart, t("kaart"));
-                    ui.separator();
-                    ui.checkbox(&mut self.v.sporen, t("sporen"));
-                    ui.checkbox(&mut self.v.velden, t("airsoftvelden"));
-                    ui.separator();
-                    egui::ComboBox::from_id_salt("naar-veld").selected_text(t("ga naar veld…")).show_ui(ui, |ui| {
-                        for f in &velden_cfg {
-                            if ui.button(&f.name).clicked() {
-                                naar = Some((f.lat, f.lon, f.zoom));
-                            }
+            let max_w = (rect.width() - 16.0).max(200.0);
+            egui::Frame::popup(ui.style()).inner_margin(6).corner_radius(egui::CornerRadius::same(8)).show(ui, |ui| {
+                ui.set_max_width(max_w);
+                if smal {
+                    ui.horizontal(|ui| {
+                        let label = if self.kaart_lagen_open { format!("✕ {}", t("Lagen")) } else { format!("⚙ {}", t("Lagen")) };
+                        if ui.selectable_label(self.kaart_lagen_open, RichText::new(label).strong()).clicked() {
+                            self.kaart_lagen_open = !self.kaart_lagen_open;
                         }
+                        ui.selectable_value(&mut self.v.bron, Bron::Luchtfoto, t("luchtfoto"));
+                        ui.selectable_value(&mut self.v.bron, Bron::Kaart, t("kaart"));
+                    });
+                    if self.kaart_lagen_open {
                         ui.separator();
-                        for v in self.velden.iter().filter(|v| v.actief()) {
-                            if ui.button(format!("{} ({})", v.naam, v.plaats)).on_hover_text(&v.website).clicked() {
-                                naar = Some((v.lat, v.lon, 16.0));
+                        ui.horizontal_wrapped(|ui| {
+                            ui.checkbox(&mut self.v.sporen, t("sporen"));
+                            ui.checkbox(&mut self.v.velden, t("airsoftvelden"));
+                        });
+                        egui::ComboBox::from_id_salt("naar-veld-m").selected_text(t("ga naar veld…")).width((max_w - 20.0).min(260.0)).show_ui(ui, |ui| {
+                            for f in &velden_cfg {
+                                if ui.button(&f.name).clicked() {
+                                    naar = Some((f.lat, f.lon, f.zoom));
+                                    self.kaart_lagen_open = false;
+                                }
                             }
+                            ui.separator();
+                            for v in self.velden.iter().filter(|v| v.actief()) {
+                                if ui.button(format!("{} ({})", v.naam, v.plaats)).on_hover_text(&v.website).clicked() {
+                                    naar = Some((v.lat, v.lon, 16.0));
+                                    self.kaart_lagen_open = false;
+                                }
+                            }
+                        });
+                        if admin {
+                            ui.horizontal_wrapped(|ui| {
+                                if self.terug.is_none() && ui.button(t("⏪ terugkijken")).clicked() {
+                                    self.terug_aan();
+                                    self.kaart_lagen_open = false;
+                                }
+                                if ui.selectable_label(self.meten.is_some(), t("📏 meten")).clicked() {
+                                    self.meten = if self.meten.is_some() { None } else { Some((None, None)) };
+                                    self.kaart_lagen_open = false;
+                                }
+                            });
+                        }
+                    }
+                } else {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.selectable_value(&mut self.v.bron, Bron::Luchtfoto, t("luchtfoto"));
+                        ui.selectable_value(&mut self.v.bron, Bron::Kaart, t("kaart"));
+                        ui.separator();
+                        ui.checkbox(&mut self.v.sporen, t("sporen"));
+                        ui.checkbox(&mut self.v.velden, t("airsoftvelden"));
+                        ui.separator();
+                        egui::ComboBox::from_id_salt("naar-veld").selected_text(t("ga naar veld…")).show_ui(ui, |ui| {
+                            for f in &velden_cfg {
+                                if ui.button(&f.name).clicked() {
+                                    naar = Some((f.lat, f.lon, f.zoom));
+                                }
+                            }
+                            ui.separator();
+                            for v in self.velden.iter().filter(|v| v.actief()) {
+                                if ui.button(format!("{} ({})", v.naam, v.plaats)).on_hover_text(&v.website).clicked() {
+                                    naar = Some((v.lat, v.lon, 16.0));
+                                }
+                            }
+                        });
+                        if admin {
+                            ui.separator();
+                            if self.terug.is_none() && ui.button(t("⏪ terugkijken")).on_hover_text(t("Een speldag opnieuw afspelen; sporen als GPX")).clicked() {
+                                self.terug_aan();
+                            }
+                            if ui.selectable_label(self.meten.is_some(), t("📏 meten")).on_hover_text(t("Klik punt A en punt B: afstand en richting (ware noord). Nog een klik begint opnieuw.")).clicked() {
+                                self.meten = if self.meten.is_some() { None } else { Some((None, None)) };
+                            }
+                            ui.label(RichText::new(t("rechtsklik: marker of aanwijzen")).small().color(p.zacht));
                         }
                     });
-                    if admin {
-                        ui.separator();
-                        if self.terug.is_none() && ui.button(t("⏪ terugkijken")).on_hover_text(t("Een speldag opnieuw afspelen; sporen als GPX")).clicked() {
-                            self.terug_aan();
-                        }
-                        if ui.selectable_label(self.meten.is_some(), t("📏 meten")).on_hover_text(t("Klik punt A en punt B: afstand en richting (ware noord). Nog een klik begint opnieuw.")).clicked() {
-                            self.meten = if self.meten.is_some() { None } else { Some((None, None)) };
-                        }
-                        ui.label(RichText::new(t("rechtsklik: marker of aanwijzen")).small().weak());
-                    }
-                });
+                }
             });
         });
         if let Some((la, lo, z)) = naar {
@@ -1086,9 +1160,10 @@ impl App {
         // details van de gekozen eenheid
         let units = self.terug.as_ref().map(|t| &t.units).unwrap_or(&self.units);
         if let Some(c) = self.gekozen.as_ref().and_then(|u| units.get(u)).cloned() {
-            egui::Area::new(egui::Id::unique("detail")).fixed_pos(rect.right_top() + egui::vec2(-290.0, 8.0)).show(ui.ctx(), |ui| {
-                egui::Frame::popup(ui.style()).inner_margin(8).show(ui, |ui| {
-                    ui.set_width(270.0);
+            let w = (rect.width() - 16.0).clamp(200.0, 270.0);
+            egui::Area::new(egui::Id::unique("detail")).fixed_pos(rect.right_top() + egui::vec2(-w - 20.0, if smal { 56.0 } else { 8.0 })).show(ui.ctx(), |ui| {
+                egui::Frame::popup(ui.style()).inner_margin(8).corner_radius(egui::CornerRadius::same(8)).show(ui, |ui| {
+                    ui.set_width(w);
                     ui.horizontal(|ui| {
                         ui.strong(c.callsign.as_deref().unwrap_or(&c.uid));
                         if ui.small_button("✕").clicked() {
@@ -1166,27 +1241,32 @@ impl App {
     }
 
     fn verbindingen_tab(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        let p = crate::stijl::Palet::van(ui);
+        ui.horizontal_wrapped(|ui| {
             ui.heading(t("Open verbindingen"));
-            if ui.button("⟳").clicked() {
+            if ui.button("⟳").on_hover_text(t("Verversen")).clicked() {
                 self.ververs(Tab::Verbindingen);
             }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add(egui::TextEdit::singleline(&mut self.verb_zoek).hint_text(t("Zoek verbinding of apparaat…")).desired_width(220.0));
+            });
         });
+        let q = self.verb_zoek.trim().to_lowercase();
         if !self.federatie.is_empty() {
             ui.add_space(4.0);
             ui.strong(t("🔗 Federatie"));
             for f in &self.federatie {
                 let wat = if f.rol == "centraal" { tf("centrale server {}", &[&f.naam]) } else { tf("veldserver {}", &[&f.naam]) };
-                let (kleur, st) = if f.verbonden { (Color32::from_rgb(90, 200, 90), t("verbonden").to_string()) } else { (rood(), t("niet verbonden").to_string()) };
+                let (kleur, st) = if f.verbonden { (p.groen, t("verbonden").to_string()) } else { (p.rood, t("niet verbonden").to_string()) };
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("●").color(kleur));
+                    crate::stijl::stip(ui, kleur, 4.0);
                     ui.label(format!("{wat}: {st}"));
                     ui.label(RichText::new(tf("{} in / {} uit", &[&f.cot_in, &f.cot_uit])).weak());
                     if f.wachtrij > 0 {
-                        ui.label(RichText::new(tf("{} opgespaard", &[&f.wachtrij])).color(Color32::from_rgb(230, 180, 60)));
+                        ui.label(RichText::new(tf("{} opgespaard", &[&f.wachtrij])).color(p.geel));
                     }
                     if let (false, Some(e)) = (f.verbonden, &f.fout) {
-                        ui.label(RichText::new(e).small().color(rood()));
+                        ui.label(RichText::new(e).small().color(p.rood));
                     }
                 });
             }
@@ -1194,31 +1274,54 @@ impl App {
         }
         let mut kick = None;
         let mut blok: Option<serde_json::Value> = None;
-        egui::Grid::new("clients").striped(true).num_columns(7).show(ui, |ui| {
-            for h in ["#", "callsign", "gebruiker", "groepen", "via", "sinds", ""] {
-                ui.strong(t(h));
-            }
-            ui.end_row();
-            for c in self.clients_live.values() {
-                ui.label(c.id.to_string());
-                ui.label(c.callsign.as_deref().unwrap_or("–"));
-                ui.label(c.username.as_deref().unwrap_or(t("anoniem")));
-                ui.label(c.groups.join(", "));
-                ui.label(format!("{} {}", c.transport, c.addr));
-                ui.label(datum(&c.connected));
-                ui.horizontal(|ui| {
-                    if ui.small_button(t("verbreken")).clicked() {
-                        kick = Some(c.id);
-                    }
-                    if let Some(uid) = c.uid.as_ref().filter(|_| c.transport != "federatie") {
-                        if ui.small_button(t("🚫 blokkeren")).on_hover_text(t("Deze telefoon weren (kwijt, gestolen, speelt niet meer mee): verbinding dicht, inschrijven geweigerd. Op uid, dus per toestel.")).clicked() {
-                            blok = Some(serde_json::json!({"uid": uid, "callsign": c.callsign.clone().unwrap_or_default()}));
-                        }
-                    }
-                });
+        let clients: Vec<_> = self
+            .clients_live
+            .values()
+            .filter(|c| {
+                q.is_empty()
+                    || c.callsign.as_deref().unwrap_or("").to_lowercase().contains(&q)
+                    || c.username.as_deref().unwrap_or("").to_lowercase().contains(&q)
+                    || c.addr.to_lowercase().contains(&q)
+                    || c.transport.to_lowercase().contains(&q)
+                    || c.groups.iter().any(|g| g.to_lowercase().contains(&q))
+            })
+            .cloned()
+            .collect();
+        if clients.is_empty() {
+            ui.add_space(4.0);
+            crate::stijl::kaartje(ui, None, |ui| {
+                ui.label(RichText::new(t("Geen open verbindingen.")).color(p.zacht));
+            });
+        } else {
+            egui::Grid::new("clients").striped(true).num_columns(7).show(ui, |ui| {
+                for h in ["#", "callsign", "gebruiker", "groepen", "via", "sinds", ""] {
+                    ui.strong(t(h));
+                }
                 ui.end_row();
-            }
-        });
+                for c in &clients {
+                    ui.label(c.id.to_string());
+                    ui.horizontal(|ui| {
+                        crate::stijl::stip(ui, p.groen, 3.5);
+                        ui.label(c.callsign.as_deref().unwrap_or("–"));
+                    });
+                    ui.label(c.username.as_deref().unwrap_or(t("anoniem")));
+                    ui.label(c.groups.join(", "));
+                    ui.label(format!("{} {}", c.transport, c.addr));
+                    ui.label(datum(&c.connected));
+                    ui.horizontal(|ui| {
+                        if ui.small_button(t("verbreken")).clicked() {
+                            kick = Some(c.id);
+                        }
+                        if let Some(uid) = c.uid.as_ref().filter(|_| c.transport != "federatie") {
+                            if ui.small_button(t("🚫 blokkeren")).on_hover_text(t("Deze telefoon weren (kwijt, gestolen, speelt niet meer mee): verbinding dicht, inschrijven geweigerd. Op uid, dus per toestel.")).clicked() {
+                                blok = Some(serde_json::json!({"uid": uid, "callsign": c.callsign.clone().unwrap_or_default()}));
+                            }
+                        }
+                    });
+                    ui.end_row();
+                }
+            });
+        }
         if let Some(id) = kick {
             self.actie("POST", &format!("/api/clients/{id}/kick"), None, t("verbinding verbroken"), Some(Tab::Verbindingen));
         }
@@ -1247,29 +1350,60 @@ impl App {
         }
         ui.add_space(12.0);
         ui.heading(t("Apparaten"));
-        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-            egui::Grid::new("euds").striped(true).num_columns(6).show(ui, |ui| {
-                for h in ["callsign", "gebruiker", "team", "app", "toestel", "laatst gezien"] {
-                    ui.strong(t(h));
-                }
-                ui.end_row();
-                for e in &self.euds {
-                    ui.label(RichText::new(e.callsign.as_deref().unwrap_or("?")).color(if e.connected { Color32::LIGHT_GREEN } else { Color32::GRAY }));
-                    ui.label(e.username.as_deref().unwrap_or("–"));
-                    ui.label(format!("{} {}", e.team.as_deref().unwrap_or(""), e.role.as_deref().unwrap_or("")));
-                    ui.label(format!("{} {}", e.platform.as_deref().unwrap_or(""), e.version.as_deref().unwrap_or("")));
-                    ui.label(e.device.as_deref().unwrap_or(""));
-                    ui.label(e.last_seen.as_deref().map(datum).unwrap_or_default());
-                    ui.end_row();
-                }
+        let euds: Vec<_> = self
+            .euds
+            .iter()
+            .filter(|e| {
+                q.is_empty()
+                    || e.callsign.as_deref().unwrap_or("").to_lowercase().contains(&q)
+                    || e.username.as_deref().unwrap_or("").to_lowercase().contains(&q)
+                    || e.team.as_deref().unwrap_or("").to_lowercase().contains(&q)
+                    || e.device.as_deref().unwrap_or("").to_lowercase().contains(&q)
+            })
+            .cloned()
+            .collect();
+        if euds.is_empty() {
+            ui.add_space(4.0);
+            crate::stijl::kaartje(ui, None, |ui| {
+                ui.label(RichText::new(t("Geen apparaten gevonden.")).color(p.zacht));
             });
-        });
+        } else {
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                egui::Grid::new("euds").striped(true).num_columns(6).show(ui, |ui| {
+                    for h in ["callsign", "gebruiker", "team", "app", "toestel", "laatst gezien"] {
+                        ui.strong(t(h));
+                    }
+                    ui.end_row();
+                    for e in &euds {
+                        ui.horizontal(|ui| {
+                            crate::stijl::stip(ui, if e.connected { p.groen } else { p.zacht }, 3.5);
+                            ui.label(RichText::new(e.callsign.as_deref().unwrap_or("?")).color(if e.connected { p.tekst } else { p.zacht }));
+                        });
+                        ui.label(e.username.as_deref().unwrap_or("–"));
+                        ui.horizontal(|ui| {
+                            if let Some(team) = e.team.as_deref().filter(|t| !t.is_empty()) {
+                                let k = kaart::team_kleur(team);
+                                crate::stijl::badge(ui, team, crate::stijl::leesbaar_op(k), k);
+                            }
+                            if let Some(rol) = e.role.as_deref().filter(|r| !r.is_empty()) {
+                                ui.label(RichText::new(rol).small().color(p.zacht));
+                            }
+                        });
+                        ui.label(format!("{} {}", e.platform.as_deref().unwrap_or(""), e.version.as_deref().unwrap_or("")));
+                        ui.label(e.device.as_deref().unwrap_or(""));
+                        ui.label(e.last_seen.as_deref().map(datum).unwrap_or_default());
+                        ui.end_row();
+                    }
+                });
+            });
+        }
     }
 
     fn spelers_tab(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        let p = crate::stijl::Palet::van(ui);
+        ui.horizontal_wrapped(|ui| {
             ui.heading(t("Spelers"));
-            if ui.button("⟳").clicked() {
+            if ui.button("⟳").on_hover_text(t("Verversen")).clicked() {
                 self.ververs(Tab::Spelers);
             }
             if ui.button(t("➕ Meerdere spelers toevoegen")).clicked() {
@@ -1278,16 +1412,56 @@ impl App {
             if ui.button(t("📦 Inschrijfpakket (zonder certificaat)")).on_hover_text(t("Truststore + serverinstellingen; ATAK vraagt zelf gebruikersnaam en wachtwoord")).clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/enrollment-package")));
             }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add(egui::TextEdit::singleline(&mut self.speler_zoek).hint_text(t("Zoek speler…")).desired_width(180.0));
+            });
         });
         ui.label(RichText::new(t("Groepen bepalen wie elkaar ziet: zelfde groep = elkaars posities. * = commandopost (ziet alles). Leeg = __ANON__.")).small().weak());
         let me = self.me().map(|u| u.username.clone()).unwrap_or_default();
+        let online_users: std::collections::HashSet<String> = self.clients_live.values().filter_map(|c| c.username.clone()).collect();
+        let q = self.speler_zoek.trim().to_lowercase();
+        let mut users: Vec<User> = self
+            .users
+            .iter()
+            .filter(|u| {
+                q.is_empty()
+                    || u.username.to_lowercase().contains(&q)
+                    || u.role.to_lowercase().contains(&q)
+                    || u.groups.iter().any(|g| g.to_lowercase().contains(&q))
+            })
+            .cloned()
+            .collect();
+        let (skol, sasc) = self.speler_sort;
+        users.sort_by(|a, b| {
+            let ord = match skol {
+                1 => a.role.cmp(&b.role),
+                2 => a.groups.join(",").cmp(&b.groups.join(",")),
+                5 => a.active.cmp(&b.active),
+                _ => a.username.cmp(&b.username),
+            };
+            if sasc { ord } else { ord.reverse() }
+        });
         let mut acties: Vec<(String, String, Option<serde_json::Value>, String)> = vec![];
         let mut vraag: Option<(String, String)> = None;
+        let sort_hdr = |ui: &mut egui::Ui, sort: &mut (u8, bool), kol: u8, label: &'static str| {
+            let pijl = if sort.0 == kol { if sort.1 { " ▲" } else { " ▼" } } else { "" };
+            if ui.add(egui::Button::new(RichText::new(format!("{}{pijl}", t(label))).strong().color(p.tekst)).frame(false)).clicked() {
+                if sort.0 == kol {
+                    sort.1 = !sort.1;
+                } else {
+                    *sort = (kol, true);
+                }
+            }
+        };
         egui::ScrollArea::vertical().auto_shrink([false, true]).max_height((ui.available_height() - 90.0).max(160.0)).show(ui, |ui| {
             egui::Grid::new("users").striped(true).num_columns(7).show(ui, |ui| {
-                for h in ["naam / callsign", "rol", "groepen", "ATAK-team", "ATAK-rol", "actief", ""] {
-                    ui.strong(t(h));
-                }
+                sort_hdr(ui, &mut self.speler_sort, 0, "naam / callsign");
+                sort_hdr(ui, &mut self.speler_sort, 1, "rol");
+                sort_hdr(ui, &mut self.speler_sort, 2, "groepen");
+                ui.strong(t("ATAK-team"));
+                ui.strong(t("ATAK-rol"));
+                sort_hdr(ui, &mut self.speler_sort, 5, "actief");
+                ui.label("");
                 ui.end_row();
                 // iedereen: standaard voor alle telefoons
                 ui.label(RichText::new(t("iedereen")).italics()).on_hover_text(t("Standaard voor alle telefoons; per speler overschrijven"));
@@ -1299,8 +1473,16 @@ impl App {
                     acties.push(("POST".into(), "/api/profielen/*/toepassen".into(), None, t("profiel verstuurd").into()));
                 }
                 ui.end_row();
-                for u in &self.users {
-                    ui.label(RichText::new(&u.username).strong());
+                if users.is_empty() {
+                    ui.label(RichText::new(t("Geen spelers gevonden.")).color(p.zacht));
+                    ui.end_row();
+                }
+                for u in &users {
+                    ui.horizontal(|ui| {
+                        let online = online_users.contains(&u.username);
+                        crate::stijl::stip(ui, if online { p.groen } else { p.zacht.gamma_multiply(0.5) }, 3.5);
+                        ui.strong(&u.username);
+                    });
                     let mut rol = u.role.clone();
                     egui::ComboBox::from_id_salt(("rol", &u.username)).selected_text(if rol == "kijker" { t("kijker") } else { rol.as_str() }).show_ui(ui, |ui| {
                         ui.selectable_value(&mut rol, "user".into(), "user");
@@ -1610,15 +1792,46 @@ impl App {
         let p = crate::stijl::Palet::van(ui);
         let smal = crate::stijl::smal(ui.ctx());
         let chat_paneel = |app: &mut App, ui: &mut egui::Ui| {
-            ui.heading(RichText::new("Chat").color(p.tekst));
+            ui.horizontal_wrapped(|ui| {
+                ui.heading(RichText::new("Chat").color(p.tekst));
+                ui.add(egui::TextEdit::singleline(&mut app.cp_zoek).hint_text(t("Zoek bericht…")).desired_width(150.0));
+                for (val, lbl) in [(0u8, t("Alle")), (1, t("Privé")), (2, "HQ"), (3, "SOS")] {
+                    let actief = app.cp_filter == val;
+                    let b = egui::Button::new(RichText::new(lbl).size(12.0).color(if actief { p.accent } else { p.zacht }))
+                        .fill(if actief { p.accent_bg } else { Color32::TRANSPARENT })
+                        .corner_radius(egui::CornerRadius::same(10));
+                    if ui.add(b).clicked() {
+                        app.cp_filter = val;
+                    }
+                }
+            });
+            let q = app.cp_zoek.trim().to_lowercase();
+            let gefilterd: Vec<_> = app
+                .chat
+                .iter()
+                .filter(|c| {
+                    let ok_f = match app.cp_filter {
+                        1 => c.private,
+                        2 => c.chat_sender.as_deref().or(c.callsign.as_deref()).is_some_and(|s| s.eq_ignore_ascii_case("hq")) || c.sender.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("hq")),
+                        3 => c.emergency.as_ref().is_some_and(|e| !e.1),
+                        _ => true,
+                    };
+                    let ok_q = q.is_empty()
+                        || c.remarks.to_lowercase().contains(&q)
+                        || c.chat_sender.as_deref().unwrap_or("").to_lowercase().contains(&q)
+                        || c.callsign.as_deref().unwrap_or("").to_lowercase().contains(&q);
+                    ok_f && ok_q
+                })
+                .cloned()
+                .collect();
             let max_h = if smal { 320.0 } else { (ui.available_height() - 62.0).max(160.0) };
             egui::ScrollArea::vertical().id_salt("cp-chat").auto_shrink([false, false]).stick_to_bottom(true).max_height(max_h).show(ui, |ui| {
-                if app.chat.is_empty() {
+                if gefilterd.is_empty() {
                     ui.add_space(12.0);
                     ui.label(RichText::new(t("Nog geen berichten.")).color(p.zacht));
                 }
                 let mut vorige: Option<String> = None;
-                for c in &app.chat {
+                for c in &gefilterd {
                     let afzender = c.chat_sender.as_deref().or(c.callsign.as_deref()).unwrap_or("?").to_string();
                     let kamer = c.chat.as_deref().unwrap_or("");
                     let zelfde = vorige.as_deref() == Some(afzender.as_str());
@@ -2879,6 +3092,7 @@ impl eframe::App for App {
                     return;
                 }
                 match self.v.tab {
+                    Tab::Overzicht => self.overzicht_tab(ui),
                     Tab::Kaart => self.kaart_tab(ui),
                     Tab::Team => self.team_tab(ui),
                     Tab::Video => self.video_tab(ui),

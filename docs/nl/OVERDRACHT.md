@@ -9,7 +9,8 @@
 |---|---|
 | `main` | Publieke releasebasis, website, roadmap (`roadmap.skirmtak.com`), `docs/EVENTS.md`, `docs/nl/EVENEMENT.md`, `docs/TELEPHONY.md`, `docs/nl/TELEFONIE.md`, `docs/nl/UI-PLAN.md`, `docs/nl/UI-WIDGETS.md`. |
 | `flows` | Alles van `main` + ingebouwde EdgeLink (Node-RED in Rust) op `/flows/`, editor ingebed via `scripts/flows-ui.sh`, tabblad Flows in de webapp. Fork: `phendriksnl/edgelinkd` (branch `skirmtak`, 3 patches). |
-| `ui` | Gebaseerd op `flows` + **Sprint 1 van de UI-refresh (eerste stap)** + documentatie `docs/nl/ZEROTIER-ZENOH.md`, `docs/nl/COREMP135.md` en dit bestand. |
+| `ui` | Gebaseerd op `flows` + **Sprint 1 van de UI-refresh** (`a57fa4e`) + documentatie `docs/nl/ZEROTIER-ZENOH.md`, `docs/nl/COREMP135.md` en dit bestand. |
+| `ui-sprint2` | Gebaseerd op `ui` + **Sprint 2 UI**: Overzicht-dashboard (`app/overzicht.rs`), clustering op lage zoom (`kaart.rs`, F3), mobiel `Lagen`-paneel (U4), zoeken/sorteren/statusstippen/teambadges in Spelers & Verbindingen (U5), zoeken & filterchips in Commandopost (U6), en lege toestanden (U10). |
 
 ## Wat er op branch `ui` is gedaan
 
@@ -62,24 +63,25 @@ Uit `docs/nl/UI-PLAN.md` §7.1 (zonder brekende crate-upgrade naar egui 0.38, du
   Gebaseerd op `rustpbx` / `rsipstack` (MIT, Rust).
 - **ZeroTier + Zenoh:** `docs/nl/ZEROTIER-ZENOH.md`. Eerlijke noot over ZeroTier-licentie (`nonfree/`) en binary-grootte
   van Zenoh (EPL-2.0 OR Apache-2.0).
-- **CoreMP135 demo-veldnode:** `docs/nl/COREMP135.md`. Bevat de twee concrete `armv7-unknown-linux-musleabihf`-buildbevindingen
-  (`cargo-zigbuild` Nix-wrapper + `rquickjs-sys@0.11.0` mist armv7-bindings → eerst `--no-default-features` proberen).
+- **CoreMP135 demo-veldnode:** `docs/nl/COREMP135.md`. Bevat de twee concrete `armv7-unknown-linux-musleabihf`-buildbevindingen.
+  **Geverifieerd:** `--no-default-features` bouwt schoon als **23 MB statische ARMv7-binary** (`stripped`).
 
 ## Nog te doen / volgende stappen
 
 1. **UI-plan verder afmaken (`docs/nl/UI-PLAN.md` §7.3):**
    - Optioneel eerst de upgrade naar **egui 0.38 + wgpu** (geeft `egui_webview`, `TableStyle`, `egui-phosphor`,
      `walkers 0.68` vectortegels).
-   - U4: kaart (zwevend lagenpaneel, grote zoomknoppen, lang drukken op mobiel).
-   - U5: `TableBuilder`/`egui_table` voor Spelers en Verbindingen (vaste kopregel, sorteren).
-   - U6: filterkolom in Commandopost/Terugkijken.
-   - U7: formulieren met "niet opgeslagen"-balk + undo/redo.
-   - U10: drag-and-drop overlay & lege toestanden.
-   - Daarna Sprint 3/4: wallboard (`F1`), offline tegels uit veld-MBTiles (`F2`), clustering (`F3`), chat in tabs (`F4`),
-     replay-heatmap (`F5`), gastaccounts (`F8`), publieke privacy-kaart (`F9`).
+   - ~~U4: kaart (mobiel lagenpaneel, zoomknoppen, label-achtergrond)~~ — **klaar op `ui-sprint2`**.
+   - ~~U5 (eerste slag): zoeken, sorteren, statusstippen, teambadges en lege toestanden~~ — **klaar op `ui-sprint2`**.
+   - ~~U6: zoeken en filterchips in Commandopost~~ — **klaar op `ui-sprint2`**.
+   - ~~F3: clustering van velden en spelers (met SOS-badge)~~ — **klaar op `ui-sprint2`**.
+   - ~~F7 (basis): `Overzicht`-dashboard met live KPI-kaartjes~~ — **klaar op `ui-sprint2`**.
+   - Volgende: U7 (formulieren met "niet opgeslagen"-balk + undo/redo), U10 (drag-and-drop overlay),
+     wallboard (`F1`), offline tegels uit veld-MBTiles (`F2`), chat in tabs (`F4`), replay-heatmap (`F5`),
+     gastaccounts (`F8`), publieke privacy-kaart (`F9`).
 2. **Flows kleinigheid:** editorheader toont nog "EdgeLinkd" i.p.v. "SkirmTAK Flows" (theme endpoint).
-3. **CoreMP135:** `armv7`-build testen met `--no-default-features`, daarna optionele `lcd`-feature met `fb.rs` +
-   `touch.rs` (MIT uit `p2000`).
+3. **CoreMP135:** 23 MB statische `armv7`-binary is **klaar** (`--no-default-features`). Volgende stap: op het apparaat
+   uitproberen via SSH en de optionele `lcd`-feature bouwen met `fb.rs` + `touch.rs` (MIT uit `p2000`).
 4. **Roadmaps bijwerken** met de nieuwe kaarten voor ZeroTier/Zenoh en CoreMP135 (als je dat op de publieke sites wilt).
 
 ## Bewust NIET gedaan (wacht op akkoord van Patrick)
