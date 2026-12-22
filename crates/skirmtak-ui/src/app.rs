@@ -19,6 +19,7 @@ mod overzicht;
 mod team;
 mod terug;
 mod video;
+mod wallboard;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug, Default)]
 pub enum Tab {
@@ -296,6 +297,10 @@ pub struct App {
     /// Laatst geziene berichtteller per chattab voor ongelezen-badges.
     cp_gezien: HashMap<String, usize>,
     api_docs: api_docs::ApiDocsUi,
+    /// Schermvullende Wallboard-modus voor de commandopost-tv (F1).
+    wallboard: bool,
+    /// Laatst geladen/opgeslagen config voor de "niet opgeslagen"-balk (U7).
+    config_opgeslagen: Option<Config>,
 }
 
 fn web_basis() -> String {
@@ -485,6 +490,8 @@ impl App {
             cp_tab: String::new(),
             cp_gezien: HashMap::new(),
             api_docs: Default::default(),
+            wallboard: false,
+            config_opgeslagen: None,
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -802,6 +809,7 @@ impl App {
                         self.config_tekst.insert("channels", c.pmr.channels.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(", "));
                         self.mesh_cfg_tekst = c.meshtastic.iter().map(mesh_cfg_tekst).collect();
                         self.webhook_tekst = c.webhooks.iter().map(|w| [w.events.join(", "), w.groups.join(", ")]).collect();
+                        self.config_opgeslagen = Some(c.clone());
                         self.config = Some(c);
                     }
                     Err(e) => self.melden(e, true, ctx),
@@ -809,6 +817,7 @@ impl App {
                 Msg::ConfigSaved(r) => match r {
                     Ok(s) => {
                         self.melden(s.message, false, ctx);
+                        self.config_opgeslagen = self.config.clone();
                         self.net.get("/api/status", Msg::Status);
                     }
                     Err(e) => self.melden(e, true, ctx),
@@ -2013,6 +2022,22 @@ impl App {
                 ui.heading(RichText::new(t("Omroep / alarm")).color(p.tekst));
                 ui.label(RichText::new(t("Gaat als noodmelding naar alle telefoons (ATAK laat hem knipperen en piepen).")).small().color(p.zacht));
                 ui.add_space(4.0);
+                // Omroep-sjablonen (F12): 1 klik vult soort en tekst in; "zeker weten" blijft de rem.
+                ui.horizontal_wrapped(|ui| {
+                    for (label, soort, tekst) in [
+                        ("START", "Ring The Bell", "START — spel begint!"),
+                        ("NOG 5 MIN", "Ring The Bell", "Nog 5 minuten speeltijd."),
+                        ("CEASE FIRE", "911 Alert", "CEASE FIRE — iedereen direct stoppen!"),
+                        ("ENDEX", "Ring The Bell", "ENDEX — einde spel, wapens veilig en terug naar de safe zone."),
+                        ("MEDIC", "911 Alert", "MEDIC nodig! Real-world of in-game check."),
+                    ] {
+                        if ui.small_button(label).clicked() {
+                            app.omroep.0 = soort.to_string();
+                            app.omroep.1 = tekst.to_string();
+                        }
+                    }
+                });
+                ui.add_space(4.0);
                 egui::ComboBox::from_id_salt("omroep-soort").selected_text(&app.omroep.0).show_ui(ui, |ui| {
                     for s in ["Ring The Bell", "911 Alert", "In Contact", "Geo-fence Breached"] {
                         ui.selectable_value(&mut app.omroep.0, s.to_string(), s);
@@ -2364,7 +2389,36 @@ impl App {
             ui.label(t("laden…"));
             return;
         };
+        let p = crate::stijl::Palet::van(ui);
+        let gewijzigd = self.config_opgeslagen.as_ref().is_some_and(|orig| orig != &c);
         let mut opslaan = false;
+        let mut herstel = false;
+        if gewijzigd {
+            crate::stijl::kaartje(ui, Some(p.accent), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(t("Er zijn niet-opgeslagen wijzigingen.")).strong().color(p.accent));
+                    if ui.button(RichText::new(t("💾 Opslaan")).strong()).clicked() {
+                        opslaan = true;
+                    }
+                    if ui.button(t("↺ Herstellen")).clicked() {
+                        herstel = true;
+                    }
+                });
+            });
+            ui.add_space(6.0);
+        }
+        if herstel {
+            if let Some(orig) = self.config_opgeslagen.clone() {
+                self.config_tekst.insert("extra_names", orig.extra_names.join(", "));
+                self.config_tekst.insert("mumble_kanalen", orig.mumble.kanalen.join(", "));
+                self.config_tekst.insert("welkom", orig.welkom.iter().map(|(g, t)| format!("{g} = {t}")).collect::<Vec<_>>().join("\n"));
+                self.config_tekst.insert("channels", orig.pmr.channels.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(", "));
+                self.mesh_cfg_tekst = orig.meshtastic.iter().map(mesh_cfg_tekst).collect();
+                self.webhook_tekst = orig.webhooks.iter().map(|w| [w.events.join(", "), w.groups.join(", ")]).collect();
+                self.config = Some(orig);
+            }
+            return;
+        }
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             let veld = |ui: &mut egui::Ui, label: &str, uitleg: &str, s: &mut String| {
                 ui.label(label).on_hover_text(uitleg);
@@ -3033,6 +3087,11 @@ impl eframe::App for App {
         }
         let p = crate::stijl::Palet::van_ctx(&ctx);
         let ingelogd = self.me().is_some();
+        if ingelogd && self.wallboard {
+            self.wallboard_scherm(ui);
+            crate::stijl::toon_toasts(&ctx, &mut self.toasts);
+            return;
+        }
         let smal = crate::stijl::smal(&ctx);
 
         // Smalle bovenbalk met merknaam en status rechts.

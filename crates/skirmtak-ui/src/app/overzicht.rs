@@ -14,6 +14,9 @@ impl App {
                 if ui.button("⟳").on_hover_text(t("Verversen")).clicked() {
                     self.ververs(Tab::Overzicht);
                 }
+                if ui.button(t("📺 Wallboard")).on_hover_text(t("Schermvullende tv-weergave voor de commandopost")).clicked() {
+                    self.wallboard = true;
+                }
             });
         });
         ui.add_space(6.0);

@@ -366,4 +366,11 @@ pub const T: &[(&str, &str)] = &[
     ("Laden:", "Loading:"),
     ("Antwoord", "Response"),
     ("antwoord gekopieerd", "response copied"),
+    // sprint 3b: wallboard, omroep-sjablonen, niet-opgeslagen-balk
+    ("📺 Wallboard", "📺 Wallboard"),
+    ("Schermvullende tv-weergave voor de commandopost", "Full-screen TV view for the command post"),
+    ("✕ Sluiten", "✕ Close"),
+    ("Esc om te sluiten", "Esc to close"),
+    ("Er zijn niet-opgeslagen wijzigingen.", "There are unsaved changes."),
+    ("↺ Herstellen", "↺ Discard"),
 ];
