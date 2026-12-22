@@ -200,6 +200,7 @@ pub enum Msg {
     /// Eigen spelerprofiel (avatar, bio, replica, voorkeursrol).
     MijnProfiel(Res<SpelerProfiel>),
     MijnProfielOpgeslagen(Res<SpelerProfiel>),
+    AvatarGelezen(String, Res<Vec<u8>>),
     /// Spelerprofiel van iemand anders (voor de profielkaart-modal).
     BekijkProfiel(Res<SpelerProfiel>),
     /// Account-aanvragen (admin-wachtrij).
@@ -1058,6 +1059,22 @@ impl App {
                     self.melden(t("profiel opgeslagen"), false, ctx);
                 }
                 Msg::MijnProfielOpgeslagen(Err(e)) => self.melden(&e, true, ctx),
+                Msg::AvatarGelezen(naam, Ok(bytes)) => {
+                    if bytes.len() > 1_048_576 {
+                        self.melden(t("foto is groter dan 1 MB"), true, ctx);
+                    } else {
+                        let low = naam.to_lowercase();
+                        let mime = if low.ends_with(".png") {
+                            "image/png"
+                        } else if low.ends_with(".webp") {
+                            "image/webp"
+                        } else {
+                            "image/jpeg"
+                        };
+                        self.net.post_bytes("/api/me/avatar", bytes, mime, Msg::MijnProfielOpgeslagen);
+                    }
+                }
+                Msg::AvatarGelezen(_, Err(e)) => self.melden(&e, true, ctx),
                 Msg::BekijkProfiel(Ok(p)) => {
                     self.profiel_bekijk = Some(p);
                 }
@@ -1757,6 +1774,11 @@ impl App {
                 ui.ctx().copy_text(url);
                 self.melden(t("aanvraaglink gekopieerd"), false, ui.ctx());
             }
+            if ui.button(format!("{} WhatsApp", egui_phosphor::regular::WHATSAPP_LOGO)).on_hover_text(t("Deel het aanvraagformulier via WhatsApp (met preview)")).clicked() {
+                let url = format!("{}/aanvraag", self.net.basis);
+                let wa = format!("https://wa.me/?text={}", format!("Vraag je SkirmTAK-account aan: {url}").replace(' ', "%20"));
+                ui.ctx().open_url(egui::OpenUrl::new_tab(wa));
+            }
             if ui.button(t("📦 Inschrijfpakket (zonder certificaat)")).on_hover_text(t("Truststore + serverinstellingen; ATAK vraagt zelf gebruikersnaam en wachtwoord")).clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/enrollment-package")));
             }
@@ -1924,6 +1946,18 @@ impl App {
                 };
                 crate::stijl::kaartje(ui, accent, |ui| {
                     ui.horizontal_wrapped(|ui| {
+                        let av_kleur = if u.role == "server_admin" {
+                            "#f2a541"
+                        } else if u.groups.iter().any(|g| g.eq_ignore_ascii_case("blauw")) {
+                            "#4aa3df"
+                        } else if u.groups.iter().any(|g| g.eq_ignore_ascii_case("rood")) {
+                            "#e5534b"
+                        } else if online {
+                            "#7fb069"
+                        } else {
+                            "#5b6770"
+                        };
+                        profiel::avatar_cirkel(ui, &u.username, av_kleur, 32.0);
                         crate::stijl::stip(ui, if online { p.groen } else { p.zacht.gamma_multiply(0.45) }, 4.0);
                         ui.label(RichText::new(&u.username).strong().color(if u.active { p.tekst } else { p.zacht }));
                         let rol_lbl = if u.role == "kijker" { t("kijker") } else { u.role.as_str() };

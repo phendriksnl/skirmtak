@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS speler_profielen (
     rol_voorkeur TEXT NOT NULL DEFAULT '',
     avatar_url   TEXT NOT NULL DEFAULT '',
     avatar_kleur TEXT NOT NULL DEFAULT '#f2a541',
+    publiek      INTEGER NOT NULL DEFAULT 0,
     updated      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
 );
 CREATE TABLE IF NOT EXISTS account_aanvragen (
@@ -141,6 +142,7 @@ impl Db {
         }
         let conn = Connection::open(path).with_context(|| format!("database {}", path.display()))?;
         conn.execute_batch(SCHEMA)?;
+        let _ = conn.execute("ALTER TABLE speler_profielen ADD COLUMN publiek INTEGER NOT NULL DEFAULT 0", []);
         Ok(Db { conn: Arc::new(Mutex::new(conn)) })
     }
 
@@ -626,7 +628,7 @@ impl Db {
         let u = username.trim().to_lowercase();
         self.c()
             .query_row(
-                "SELECT username, display, bio, replica, rol_voorkeur, avatar_url, avatar_kleur, updated FROM speler_profielen WHERE username=?1",
+                "SELECT username, display, bio, replica, rol_voorkeur, avatar_url, avatar_kleur, publiek, updated FROM speler_profielen WHERE username=?1",
                 params![u],
                 |r| {
                     Ok(SpelerProfiel {
@@ -637,7 +639,8 @@ impl Db {
                         rol_voorkeur: r.get(4)?,
                         avatar_url: r.get(5)?,
                         avatar_kleur: r.get(6)?,
-                        updated: r.get(7)?,
+                        publiek: r.get::<_, i64>(7)? != 0,
+                        updated: r.get(8)?,
                     })
                 },
             )
@@ -650,7 +653,7 @@ impl Db {
     pub fn alle_speler_profielen(&self) -> Vec<SpelerProfiel> {
         let c = self.c();
         let Ok(mut st) = c.prepare(
-            "SELECT username, display, bio, replica, rol_voorkeur, avatar_url, avatar_kleur, updated FROM speler_profielen ORDER BY username",
+            "SELECT username, display, bio, replica, rol_voorkeur, avatar_url, avatar_kleur, publiek, updated FROM speler_profielen ORDER BY username",
         ) else {
             return vec![];
         };
@@ -663,7 +666,8 @@ impl Db {
                 rol_voorkeur: r.get(4)?,
                 avatar_url: r.get(5)?,
                 avatar_kleur: r.get(6)?,
-                updated: r.get(7)?,
+                publiek: r.get::<_, i64>(7)? != 0,
+                updated: r.get(8)?,
             })
         })
         .map(|rows| rows.filter_map(Result::ok).collect())
@@ -685,23 +689,24 @@ impl Db {
         let safe_url = if avatar_url.is_empty()
             || avatar_url.starts_with("https://")
             || avatar_url.starts_with("http://")
+            || avatar_url.starts_with("/api/avatar/")
         {
             avatar_url.chars().take(500).collect::<String>()
         } else {
-            bail!("avatar_url moet http:// of https:// zijn (of leeg)");
+            bail!("avatar_url moet http://, https:// of /api/avatar/... zijn (of leeg)");
         };
         let display: String = p.display.trim().chars().take(60).collect();
         let bio: String = p.bio.trim().chars().take(400).collect();
         let replica: String = p.replica.trim().chars().take(80).collect();
         let rol_voorkeur: String = p.rol_voorkeur.trim().chars().take(40).collect();
         self.c().execute(
-            "INSERT INTO speler_profielen(username, display, bio, replica, rol_voorkeur, avatar_url, avatar_kleur, updated)
-             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+            "INSERT INTO speler_profielen(username, display, bio, replica, rol_voorkeur, avatar_url, avatar_kleur, publiek, updated)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, strftime('%Y-%m-%dT%H:%M:%SZ','now'))
              ON CONFLICT(username) DO UPDATE SET
                display=excluded.display, bio=excluded.bio, replica=excluded.replica,
                rol_voorkeur=excluded.rol_voorkeur, avatar_url=excluded.avatar_url,
-               avatar_kleur=excluded.avatar_kleur, updated=excluded.updated",
-            params![u, display, bio, replica, rol_voorkeur, safe_url, kleur],
+               avatar_kleur=excluded.avatar_kleur, publiek=excluded.publiek, updated=excluded.updated",
+            params![u, display, bio, replica, rol_voorkeur, safe_url, kleur, p.publiek as i64],
         )?;
         Ok(self.speler_profiel(&u))
     }
@@ -876,6 +881,7 @@ mod tests {
                 rol_voorkeur: "Team Lead".into(),
                 avatar_url: "https://example.org/viper.jpg".into(),
                 avatar_kleur: "#4aa3df".into(),
+                publiek: true,
                 updated: String::new(),
             })
             .unwrap();

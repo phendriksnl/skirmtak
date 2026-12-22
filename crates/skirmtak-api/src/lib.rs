@@ -800,6 +800,8 @@ pub struct SpelerProfiel {
     pub rol_voorkeur: String,
     pub avatar_url: String,
     pub avatar_kleur: String,
+    /// Mag dit profiel getoond worden op de publieke teampagina (`/team`)?
+    pub publiek: bool,
     pub updated: String,
 }
 
@@ -813,6 +815,7 @@ impl Default for SpelerProfiel {
             rol_voorkeur: String::new(),
             avatar_url: String::new(),
             avatar_kleur: "#f2a541".into(),
+            publiek: false,
             updated: String::new(),
         }
     }

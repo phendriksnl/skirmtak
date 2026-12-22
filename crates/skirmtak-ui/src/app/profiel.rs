@@ -109,8 +109,13 @@ impl App {
                 ui.add(egui::TextEdit::multiline(&mut self.mijn_profiel.bio).desired_width(300.0).desired_rows(3).hint_text(t("Korte intro over je speelstijl…")));
                 ui.end_row();
             });
+            ui.add_space(4.0);
+            ui.checkbox(&mut self.mijn_profiel.publiek, t("Toon mijn profiel in het publieke teamoverzicht (/team)"));
             ui.add_space(6.0);
             let url = format!("{}/speler/{}", self.net.basis, username);
+            let wa_url = format!("https://wa.me/?text={}", format!("Bekijk mijn SkirmTAK spelerkaart ({}): {}", titel, url).replace(' ', "%20"));
+            ui.label(RichText::new(t("Tip: sleep een PNG-, JPEG- of WebP-foto (max. 1 MB) op dit venster om je avatar direct te uploaden.")).small().color(p.zacht));
+            ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
                 if ui.button(RichText::new(format!("{} {}", egui_phosphor::regular::FLOPPY_DISK, t("Profiel opslaan"))).strong()).clicked() {
                     let payload = self.mijn_profiel.clone();
@@ -119,11 +124,32 @@ impl App {
                 if ui.button(format!("{} {}", egui_phosphor::regular::ARROW_SQUARE_OUT, t("Bekijk kaart"))).clicked() {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(url.clone()));
                 }
+                if ui.button(format!("{} {}", egui_phosphor::regular::WHATSAPP_LOGO, "WhatsApp")).on_hover_text(t("Deel je spelerkaart via WhatsApp (met preview)")).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(wa_url));
+                }
                 if ui.button(format!("{} {}", egui_phosphor::regular::COPY, t("ATAK-link"))).on_hover_text(&url).clicked() {
                     ui.ctx().copy_text(url);
                     self.melden(t("profiellink gekopieerd (voor ATAK remarks)"), false, ui.ctx());
                 }
             });
+            // Sleep-en-zet-neer voor eigen avatar-foto (PNG/JPEG/WebP, max 1 MB)
+            let gevallen: Vec<_> = ui.ctx().input(|i| i.raw.dropped_files.clone());
+            for f in gevallen {
+                let naam = f.path().file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                let low = naam.to_lowercase();
+                if !(low.ends_with(".png") || low.ends_with(".jpg") || low.ends_with(".jpeg") || low.ends_with(".webp")) {
+                    continue;
+                }
+                let (tx, ctx) = self.net.inbox();
+                #[cfg(target_arch = "wasm32")]
+                wasm_bindgen_futures::spawn_local(async move {
+                    let r = f.bytes_async().await;
+                    let _ = tx.send(Msg::AvatarGelezen(naam, r));
+                    ctx.request_repaint();
+                });
+                #[cfg(not(target_arch = "wasm32"))]
+                let _ = (tx, ctx, naam);
+            }
         });
     }
 

@@ -154,9 +154,12 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/me/package", get(my_package))
         .route("/api/me/password", post(my_password))
         .route("/api/me/profiel", get(my_profiel).put(set_my_profiel))
+        .route("/api/me/avatar", post(upload_my_avatar).layer(axum::extract::DefaultBodyLimit::max(2 << 20)))
+        .route("/api/avatar/{username}", get(serve_avatar))
         .route("/api/spelerprofielen", get(profielen_lijst))
         .route("/api/spelerprofielen/{username}", get(profiel_een).put(set_profiel_admin))
         .route("/speler/{username}", get(speler_kaart_html))
+        .route("/team", get(team_publiek_html))
         .route("/aanvraag", get(aanvraag_pagina))
         .route("/api/aanvraag", post(nieuwe_aanvraag_api))
         .route("/api/aanvragen", get(aanvragen_lijst))
@@ -1071,6 +1074,67 @@ pub fn haversine_m(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
     2.0 * r * a.sqrt().asin()
 }
 
+/// Detecteer veilige afbeeldingsformaten op magic bytes (PNG, JPEG, WebP).
+fn avatar_mime_ext(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
+    if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a]) {
+        Some(("image/png", "png"))
+    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some(("image/jpeg", "jpg"))
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some(("image/webp", "webp"))
+    } else {
+        None
+    }
+}
+
+async fn upload_my_avatar(State(app): State<Arc<App>>, Auth(u): Auth, body: axum::body::Bytes) -> Response {
+    if body.is_empty() || body.len() > 1_048_576 {
+        return bad("avatar moet tussen 1 byte en 1 MB groot zijn");
+    }
+    let Some((_, ext)) = avatar_mime_ext(&body) else {
+        return bad("alleen PNG, JPEG of WebP afbeeldingen toegestaan");
+    };
+    let dir = app.cfg.data_dir.join("avatars");
+    let _ = std::fs::create_dir_all(&dir);
+    for old_ext in ["png", "jpg", "webp"] {
+        let _ = std::fs::remove_file(dir.join(format!("{}.{old_ext}", u.username)));
+    }
+    let pad = dir.join(format!("{}.{ext}", u.username));
+    if let Err(e) = std::fs::write(&pad, &body) {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
+    }
+    let ver = chrono::Utc::now().timestamp();
+    let url = format!("/api/avatar/{}?v={ver}", u.username);
+    let mut prof = app.db.speler_profiel(&u.username);
+    prof.avatar_url = url.clone();
+    match app.db.set_speler_profiel(&prof) {
+        Ok(p) => Json(p).into_response(),
+        Err(e) => bad(e.to_string()),
+    }
+}
+
+async fn serve_avatar(State(app): State<Arc<App>>, Path(username): Path<String>) -> Response {
+    let u = username.trim().to_lowercase();
+    if crate::db::valid_username(&u).is_err() {
+        return err(StatusCode::NOT_FOUND, "niet gevonden");
+    }
+    let dir = app.cfg.data_dir.join("avatars");
+    for (ext, mime) in [("png", "image/png"), ("jpg", "image/jpeg"), ("webp", "image/webp")] {
+        let pad = dir.join(format!("{u}.{ext}"));
+        if let Ok(bytes) = std::fs::read(&pad) {
+            return (
+                [
+                    (header::CONTENT_TYPE, mime),
+                    (header::CACHE_CONTROL, "public, max-age=300"),
+                ],
+                bytes,
+            )
+                .into_response();
+        }
+    }
+    err(StatusCode::NOT_FOUND, "geen avatar")
+}
+
 async fn my_profiel(State(app): State<Arc<App>>, Auth(u): Auth) -> Json<skirmtak_api::SpelerProfiel> {
     Json(app.db.speler_profiel(&u.username))
 }
@@ -1133,9 +1197,29 @@ async fn speler_kaart_html(State(app): State<Arc<App>>, Path(username): Path<Str
     }
     let bio = if p.bio.is_empty() { "Nog geen bio ingevuld.".into() } else { esc(&p.bio).replace('\n', "<br>") };
     let replica = if p.replica.is_empty() { String::new() } else { format!(r#"<div class="row"><span>Replica</span><b>{}</b></div>"#, esc(&p.replica)) };
+    let og_desc = if p.bio.is_empty() {
+        format!("Spelerkaart op {} ({})", app.cfg.hostname, user.groups.join(", "))
+    } else {
+        p.bio.chars().take(160).collect()
+    };
+    let og_img = if !p.avatar_url.is_empty() {
+        let abs = if p.avatar_url.starts_with('/') {
+            format!("https://{}{}", app.cfg.hostname, p.avatar_url)
+        } else {
+            p.avatar_url.clone()
+        };
+        format!(r#"<meta property="og:image" content="{}">"#, esc(&abs))
+    } else {
+        String::new()
+    };
     let html = format!(
         r#"<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{} · {}</title>
+<meta property="og:type" content="profile">
+<meta property="og:title" content="{} · {}">
+<meta property="og:description" content="{}">
+{og_img}
+<script type="application/ld+json">{{"@context":"https://schema.org","@type":"Person","name":"{}","alternateName":"@{}","description":"{}"}}</script>
 <style>
 body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#12161a;color:#e3e7ea;font-family:system-ui,-apple-system,sans-serif;padding:20px}}
 .card{{width:100%;max-width:420px;background:#1b2228;border:1px solid #2e3a42;border-radius:16px;padding:28px;box-shadow:0 18px 44px rgba(0,0,0,.45);text-align:center}}
@@ -1159,8 +1243,64 @@ h1{{margin:0;font-size:24px}}
         esc(&titel),
         esc(&app.cfg.hostname),
         esc(&titel),
+        esc(&app.cfg.hostname),
+        esc(&og_desc),
+        esc(&titel),
+        esc(&user.username),
+        esc(&og_desc),
+        esc(&titel),
         esc(&user.username),
         esc(&app.cfg.hostname),
+    );
+    axum::response::Html(html).into_response()
+}
+
+/// Publiek teamoverzicht (`/team`) met Open Graph metadata voor WhatsApp/Signal/Discord.
+/// Toont **uitsluitend** spelers die zelf `publiek = true` hebben aangezet.
+async fn team_publiek_html(State(app): State<Arc<App>>) -> Response {
+    let srv = esc(&app.cfg.hostname);
+    let leden: Vec<_> = app.db.alle_speler_profielen().into_iter().filter(|p| p.publiek).collect();
+    let mut kaarten = String::new();
+    for p in &leden {
+        let titel = if p.display.is_empty() { p.username.clone() } else { p.display.clone() };
+        let init: String = titel.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect::<String>().to_uppercase();
+        let init = if init.is_empty() { p.username.chars().take(2).collect::<String>().to_uppercase() } else { init };
+        let av = if !p.avatar_url.is_empty() {
+            format!(r#"<img class="av" src="{}" alt="" referrerpolicy="no-referrer">"#, esc(&p.avatar_url))
+        } else {
+            format!(r#"<div class="av" style="background:{}">{}</div>"#, esc(&p.avatar_kleur), esc(&init))
+        };
+        let rol = if p.rol_voorkeur.is_empty() { String::new() } else { format!(r#"<span class="badge">{}</span>"#, esc(&p.rol_voorkeur)) };
+        let bio = if p.bio.is_empty() { String::new() } else { format!(r#"<p>{}</p>"#, esc(&p.bio)) };
+        kaarten.push_str(&format!(
+            r#"<a class="tile" href="/speler/{}">{av}<b>{}</b><small>@{}</small>{rol}{bio}</a>"#,
+            esc(&p.username),
+            esc(&titel),
+            esc(&p.username),
+        ));
+    }
+    if kaarten.is_empty() {
+        kaarten = r#"<div class="empty">Nog geen spelers hebben hun profiel op publiek gezet.</div>"#.into();
+    }
+    let html = format!(
+        r#"<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Team · {srv}</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="Ons team op {srv}">
+<meta property="og:description" content="{} speler(s) met een publieke SkirmTAK-spelerkaart.">
+<style>
+body{{margin:0;background:#12161a;color:#e3e7ea;font-family:system-ui,-apple-system,sans-serif;padding:24px}}
+h1{{margin:0 0 6px;color:#f2a541}}.sub{{color:#9aa6ae;margin:0 0 20px;font-size:14px}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;max-width:980px}}
+.tile{{display:flex;flex-direction:column;align-items:center;text-align:center;text-decoration:none;color:inherit;background:#1b2228;border:1px solid #2e3a42;border-radius:14px;padding:18px 14px}}
+.tile:hover{{border-color:#f2a541}}
+.av{{width:68px;height:68px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px;color:#12161a;border:2px solid #f2a541;object-fit:cover;margin-bottom:10px}}
+.tile small{{color:#9aa6ae;font-family:monospace;margin:2px 0 6px}}
+.badge{{background:#2b2418;color:#f2a541;border:1px solid #f2a541;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:600;margin-bottom:6px}}
+.tile p{{margin:4px 0 0;color:#9aa6ae;font-size:12.5px;line-height:1.4}}
+.empty{{color:#9aa6ae;background:#1b2228;border:1px dashed #2e3a42;border-radius:12px;padding:28px;max-width:520px}}
+</style></head><body><h1>Teamoverzicht</h1><div class="sub">{srv} · alleen spelers met een publiek profiel</div><div class="grid">{kaarten}</div></body></html>"#,
+        leden.len(),
     );
     axum::response::Html(html).into_response()
 }
@@ -1230,6 +1370,9 @@ async fn aanvraag_pagina(State(app): State<Arc<App>>) -> Response {
     let html = format!(
         r#"<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Account aanvragen · {srv}</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="Account aanvragen · {srv}">
+<meta property="og:description" content="Vraag eenvoudig een spelersaccount aan voor {srv} (SkirmTAK).">
 <style>
 body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#12161a;color:#e3e7ea;font-family:system-ui,-apple-system,sans-serif;padding:20px}}
 .card{{width:100%;max-width:420px;background:#1b2228;border:1px solid #2e3a42;border-radius:14px;padding:26px;box-shadow:0 16px 40px rgba(0,0,0,.4)}}
