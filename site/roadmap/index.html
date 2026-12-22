@@ -39,7 +39,7 @@
 <header class="nav"><div class="binnen">
   <a class="logo" href="https://skirmtak.com/">SKIRM<span>TAK</span></a>
   <nav>
-    <a href="#overview" class="hier">Roadmap</a><a href="#flows">Flows</a><a href="#app">Web app</a><a href="#binary">One binary</a><a href="#auth">Login</a>
+    <a href="#overview" class="hier">Roadmap</a><a href="#flows">Flows</a><a href="#app">Web app</a><a href="#cp">Command post</a><a href="#binary">One binary</a><a href="#auth">Login</a>
     <a href="#fieldnode">Field node</a><a href="#radio">Radio</a><a href="#ai">AI</a><a href="#help">Get involved</a>
   </nav>
   <a class="gh" href="https://github.com/phendriksnl/skirmtak">GitHub ↗</a>
@@ -71,11 +71,13 @@
       <a class="item" href="#flows">Flows: Node-RED style, built in<small>experimental · branch flows</small></a>
       <a class="item" href="#app">Cleaner web app<small>navigation, toasts, tables, dashboard</small></a>
       <a class="item" href="#binary">Everything in one static binary<small>musl, x86_64 + aarch64</small></a>
+      <a class="item" href="#cp">Wallboard, chat tabs, offline map<small>for the command post</small></a>
     </div>
     <div class="kolom later"><h3>Later · 0.3+</h3>
       <a class="item" href="#fieldnode">Field node image<small>Pi 5 first, then Flipper One–class</small></a>
       <a class="item" href="#radio">Own radio in Mumble with PTT<small>USB audio + Kenwood plug</small></a>
       <a class="item" href="#flows">SkirmTAK nodes + example flows<small>siren, scoreboard, geofence</small></a>
+      <a class="item" href="#cp">Replay heatmap, guest accounts<small>field map editor, public map</small></a>
       <a class="item" href="#auth">LDAP and single sign-on<small>club accounts, OIDC, groups → teams</small></a>
     </div>
     <div class="kolom"><h3>Ideas</h3>
@@ -141,6 +143,29 @@
     <tr><td>Notification bell with a panel</td><td>egui</td><td>missed messages and alerts in one place</td></tr>
     <tr><td>Flows editor inside the app</td><td>iframe now, <code>egui_webview</code> after egui 0.38</td><td>egui popups can draw over the editor</td></tr>
   </table>
+</section>
+
+<section id="cp">
+  <h2>Command post and after the game <span class="stand s-idee">planned</span></h2>
+  <div class="tekst"><p>New features, many of them already proven in our other egui apps (a live emergency-pager map, a narrowcasting
+    editor and a map-and-chat app):</p></div>
+  <div class="raster">
+    <div class="kaart"><h3>📺 Wallboard</h3><p>A TV at the command post: clock, game time, online per team, SOS, map, big messages, ticker.</p></div>
+    <div class="kaart"><h3>🗺 Offline map in the browser</h3><p>The aerial tiles SkirmTAK already downloads per field for ATAK, now also in the web app; later vector maps per field.</p></div>
+    <div class="kaart"><h3>🔵 Clustering</h3><p>Markers and players group on low zoom, with an SOS or medic badge on the cluster.</p></div>
+    <div class="kaart"><h3>💬 Chat in tabs</h3><p>All, per team, per group and private per callsign, with unread counters, like ATAK GeoChat but on a big screen.</p></div>
+    <div class="kaart"><h3>🔥 Replay with heatmap</h3><p>A time slider with speed control, and a heatmap of where each team moved during the game.</p></div>
+    <div class="kaart"><h3>✏ Field map editor</h3><p>Drag spawns, objectives and zones, snap lines, undo/redo; saved to the field kit and sent to ATAK.</p></div>
+    <div class="kaart"><h3>🎟 Guest accounts</h3><p>Walk-ins at a game day scan a QR, pick a callsign and play; the account cleans itself up afterwards.</p></div>
+    <div class="kaart"><h3>🌍 Public live map, privately</h3><p>Spectators see counts per sector ("&lt;5", rounded) or delayed positions, never callsigns.</p></div>
+    <div class="kaart"><h3>📅 Game days as cards</h3><p>"12 coming · 3 maybe", colour by date, iCal feed, your own field first.</p></div>
+    <div class="kaart"><h3>💭 Matrix bridge</h3><p>A chat room per team or event that you can continue in Element. Only if people ask for it.</p></div>
+  </div>
+  <p class="klein">Planned in four sprints of about a week: (1) style, navigation, message cards, toasts; (2) map, tables, filters,
+    mobile, clustering, offline tiles; (3) wallboard, chat tabs, broadcast templates; (4) replay heatmap, public map, game-day cards,
+    guest accounts. The field map editor is a project of its own. Starting with an upgrade to egui 0.38 (wgpu), which also brings
+    vector maps, docking and an official way to embed the Flows editor. Work plan (Dutch):
+    <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/UI-PLAN.md">docs/nl/UI-PLAN.md</a>.</p>
 </section>
 
 <section id="binary">
