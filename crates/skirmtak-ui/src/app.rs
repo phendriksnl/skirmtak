@@ -1675,15 +1675,28 @@ impl App {
 
     fn verbindingen_tab(&mut self, ui: &mut egui::Ui) {
         let p = crate::stijl::Palet::van(ui);
-        ui.horizontal_wrapped(|ui| {
-            ui.heading(t("Open verbindingen"));
-            if ui.button("⟳").on_hover_text(t("Verversen")).clicked() {
-                self.ververs(Tab::Verbindingen);
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.verb_zoek).hint_text(t("Zoek verbinding of apparaat…")).desired_width(220.0));
+        ui.heading(t("Open verbindingen"));
+        ui.add_space(4.0);
+        fastframe_ui::Toolbar::new()
+            .id_salt("verbindingen-toolbar")
+            .size(fastframe_ui::Size::Small)
+            .bordered(true)
+            .show(ui, |bar| {
+                if bar.button(fastframe_ui::Button::new("⟳").small()).on_hover_text(t("Verversen")).clicked() {
+                    self.ververs(Tab::Verbindingen);
+                }
+                bar.separator();
+                bar.add(egui::Label::new(RichText::new(tf("{} online", &[&self.clients_live.len()])).small().color(p.zacht)));
+                bar.right(|bar| {
+                    bar.add(
+                        fastframe_ui::Input::search(&mut self.verb_zoek)
+                            .placeholder(t("Zoek verbinding of apparaat…"))
+                            .width(240.0)
+                            .small(),
+                    );
+                });
             });
-        });
+        ui.add_space(4.0);
         let q = self.verb_zoek.trim().to_lowercase();
         self.topologie_widget(ui, 230.0);
         ui.add_space(8.0);
@@ -2547,22 +2560,30 @@ impl App {
         let p = crate::stijl::Palet::van(ui);
         let actief_n = self.certs.iter().filter(|c| c.revoked.is_none()).count();
         let ingetrokken_n = self.certs.len().saturating_sub(actief_n);
-        ui.horizontal_wrapped(|ui| {
-            crate::stijl::pagina_kop(ui, egui_phosphor::regular::CERTIFICATE, t("Certificaten"), Some(t("Intrekken werkt direct: de telefoon wordt verbroken en komt er met dit certificaat niet meer in.")));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(egui_phosphor::regular::ARROW_CLOCKWISE).on_hover_text(t("Verversen")).clicked() {
+        crate::stijl::pagina_kop(ui, egui_phosphor::regular::CERTIFICATE, t("Certificaten"), Some(t("Intrekken werkt direct: de telefoon wordt verbroken en komt er met dit certificaat niet meer in.")));
+        fastframe_ui::Toolbar::new()
+            .id_salt("certificaten-toolbar")
+            .size(fastframe_ui::Size::Small)
+            .bordered(true)
+            .show(ui, |bar| {
+                if bar.button(fastframe_ui::Button::new(egui_phosphor::regular::ARROW_CLOCKWISE).small()).on_hover_text(t("Verversen")).clicked() {
                     self.ververs(Tab::Certificaten);
                 }
-                ui.add(egui::TextEdit::singleline(&mut self.cert_zoek).hint_text(t("Zoek certificaat…")).desired_width(200.0));
+                bar.separator();
+                bar.add(egui::Label::new(RichText::new(format!("Actief: {actief_n}")).small().strong().color(p.groen)));
+                if ingetrokken_n > 0 {
+                    bar.add(egui::Label::new(RichText::new(format!("Ingetrokken: {ingetrokken_n}")).small().strong().color(p.rood)));
+                }
+                bar.add(egui::Label::new(RichText::new(format!("Totaal: {}", self.certs.len())).small().color(p.zacht)));
+                bar.right(|bar| {
+                    bar.add(
+                        fastframe_ui::Input::search(&mut self.cert_zoek)
+                            .placeholder(t("Zoek certificaat…"))
+                            .width(220.0)
+                            .small(),
+                    );
+                });
             });
-        });
-        ui.horizontal_wrapped(|ui| {
-            crate::stijl::badge(ui, &format!("Actief: {actief_n}"), crate::stijl::leesbaar_op(p.groen), p.groen);
-            if ingetrokken_n > 0 {
-                crate::stijl::badge(ui, &format!("Ingetrokken: {ingetrokken_n}"), Color32::WHITE, p.rood);
-            }
-            crate::stijl::badge(ui, &format!("Totaal: {}", self.certs.len()), p.zacht, p.vlak2);
-        });
         ui.add_space(6.0);
         let q = self.cert_zoek.trim().to_lowercase();
         let mut certs: Vec<_> = self
@@ -2708,12 +2729,25 @@ impl App {
     }
 
     fn bestanden_tab(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            ui.heading(t("Bestanden en data packages"));
-            if ui.button("⟳").clicked() {
-                self.ververs(Tab::Bestanden);
-            }
-        });
+        let p = crate::stijl::Palet::van(ui);
+        ui.heading(t("Bestanden en data packages"));
+        ui.add_space(4.0);
+        fastframe_ui::Toolbar::new()
+            .id_salt("bestanden-toolbar")
+            .size(fastframe_ui::Size::Small)
+            .bordered(true)
+            .show(ui, |bar| {
+                if bar.button(fastframe_ui::Button::new("⟳").small()).on_hover_text(t("Verversen")).clicked() {
+                    self.ververs(Tab::Bestanden);
+                }
+                bar.separator();
+                bar.add(egui::Label::new(RichText::new(format!("{} velden · {} bestanden", self.kaarten.len(), self.files.len())).small().color(p.zacht)));
+                if self.kaarten.iter().any(|k| k.luchtfoto.bezig) {
+                    bar.separator();
+                    bar.add(fastframe_ui::Progress::new().small().tint(fastframe_ui::Tint::Primary));
+                }
+            });
+        ui.add_space(4.0);
         // voortgang luchtfoto bijhouden
         let nu = ui.input(|i| i.time);
         if self.kaarten.iter().any(|k| k.luchtfoto.bezig) && nu - self.kaarten_ververs > 2.0 {

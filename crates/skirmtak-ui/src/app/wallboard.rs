@@ -25,7 +25,16 @@ pub(super) struct WbDia {
     pub seconden: f64,
 }
 
+#[derive(Clone, Debug)]
+pub(super) struct WbProject {
+    pub naam: String,
+    pub schermen: Vec<String>,
+    pub dias: Vec<WbDia>,
+}
+
 pub(super) struct WallboardUi {
+    pub projecten: Vec<WbProject>,
+    pub project_actief: usize,
     pub dias: Vec<WbDia>,
     pub actief: usize,
     pub auto_roteer: bool,
@@ -35,27 +44,55 @@ pub(super) struct WallboardUi {
 
 impl Default for WallboardUi {
     fn default() -> Self {
+        let standaard_dias = vec![
+            WbDia {
+                titel: "Live kaart & chat".into(),
+                soort: WbSoort::KaartChat,
+                tekst: String::new(),
+                seconden: 15.0,
+            },
+            WbDia {
+                titel: "Stand & teams".into(),
+                soort: WbSoort::Stand,
+                tekst: String::new(),
+                seconden: 10.0,
+            },
+            WbDia {
+                titel: "Briefing / regels".into(),
+                soort: WbSoort::Tekst,
+                tekst: "Welkom bij {{naam}}!\n\nOnline: {{online}} (Blauw {{blauw}} · Rood {{rood}})\nActieve SOS: {{sos}}\nRadio: {{pmr}} · Mesh: {{mesh}} nodes\n\nLaatste bericht:\n{{laatste_bericht}}\n\nWeer: {{weer}}".into(),
+                seconden: 12.0,
+            },
+        ];
+        let safety_dias = vec![
+            WbDia {
+                titel: "Veiligheid & regels".into(),
+                soort: WbSoort::Tekst,
+                tekst: "VEILIGHEID ({{naam}})\n\n1. Bril altijd ophouden in de safety-zone.\n2. Magazijn eruit + barrel-sock erop.\n3. Bij nood: RING THE BELL / 911 in ATAK.".into(),
+                seconden: 15.0,
+            },
+            WbDia {
+                titel: "Radio & kanalen".into(),
+                soort: WbSoort::Tekst,
+                tekst: "RADIO & COMMUNICATIE\n\nActief PMR-kanaal: {{pmr}}\nMesh-nodes: {{mesh}}\nWeer: {{weer}}".into(),
+                seconden: 10.0,
+            },
+        ];
         Self {
-            dias: vec![
-                WbDia {
-                    titel: "Live kaart & chat".into(),
-                    soort: WbSoort::KaartChat,
-                    tekst: String::new(),
-                    seconden: 15.0,
+            projecten: vec![
+                WbProject {
+                    naam: "Speeldag TV".into(),
+                    schermen: vec!["Kantine-TV".into(), "Commandopost".into()],
+                    dias: standaard_dias.clone(),
                 },
-                WbDia {
-                    titel: "Stand & teams".into(),
-                    soort: WbSoort::Stand,
-                    tekst: String::new(),
-                    seconden: 10.0,
-                },
-                WbDia {
-                    titel: "Briefing / regels".into(),
-                    soort: WbSoort::Tekst,
-                    tekst: "Welkom bij {{naam}}!\n\nOnline: {{online}} (Blauw {{blauw}} · Rood {{rood}})\nActieve SOS: {{sos}}\nRadio: {{pmr}} · Mesh: {{mesh}} nodes\n\nLaatste bericht:\n{{laatste_bericht}}\n\nWeer: {{weer}}".into(),
-                    seconden: 12.0,
+                WbProject {
+                    naam: "Safety-briefing".into(),
+                    schermen: vec!["Briefing-scherm".into()],
+                    dias: safety_dias,
                 },
             ],
+            project_actief: 0,
+            dias: standaard_dias,
             actief: 0,
             auto_roteer: false,
             laatste_wissel: 0.0,
@@ -192,12 +229,89 @@ impl App {
         // Optioneel zijpaneel om custom pagina's / dia's te bewerken (vertoon-stijl).
         if self.wb.edit_open {
             egui::Panel::right("wb-edit")
-                .exact_size(320.0)
+                .exact_size(340.0)
                 .frame(egui::Frame::new().fill(p.chrome).stroke(egui::Stroke::new(1.0, p.rand)).inner_margin(egui::Margin::same(12)))
                 .show(ui, |ui| {
-                    ui.heading(RichText::new("Wallboard-dia's").color(p.tekst));
+                    ui.heading(RichText::new("Wallboard-projecten").color(p.tekst));
+                    ui.add_space(4.0);
+                    // Projectkeuze + nieuw project (vertoon-stijl)
+                    let mut wissel_proj: Option<usize> = None;
+                    let proj_n = self.wb.projecten.len();
+                    let cur_p = self.wb.project_actief.min(proj_n.saturating_sub(1));
+                    let cur_naam = self.wb.projecten.get(cur_p).map(|pr| pr.naam.clone()).unwrap_or_else(|| "Project".into());
+                    ui.horizontal(|ui| {
+                        egui::ComboBox::from_id_salt("wb-project-select")
+                            .selected_text(&cur_naam)
+                            .width(180.0)
+                            .show_ui(ui, |ui| {
+                                for (pi, pr) in self.wb.projecten.iter().enumerate() {
+                                    if ui.selectable_label(pi == cur_p, &pr.naam).clicked() {
+                                        wissel_proj = Some(pi);
+                                    }
+                                }
+                            });
+                        if ui.add(fastframe_ui::Button::primary("+ Project").small()).clicked() {
+                            if let Some(p0) = self.wb.projecten.get_mut(cur_p) {
+                                p0.dias = self.wb.dias.clone();
+                            }
+                            let nieuw_dias = vec![WbDia {
+                                titel: "Nieuwe dia".into(),
+                                soort: WbSoort::Tekst,
+                                tekst: "Nieuw project ({{naam}})\n\nOnline: {{online}}".into(),
+                                seconden: 10.0,
+                            }];
+                            self.wb.projecten.push(WbProject {
+                                naam: format!("Project {}", self.wb.projecten.len() + 1),
+                                schermen: vec!["Kantine-TV".into()],
+                                dias: nieuw_dias.clone(),
+                            });
+                            self.wb.project_actief = self.wb.projecten.len() - 1;
+                            self.wb.dias = nieuw_dias;
+                            self.wb.actief = 0;
+                        }
+                    });
+                    if let Some(pi) = wissel_proj {
+                        if let Some(p0) = self.wb.projecten.get_mut(cur_p) {
+                            p0.dias = self.wb.dias.clone();
+                        }
+                        self.wb.project_actief = pi;
+                        if let Some(pn) = self.wb.projecten.get(pi) {
+                            self.wb.dias = pn.dias.clone();
+                        }
+                        self.wb.actief = 0;
+                    }
+                    // Schermen koppelen met Combobox::multiple
+                    if let Some(pr) = self.wb.projecten.get_mut(self.wb.project_actief) {
+                        ui.add_space(4.0);
+                        ui.label(RichText::new("Projectnaam").small().color(p.zacht));
+                        ui.add(egui::TextEdit::singleline(&mut pr.naam).desired_width(f32::INFINITY));
+                        ui.add_space(4.0);
+                        ui.label(RichText::new("Schermen").small().color(p.zacht));
+                        let opties: Vec<String> = ["Kantine-TV", "Commandopost", "Briefing-scherm", "Scorebord"]
+                            .into_iter()
+                            .map(str::to_string)
+                            .collect();
+                        ui.add(
+                            fastframe_ui::Combobox::multiple(("wb-schermen", self.wb.project_actief), &mut pr.schermen)
+                                .items(opties.into_iter().map(|s| {
+                                    let l = s.clone();
+                                    (s, l)
+                                }))
+                                .create(|s| s.trim().to_string())
+                                .placeholder("Kies scherm…")
+                                .width((ui.available_width() - 4.0).max(160.0))
+                                .size(fastframe_ui::Size::Small)
+                                .cleanable(true),
+                        );
+                    }
+                    ui.add_space(6.0);
+                    ui.separator();
                     ui.label(RichText::new("Variabelen: {{naam}} {{online}} {{blauw}} {{rood}} {{sos}} {{tijd}} {{pmr}} {{mesh}} {{weer}} {{laatste_bericht}}").small().color(p.zacht));
                     ui.add_space(6.0);
+                    let mut move_op: Option<(usize, usize)> = None;
+                    let mut dup_idx: Option<usize> = None;
+                    let mut del_idx: Option<usize> = None;
+                    let dia_len = self.wb.dias.len();
                     egui::ScrollArea::vertical().id_salt("wb-ed-scroll").show(ui, |ui| {
                         for (i, d) in self.wb.dias.iter_mut().enumerate() {
                             let actief = i == self.wb.actief;
@@ -206,17 +320,56 @@ impl App {
                                     if ui.selectable_label(actief, format!("{}.", i + 1)).clicked() {
                                         self.wb.actief = i;
                                     }
-                                    ui.add(egui::TextEdit::singleline(&mut d.titel).desired_width(140.0));
+                                    ui.add(egui::TextEdit::singleline(&mut d.titel).desired_width(120.0));
                                     ui.add(egui::DragValue::new(&mut d.seconden).range(3.0..=120.0).suffix(" s"));
+                                });
+                                ui.horizontal(|ui| {
+                                    egui::ComboBox::from_id_salt(("wb-soort", i))
+                                        .selected_text(match d.soort {
+                                            WbSoort::KaartChat => "Kaart & chat",
+                                            WbSoort::Stand => "Stand",
+                                            WbSoort::Tekst => "Tekst",
+                                        })
+                                        .width(105.0)
+                                        .show_ui(ui, |ui| {
+                                            ui.selectable_value(&mut d.soort, WbSoort::KaartChat, "Kaart & chat");
+                                            ui.selectable_value(&mut d.soort, WbSoort::Stand, "Stand");
+                                            ui.selectable_value(&mut d.soort, WbSoort::Tekst, "Tekst");
+                                        });
+                                    if i > 0 && ui.small_button("▲").clicked() {
+                                        move_op = Some((i, i - 1));
+                                    }
+                                    if i + 1 < dia_len && ui.small_button("▼").clicked() {
+                                        move_op = Some((i, i + 1));
+                                    }
+                                    if ui.small_button(egui_phosphor::regular::COPY).on_hover_text("Dupliceren").clicked() {
+                                        dup_idx = Some(i);
+                                    }
+                                    if dia_len > 1 && ui.small_button(egui_phosphor::regular::TRASH).on_hover_text("Verwijderen").clicked() {
+                                        del_idx = Some(i);
+                                    }
                                 });
                                 if d.soort == WbSoort::Tekst {
                                     ui.add_space(4.0);
-                                    ui.add(egui::TextEdit::multiline(&mut d.tekst).desired_rows(5).desired_width(f32::INFINITY));
+                                    ui.add(egui::TextEdit::multiline(&mut d.tekst).desired_rows(4).desired_width(f32::INFINITY));
                                 }
                             });
                             ui.add_space(4.0);
                         }
-                        if ui.button(t("➕ Custom pagina")).clicked() {
+                        if let Some((a, b)) = move_op {
+                            self.wb.dias.swap(a, b);
+                            self.wb.actief = b;
+                        }
+                        if let Some(i) = dup_idx {
+                            let kopie = self.wb.dias[i].clone();
+                            self.wb.dias.insert(i + 1, kopie);
+                            self.wb.actief = i + 1;
+                        }
+                        if let Some(i) = del_idx {
+                            self.wb.dias.remove(i);
+                            self.wb.actief = self.wb.actief.min(self.wb.dias.len().saturating_sub(1));
+                        }
+                        if ui.add(fastframe_ui::Button::primary(t("➕ Custom pagina")).small()).clicked() {
                             self.wb.dias.push(WbDia {
                                 titel: format!("Pagina {}", self.wb.dias.len() + 1),
                                 soort: WbSoort::Tekst,
