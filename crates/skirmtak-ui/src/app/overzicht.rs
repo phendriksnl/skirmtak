@@ -75,6 +75,15 @@ impl App {
                         crate::stijl::badge(ui, &format!("{team} {n}"), crate::stijl::leesbaar_op(k), k);
                     }
                 });
+                if !spelers_live.is_empty() {
+                    ui.add_space(4.0);
+                    let mut group = fastframe_ui::AvatarGroup::new().small();
+                    for s in spelers_live.iter().take(6) {
+                        let naam = s.callsign.as_deref().unwrap_or(&s.uid);
+                        group = group.child(fastframe_ui::Avatar::new().name(naam).small());
+                    }
+                    ui.add(group);
+                }
             });
         };
 

@@ -295,6 +295,7 @@ pub struct App {
     sos_fout: bool,
     sos_bezig: bool,
     sos_wacht: bool,
+    cmd_open: bool,
     units: HashMap<String, CotNotice>,
     sporen: HashMap<String, Vec<[f64; 2]>>,
     chat: Vec<CotNotice>,
@@ -566,6 +567,7 @@ impl App {
             sos_fout: false,
             sos_bezig: false,
             sos_wacht: false,
+            cmd_open: false,
             units: HashMap::new(),
             sporen: HashMap::new(),
             chat: vec![],
@@ -696,6 +698,11 @@ impl App {
                 let bel_lbl = if self.melding_log.is_empty() { bel_icoon.to_string() } else { format!("{bel_icoon} {}", self.melding_log.len()) };
                 if ui.small_button(bel_lbl).on_hover_text(t("Meldingen")).clicked() {
                     self.bel_open = !self.bel_open;
+                }
+                if !crate::stijl::smal(ui.ctx())
+                    && ui.small_button(format!("{} Ctrl+K", egui_phosphor::regular::MAGNIFYING_GLASS)).on_hover_text(t("Snel zoeken (Ctrl+K)")).clicked()
+                {
+                    self.cmd_open = !self.cmd_open;
                 }
                 if !crate::stijl::smal(ui.ctx()) {
                     ui.label(RichText::new(&me.username).strong().color(p.tekst));
@@ -4794,6 +4801,39 @@ impl eframe::App for App {
             }
         }
 
+        if ingelogd && !smal {
+            egui::Panel::bottom("ff-statusbar")
+                .exact_size(26.0)
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| {
+                    let host = self.status.as_ref().map(|s| s.hostname.as_str()).unwrap_or("–");
+                    let online = self.clients_live.len();
+                    let live = self.live_actueel();
+                    let pmr_txt = match self.pmr_act.values().find(|a| a.active).map(|a| a.channel) {
+                        Some(ch) => format!("PMR CH{ch}"),
+                        None => "PMR stil".into(),
+                    };
+                    let th_lbl = if self.v.kleurthema.is_empty() { "SkirmTAK" } else { self.v.kleurthema.as_str() };
+                    fastframe_ui::StatusBar::new().id_salt("app-status").show(ui, |bar| {
+                        bar.left(|ui| {
+                            crate::stijl::stip(ui, if live { p.groen } else { p.geel }, 3.5);
+                            ui.label(RichText::new(if live { tf("{} online", &[&online]) } else { t("Herstellen…").to_string() }).small().color(p.zacht));
+                            ui.separator();
+                            ui.label(RichText::new(pmr_txt).small().color(p.zacht));
+                        });
+                        bar.center(|ui| {
+                            ui.label(RichText::new(host).small().monospace().color(p.zacht));
+                        });
+                        bar.right(|ui| {
+                            ui.label(RichText::new(th_lbl).small().color(p.zacht));
+                            ui.separator();
+                            if ui.small_button("Ctrl+K").on_hover_text(t("Snel zoeken (Ctrl+K)")).clicked() {
+                                self.cmd_open = true;
+                            }
+                        });
+                    });
+                });
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(p.achtergrond).inner_margin(if ingelogd && self.v.tab == Tab::Kaart { egui::Margin::same(0) } else { egui::Margin::same(12) }))
             .show(ui, |ui| {
@@ -4829,6 +4869,65 @@ impl eframe::App for App {
         self.hernoem_venster(&ctx);
         self.query_builder_modal(&ctx);
         self.profiel_modal(&ctx);
+        // Command Palette (Ctrl+K / Cmd+K)
+        if ingelogd {
+            let tabs: &[Tab] = if self.admin() { &Tab::ADMIN } else { &Tab::USER };
+            let mut cmd_tab: Option<Tab> = None;
+            let mut cmd_qb = false;
+            let mut cmd_wb = false;
+            let mut cmd_toggle_iconen = false;
+            let mut cmd_toggle_dark = false;
+            let mut cmd = fastframe_ui::Command::new("skirmtak-cmd")
+                .placeholder(t("Zoek pagina of actie…"))
+                .empty_text(t("Geen resultaten"));
+            let mut nav_group = fastframe_ui::CommandGroup::new(t("Pagina's"));
+            for &tab in tabs {
+                nav_group = nav_group.item(
+                    fastframe_ui::CommandItem::new(format!("{}  {}", tab.icoon(), tab.label()))
+                        .keywords([tab.label().to_lowercase()]),
+                );
+            }
+            cmd = cmd.group(nav_group);
+            let act_group = fastframe_ui::CommandGroup::new(t("Snelle acties"))
+                .item(fastframe_ui::CommandItem::new("Live Query-Builder (SurrealQL)").keywords(["query", "sql", "filter", "surreal"]))
+                .item(fastframe_ui::CommandItem::new("Wallboard openen").keywords(["tv", "kiosk", "scherm", "wallboard"]))
+                .item(fastframe_ui::CommandItem::new(t("Iconen Kleur / Grijs wisselen")).keywords(["icon", "kleur", "grijs"]))
+                .item(fastframe_ui::CommandItem::new(t("Donker / Licht wisselen")).keywords(["thema", "dark", "light", "mode"]));
+            cmd = cmd.group(act_group);
+            let kbd = egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::K);
+            if let Some(resp) = fastframe_ui::CommandDialog::new(&mut self.cmd_open).shortcut(kbd).show(&ctx, cmd) {
+                if let Some(idx) = resp.confirmed {
+                    match (idx.group, idx.item) {
+                        (0, i) if i < tabs.len() => cmd_tab = Some(tabs[i]),
+                        (1, 0) => cmd_qb = true,
+                        (1, 1) => cmd_wb = true,
+                        (1, 2) => cmd_toggle_iconen = true,
+                        (1, 3) => cmd_toggle_dark = true,
+                        _ => {}
+                    }
+                    self.cmd_open = false;
+                }
+            }
+            if let Some(tab) = cmd_tab {
+                self.v.tab = tab;
+                self.ververs(tab);
+            }
+            if cmd_qb {
+                self.qb.open = true;
+            }
+            if cmd_wb {
+                self.wallboard = true;
+            }
+            if cmd_toggle_iconen {
+                self.v.kleur_iconen = !self.v.kleur_iconen;
+                crate::stijl::zet_kleur_iconen(&ctx, self.v.kleur_iconen);
+            }
+            if cmd_toggle_dark {
+                let next = if ctx.global_style().visuals.dark_mode { "licht" } else { "donker" };
+                self.v.thema = next.into();
+                ctx.set_theme(if next == "licht" { egui::ThemePreference::Light } else { egui::ThemePreference::Dark });
+            }
+        }
         // Kaartpakket-viewer modal
         if let Some(k) = self.kit_viewer.clone() {
             let mut sluit = false;
