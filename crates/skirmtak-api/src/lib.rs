@@ -871,7 +871,11 @@ pub struct User {
 
 impl User {
     pub fn is_admin(&self) -> bool {
-        self.role == "admin"
+        self.role == "admin" || self.role == "server_admin"
+    }
+
+    pub fn is_server_admin(&self) -> bool {
+        self.role == "server_admin"
     }
     /// Kijker: ziet alles wat een beheerder ziet, maar kan niets wijzigen of downloaden (demo, toeschouwers).
     pub fn is_viewer(&self) -> bool {

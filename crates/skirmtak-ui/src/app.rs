@@ -1927,12 +1927,13 @@ impl App {
                         crate::stijl::stip(ui, if online { p.groen } else { p.zacht.gamma_multiply(0.45) }, 4.0);
                         ui.label(RichText::new(&u.username).strong().color(if u.active { p.tekst } else { p.zacht }));
                         let rol_lbl = if u.role == "kijker" { t("kijker") } else { u.role.as_str() };
-                        crate::stijl::badge(
-                            ui,
-                            rol_lbl,
-                            if u.role == "admin" { crate::stijl::leesbaar_op(p.accent) } else { p.zacht },
-                            if u.role == "admin" { p.accent } else { p.vlak2 },
-                        );
+                        let (rol_fg, rol_bg) = match u.role.as_str() {
+                            "server_admin" => (crate::stijl::leesbaar_op(p.accent), p.accent),
+                            "admin" => (crate::stijl::leesbaar_op(p.blauw), p.blauw),
+                            "marshal" => (crate::stijl::leesbaar_op(p.groen), p.groen),
+                            _ => (p.zacht, p.vlak2),
+                        };
+                        crate::stijl::badge(ui, rol_lbl, rol_fg, rol_bg);
                         for g in &u.groups {
                             let k = kaart::team_kleur(g);
                             crate::stijl::badge(ui, g, crate::stijl::leesbaar_op(k), k);
@@ -1966,8 +1967,11 @@ impl App {
                             egui::ComboBox::from_id_salt(("rol", &u.username))
                                 .selected_text(if rol == "kijker" { t("kijker") } else { rol.as_str() })
                                 .show_ui(ui, |ui| {
-                                    ui.selectable_value(&mut rol, "user".into(), "user");
+                                    ui.selectable_value(&mut rol, "server_admin".into(), "server_admin");
                                     ui.selectable_value(&mut rol, "admin".into(), "admin");
+                                    ui.selectable_value(&mut rol, "marshal".into(), "marshal");
+                                    ui.selectable_value(&mut rol, "team_lead".into(), "team_lead");
+                                    ui.selectable_value(&mut rol, "user".into(), "user");
                                     ui.selectable_value(&mut rol, "kijker".into(), t("kijker"));
                                 });
                             if rol != u.role {
@@ -2854,41 +2858,77 @@ impl App {
                     if let Some(e) = &g.error {
                         ui.label(RichText::new(e).color(p.rood).small());
                     }
-                    ui.add_space(4.0);
-                egui::Grid::new(("mesh-nodes", &g.name)).striped(true).num_columns(8).show(ui, |ui| {
-                    for h in ["node", "naam", "callsign", "laatst gehoord", "SNR", "hops", "batterij", "positie"] {
-                        ui.label(RichText::new(t(h)).strong());
-                    }
-                    ui.end_row();
+                    ui.add_space(6.0);
                     for n in &g.nodes {
-                        ui.monospace(&n.id);
-                        ui.label(if n.long_name.is_empty() && n.short_name.is_empty() { "–".to_string() } else { format!("{} ({})", n.long_name, n.short_name) });
-                        let mut cs = n.callsign.clone();
-                        if n.atak {
-                            cs += &format!(" · ATAK {}", n.tak.as_deref().unwrap_or(""));
-                        }
-                        if n.ook_server {
-                            cs += " · 5G";
-                        }
-                        ui.label(cs.trim_end()).on_hover_text(t("ATAK v1 = oude plugin, v2 = Meshtastic-app 2.8; 5G = ook rechtstreeks met de server verbonden (LoRa is dan reserve)"));
-                        ui.label(n.last_heard.as_deref().map(datum).unwrap_or_else(|| "–".into()));
-                        ui.label(n.snr.map(|s| format!("{s:.1} dB")).unwrap_or_else(|| "–".into()));
-                        ui.label(n.hops.map(|h| h.to_string()).unwrap_or_else(|| "–".into()));
-                        ui.label(n.battery.map(|b| if b > 100 { "🔌".to_string() } else { format!("{b}%") }).unwrap_or_else(|| "–".into()));
-                        match (n.lat, n.lon) {
-                            (Some(la), Some(lo)) => {
-                                if ui.small_button(format!("🗺 {la:.5}, {lo:.5}")).clicked() {
-                                    self.v.tab = Tab::Kaart;
-                                    self.kaart.center_at(kaart::positie(la, lo));
-                                }
-                            }
-                            _ => {
-                                ui.label("–");
-                            }
-                        }
-                        ui.end_row();
+                        let bat_kleur = match n.battery {
+                            Some(b) if b > 100 => p.blauw,
+                            Some(b) if b >= 50 => p.groen,
+                            Some(b) if b >= 20 => p.accent,
+                            Some(_) => p.rood,
+                            None => p.zacht,
+                        };
+                        let snr_kleur = match n.snr {
+                            Some(s) if s >= 3.0 => p.groen,
+                            Some(s) if s >= -3.0 => p.accent,
+                            Some(_) => p.rood,
+                            None => p.zacht,
+                        };
+                        let titel = if n.long_name.is_empty() && n.short_name.is_empty() {
+                            n.id.clone()
+                        } else if !n.short_name.is_empty() {
+                            format!("{} ({})", n.long_name, n.short_name)
+                        } else {
+                            n.long_name.clone()
+                        };
+                        egui::Frame::new()
+                            .fill(p.achtergrond)
+                            .stroke(egui::Stroke::new(1.0, p.rand))
+                            .corner_radius(egui::CornerRadius::same(7))
+                            .inner_margin(egui::Margin::symmetric(10, 6))
+                            .show(ui, |ui| {
+                                ui.horizontal_wrapped(|ui| {
+                                    crate::stijl::stip(ui, bat_kleur, 3.8);
+                                    ui.label(RichText::new(&titel).strong().color(p.tekst));
+                                    if !n.callsign.is_empty() {
+                                        crate::stijl::badge(ui, &n.callsign, p.tekst, p.vlak2);
+                                    }
+                                    if n.atak {
+                                        crate::stijl::badge(ui, &format!("ATAK {}", n.tak.as_deref().unwrap_or("")).trim(), crate::stijl::leesbaar_op(p.accent), p.accent);
+                                    }
+                                    if n.ook_server {
+                                        crate::stijl::badge(ui, "5G", crate::stijl::leesbaar_op(p.blauw), p.blauw);
+                                    }
+                                    if let Some(b) = n.battery {
+                                        let lbl = if b > 100 { "AC".to_string() } else { format!("{b}%") };
+                                        crate::stijl::badge(ui, &lbl, crate::stijl::leesbaar_op(bat_kleur), bat_kleur);
+                                    }
+                                    if let Some(s) = n.snr {
+                                        crate::stijl::badge(ui, &format!("{s:.1} dB"), snr_kleur, p.vlak2);
+                                    }
+                                    if let Some(h) = n.hops {
+                                        crate::stijl::badge(ui, &format!("{h} hop"), p.zacht, p.vlak2);
+                                    }
+                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                        if let (Some(la), Some(lo)) = (n.lat, n.lon) {
+                                            if ui.small_button(format!("{} {}", egui_phosphor::regular::MAP_PIN, t("Kaart"))).on_hover_text(format!("{la:.5}, {lo:.5}")).clicked() {
+                                                self.v.tab = Tab::Kaart;
+                                                self.kaart.center_at(kaart::positie(la, lo));
+                                            }
+                                        }
+                                    });
+                                });
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(RichText::new(&n.id).monospace().small().color(p.zacht));
+                                    if let Some(lh) = &n.last_heard {
+                                        ui.label(RichText::new(format!("· {} {}", t("gehoord"), datum(lh))).small().color(p.zacht));
+                                    }
+                                    if let (Some(la), Some(lo)) = (n.lat, n.lon) {
+                                        ui.label(RichText::new(format!("· {la:.5}, {lo:.5}")).small().color(p.zacht));
+                                    }
+                                });
+                            });
+                        ui.add_space(4.0);
                     }
-                });
                 });
                 ui.add_space(10.0);
             }

@@ -166,7 +166,7 @@ impl Db {
     pub fn add_user(&self, username: &str, password: &str, role: &str, groups: &[String]) -> anyhow::Result<()> {
         valid_username(username)?;
         let role = rol_intern(role);
-        if !matches!(role, "user" | "admin" | "kijker") {
+        if !matches!(role, "user" | "kijker" | "team_lead" | "marshal" | "admin" | "server_admin") {
             bail!("rol moet user, admin of kijker zijn");
         }
         if self.user(username).is_some() {
@@ -195,7 +195,7 @@ impl Db {
         let c = self.c();
         if let Some(r) = role {
             let r = rol_intern(r);
-            if !matches!(r, "user" | "admin" | "kijker") {
+            if !matches!(r, "user" | "kijker" | "team_lead" | "marshal" | "admin" | "server_admin") {
                 bail!("rol moet user, admin of kijker zijn");
             }
             c.execute("UPDATE users SET role=?2 WHERE username=?1", params![username, r])?;
@@ -772,16 +772,17 @@ impl Db {
 
     pub fn alle_rol_rechten(&self) -> Vec<serde_json::Value> {
         let standaarden = [
-            ("admin", "Beheerder", true, true, true, true, true, true, true),
-            ("marshal", "Spelleiding / Marshal", true, true, false, false, false, false, true),
-            ("team_lead", "Teamleider", false, true, false, false, false, false, true),
-            ("user", "Speler", false, false, false, false, false, false, false),
-            ("kijker", "Kijker (alleen lezen)", false, false, false, false, false, false, false),
+            ("server_admin", "Serverbeheerder (onderhoud)", true, true, true, true, true, true, true, true),
+            ("admin", "Team- / speeldag-admin", true, true, true, true, false, false, true, false),
+            ("marshal", "Spelleiding / Marshal", true, true, false, false, false, false, true, false),
+            ("team_lead", "Teamleider", false, true, false, false, false, false, true, false),
+            ("user", "Speler", false, false, false, false, false, false, false, false),
+            ("kijker", "Kijker (alleen lezen)", false, false, false, false, false, false, false, false),
         ];
         let c = self.c();
         standaarden
             .iter()
-            .map(|(rol, label, zie, omr, aan, sp, fl, vk, mm)| {
+            .map(|(rol, label, zie, omr, aan, sp, fl, vk, mm, sb)| {
                 let saved: Option<String> = c
                     .query_row("SELECT rechten FROM rol_rechten WHERE rol=?1", params![rol], |r| r.get(0))
                     .optional()
@@ -804,6 +805,7 @@ impl Db {
                     "flows_scripts": fl,
                     "veld_koppelen": vk,
                     "mumble_admin": mm,
+                    "server_beheer": sb,
                 })
             })
             .collect()
@@ -811,7 +813,7 @@ impl Db {
 
     pub fn set_rol_rechten(&self, rol: &str, rechten: &serde_json::Value) -> anyhow::Result<()> {
         let r = rol.trim().to_lowercase();
-        if !["admin", "marshal", "team_lead", "user", "kijker"].contains(&r.as_str()) {
+        if !["server_admin", "admin", "marshal", "team_lead", "user", "kijker"].contains(&r.as_str()) {
             bail!("onbekende rol: {r}");
         }
         let s = serde_json::to_string(rechten)?;
@@ -900,7 +902,7 @@ mod tests {
     fn rol_rechten_opslaan() {
         let db = Db::memory();
         let rollen = db.alle_rol_rechten();
-        assert_eq!(rollen.len(), 5);
+        assert_eq!(rollen.len(), 6);
         db.set_rol_rechten("marshal", &serde_json::json!({"zie_alles": true, "omroep": true, "aanvragen": true, "spelers": false, "flows_scripts": false, "veld_koppelen": false, "mumble_admin": true})).unwrap();
         let m = db.alle_rol_rechten().into_iter().find(|v| v["rol"] == "marshal").unwrap();
         assert_eq!(m["aanvragen"], true);
