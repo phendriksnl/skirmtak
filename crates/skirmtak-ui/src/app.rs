@@ -248,6 +248,8 @@ pub struct App {
     toast_id: u64,
     // live
     live: Live,
+    beginstand: Option<Vec<Notice>>,
+    laatste_live: f64,
     units: HashMap<String, CotNotice>,
     sporen: HashMap<String, Vec<[f64; 2]>>,
     chat: Vec<CotNotice>,
@@ -509,6 +511,8 @@ impl App {
             toasts: vec![],
             toast_id: 0,
             live: Live::Uit,
+            beginstand: None,
+            laatste_live: 0.0,
             units: HashMap::new(),
             sporen: HashMap::new(),
             chat: vec![],
@@ -647,9 +651,10 @@ impl App {
                     crate::stijl::badge(ui, t("👁 kijken"), p.geel, p.accent_bg)
                         .on_hover_text(t("Je kunt alles bekijken, maar niets wijzigen."));
                 }
-                let live = matches!(self.live, Live::Open(..));
-                let online = self.clients_live.len().max(s.clients);
-                ui.label(RichText::new(tf("{} online", &[&online])).small().color(p.zacht))
+                let live = self.live_actueel();
+                let online = self.clients_live.len();
+                let label = if live { tf("{} online", &[&online]) } else { t("Herstellen…").to_string() };
+                ui.label(RichText::new(label).small().color(if live { p.zacht } else { p.geel }))
                     .on_hover_text(format!("{} · SkirmTAK v{}", s.hostname, s.version));
                 crate::stijl::stip(ui, if live { p.groen } else { p.zacht }, 4.0);
                 let sos = self.units.values().filter(|c| c.emergency.as_ref().is_some_and(|e| !e.1)).count();
@@ -750,9 +755,15 @@ impl App {
         }
     }
 
+    fn live_actueel(&self) -> bool {
+        matches!(self.live, Live::Open(..)) && self.beginstand.is_none()
+    }
+
     fn verbind_live(&mut self, ctx: &egui::Context) {
         let ctx2 = ctx.clone();
-        self.live = match ewebsock::connect_with_wakeup(self.net.ws_url("/api/live"), ewebsock::Options::default(), move || ctx2.request_repaint()) {
+        self.beginstand = Some(Vec::new());
+        self.laatste_live = ctx.input(|i| i.time);
+        self.live = match ewebsock::connect_with_wakeup(self.net.ws_url("/api/live?snapshot=1"), ewebsock::Options::default(), move || ctx2.request_repaint()) {
             Ok((s, r)) => Live::Open(s, r),
             Err(_) => Live::Weg(ctx.input(|i| i.time) + 3.0),
         };
@@ -768,6 +779,7 @@ impl App {
                     return;
                 }
                 if c.chat.is_some() || c.cot_type.starts_with("b-t-f") {
+                    if self.chat.iter().rev().any(|old| old == &c) { return; }
                     if self.v.tab != Tab::Commandopost {
                         self.ongelezen += 1;
                     }
@@ -1165,12 +1177,35 @@ impl App {
                 }
             }
         }
-        for t in events {
-            if let Ok(n) = serde_json::from_str::<Notice>(&t) {
-                self.verwerk_notice(n);
+        for text in events {
+            self.laatste_live = nu;
+            if text == LIVE_HEARTBEAT { continue; }
+            if text == LIVE_READY {
+                if let Some(snapshot) = self.beginstand.take() {
+                    // Laat de oude kaart staan tot alle onderdelen binnen zijn.
+                    self.units.clear();
+                    self.clients_live.clear();
+                    self.chat.clear();
+                    self.sporen.clear();
+                    self.pmr_act.clear();
+                    self.ongelezen = 0;
+                    for n in snapshot { self.verwerk_notice(n); }
+                    self.ongelezen = 0;
+                }
+            } else if let Ok(n) = serde_json::from_str::<Notice>(&text) {
+                if let Some(snapshot) = &mut self.beginstand {
+                    snapshot.push(n);
+                } else {
+                    self.verwerk_notice(n);
+                }
+            } else {
+                weg = true;
+                break;
             }
         }
+        if matches!(self.live, Live::Open(..)) && nu - self.laatste_live > 35.0 { weg = true; }
         if weg {
+            self.beginstand = None;
             self.live = Live::Weg(nu + 3.0);
         }
         if let Live::Weg(t) = self.live {
@@ -1202,6 +1237,12 @@ impl App {
         self.net.token = None;
         self.v.token = None;
         self.live = Live::Uit;
+        self.beginstand = None;
+        self.chat.clear();
+        self.sporen.clear();
+        self.clients_live.clear();
+        self.ongelezen = 0;
+        self.gecentreerd = false;
         self.units.clear();
         if let Some(s) = &mut self.status {
             s.me = None;
@@ -3990,7 +4031,9 @@ impl eframe::App for App {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let naam = self.naam();
-                    if naam == "SkirmTAK" {
+                    if ingelogd && ui.available_width() < 390.0 {
+                        // Op kleine schermen gaan SOS, verbindingsstatus en rol voor.
+                    } else if naam == "SkirmTAK" {
                         ui.spacing_mut().item_spacing.x = 0.0;
                         ui.label(RichText::new("SKIRM").size(16.0).strong().color(p.tekst));
                         ui.label(RichText::new("TAK").size(16.0).strong().color(p.accent));
@@ -4002,13 +4045,13 @@ impl eframe::App for App {
                 });
             });
 
-        // Navigatie: op desktop links (inklapbaar), op smalle schermen een schuifbare horizontale balk.
+        // Navigatie: op smalle schermen de drie hoofdtaken en Meer onderaan.
         if ingelogd {
             if self.v.tab == Tab::Commandopost {
                 self.ongelezen = 0;
             }
             if smal {
-                egui::Panel::top("nav-smal")
+                egui::Panel::bottom("nav-smal")
                     .frame(
                         egui::Frame::new()
                             .fill(p.chrome)
@@ -4017,23 +4060,41 @@ impl eframe::App for App {
                     )
                     .show(ui, |ui| {
                         let tabs: &[Tab] = if self.admin() { &Tab::ADMIN } else { &Tab::USER };
-                        egui::ScrollArea::horizontal().show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                for &tab in tabs {
-                                    let actief = self.v.tab == tab;
-                                    let tekst = if tab == Tab::Commandopost && self.ongelezen > 0 {
-                                        format!("{} ({})", tab.icoon(), self.ongelezen)
-                                    } else {
-                                        format!("{} {}", tab.icoon(), tab.label())
-                                    };
-                                    let knop = egui::Button::new(RichText::new(tekst).size(12.5).color(if actief { p.accent } else { p.tekst }))
-                                        .fill(if actief { p.accent_bg } else { Color32::TRANSPARENT })
-                                        .corner_radius(egui::CornerRadius::same(6));
-                                    if ui.add(knop).clicked() {
-                                        self.v.tab = tab;
-                                        self.ververs(tab);
-                                    }
+                        let hoofd = if self.admin() {
+                            [Tab::Overzicht, Tab::Kaart, Tab::Commandopost]
+                        } else {
+                            [Tab::Kaart, Tab::Team, Tab::Spraak]
+                        };
+                        ui.spacing_mut().interact_size.y = 48.0;
+                        ui.columns(4, |kol| {
+                            for (i, tab) in hoofd.into_iter().enumerate() {
+                                let actief = self.v.tab == tab;
+                                let titel = match tab {
+                                    Tab::Commandopost if self.ongelezen > 0 => format!("Chat {}", self.ongelezen.min(99)),
+                                    Tab::Commandopost => "Chat".into(),
+                                    Tab::Overzicht => t("Veld").to_string(),
+                                    Tab::Spraak => t("Spraak").to_string(),
+                                    _ => tab.label().to_string(),
+                                };
+                                let tekst = format!("{}\n{titel}", tab.icoon());
+                                let knop = egui::Button::new(RichText::new(tekst).size(13.0).color(if actief { p.accent } else { p.tekst }))
+                                    .fill(if actief { p.accent_bg } else { Color32::TRANSPARENT });
+                                let w = kol[i].available_width();
+                                if kol[i].add_sized([w, 56.0], knop).clicked() {
+                                    self.v.tab = tab;
+                                    self.ververs(tab);
                                 }
+                            }
+                            kol[3].menu_button(t("Meer"), |ui| {
+                                egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
+                                    for &tab in tabs.iter().filter(|tab| !hoofd.contains(tab)) {
+                                        if ui.selectable_label(self.v.tab == tab, format!("{}  {}", tab.icoon(), tab.label())).clicked() {
+                                            self.v.tab = tab;
+                                            self.ververs(tab);
+                                            ui.close();
+                                        }
+                                    }
+                                });
                             });
                         });
                     });

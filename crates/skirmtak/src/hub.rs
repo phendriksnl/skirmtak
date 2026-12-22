@@ -54,7 +54,7 @@ pub struct Hub {
     chats: RwLock<std::collections::VecDeque<CotNotice>>,
     firehose: broadcast::Sender<Arc<Envelope>>,
     notices: broadcast::Sender<Arc<Notice>>,
-    store: Option<mpsc::Sender<(Event, Option<String>, String)>>,
+    pub store: Option<Store>,
     db: Db,
     replay: bool,
 }
@@ -76,7 +76,7 @@ fn now() -> String {
 }
 
 impl Hub {
-    pub fn new(db: Db, store: Option<mpsc::Sender<(Event, Option<String>, String)>>, replay: bool) -> Arc<Hub> {
+    pub fn new(db: Db, store: Option<Store>, replay: bool) -> Arc<Hub> {
         let (firehose, _) = broadcast::channel(4096);
         let (notices, _) = broadcast::channel(4096);
         Arc::new(Hub {
@@ -272,7 +272,7 @@ impl Hub {
 
         if let Some(s) = &self.store {
             if !e.is_ping() {
-                let _ = s.try_send((e.clone(), env.sender.clone(), env.xml.to_string()));
+                s.submit(&env);
             }
         }
         let _ = self.notices.send(Arc::new(Notice::Cot(notice)));
@@ -369,18 +369,62 @@ impl Hub {
     }
 }
 
+#[derive(Default)]
+struct Counts {
+    offered: AtomicU64,
+    dropped: AtomicU64,
+    written: AtomicU64,
+    failed: AtomicU64,
+}
+
+pub struct Store {
+    tx: mpsc::Sender<(Event, Option<String>, String)>,
+    counts: Arc<Counts>,
+}
+
+impl Store {
+    fn submit(&self, env: &Envelope) {
+        self.counts.offered.fetch_add(1, Ordering::Relaxed);
+        if self.tx.try_send((env.event.clone(), env.sender.clone(), env.xml.to_string())).is_err() {
+            let n = self.counts.dropped.fetch_add(1, Ordering::Relaxed) + 1;
+            if n.is_power_of_two() {
+                tracing::warn!(dropped = n, "CoT history queue full or closed");
+            }
+        }
+    }
+
+    pub fn counters(&self) -> [(&'static str, u64); 4] {
+        let c = &self.counts;
+        [("offered", &c.offered), ("dropped", &c.dropped), ("written", &c.written), ("failed", &c.failed)]
+            .map(|(name, count)| (name, count.load(Ordering::Relaxed)))
+    }
+
+    pub fn queued(&self) -> usize {
+        self.tx.max_capacity() - self.tx.capacity()
+    }
+}
+
 /// Schrijft CoT-berichten in groepjes naar de database.
-pub fn spawn_store(db: Db) -> mpsc::Sender<(Event, Option<String>, String)> {
+pub fn spawn_store(db: Db) -> Store {
     let (tx, mut rx) = mpsc::channel::<(Event, Option<String>, String)>(10_000);
+    let store = Store { tx, counts: Arc::default() };
+    let counts = store.counts.clone();
     tokio::spawn(async move {
         let mut batch = Vec::with_capacity(256);
         while rx.recv_many(&mut batch, 256).await > 0 {
             let rows = std::mem::take(&mut batch);
             let db = db.clone();
-            let _ = tokio::task::spawn_blocking(move || db.insert_cots(&rows)).await;
+            let n = rows.len() as u64;
+            match tokio::task::spawn_blocking(move || db.insert_cots(&rows)).await {
+                Ok(Ok(())) => { counts.written.fetch_add(n, Ordering::Relaxed); }
+                result => {
+                    counts.failed.fetch_add(n, Ordering::Relaxed);
+                    tracing::error!(rows = n, ?result, "CoT history batch failed");
+                }
+            }
         }
     });
-    tx
+    store
 }
 
 #[cfg(test)]
@@ -405,6 +449,64 @@ mod tests {
 
     fn addr() -> SocketAddr {
         "127.0.0.1:1".parse().unwrap()
+    }
+
+    #[tokio::test]
+    #[ignore = "lokale meting: cargo test -p skirmtak hub_nulmeting -- --ignored --nocapture"]
+    async fn hub_nulmeting() {
+        // Alleen de interne route: synthetische posities, SQLite in geheugen,
+        // geen netwerk, geen historie en geen replay bij registratie.
+        for n in [30usize, 150, 300] {
+            let hub = Hub::new(Db::memory(), None, false);
+            let mut clients: Vec<_> = (0..n)
+                .map(|_| hub.register(addr(), "test", None, vec!["veld".into()]))
+                .collect();
+            let positions: Vec<_> = clients.iter().map(|(id, _)| {
+                let uid = format!("test-{id}");
+                env(*id, &["veld"], sa(&uid, &uid))
+            }).collect();
+            let mut samples = Vec::new();
+            for round in 0..11 {
+                for position in &positions {
+                    let message = position.clone();
+                    let start = std::time::Instant::now();
+                    hub.publish(message);
+                    let elapsed = start.elapsed().as_nanos();
+                    if round > 0 { samples.push(elapsed); }
+                    for (id, rx) in &mut clients {
+                        if Some(*id) != position.from {
+                            assert_eq!(rx.try_recv().unwrap(), position.xml);
+                        } else {
+                            assert!(rx.try_recv().is_err());
+                        }
+                    }
+                }
+            }
+            samples.sort_unstable();
+            let percentile = |p| samples[(samples.len() * p) / 100 - 1] as f64 / 1000.0;
+            println!("{n} clients: {} berichten, {} afleveringen, p95 {:.1} µs, p99 {:.1} µs",
+                samples.len(), samples.len() * (n - 1), percentile(95), percentile(99));
+        }
+    }
+
+    #[tokio::test]
+    async fn historie_telt_volle_rij_en_schrijffouten() {
+        let db = Db::memory();
+        let (tx, _rx) = mpsc::channel(1);
+        let store = Store { tx, counts: Arc::default() };
+        let a = env(1, &[ANON], sa("A", "alfa"));
+        store.submit(&a);
+        store.submit(&a);
+        assert_eq!(store.queued(), 1);
+        assert_eq!(store.counters()[1], ("dropped", 1));
+        db.met(|c| c.execute_batch("CREATE TRIGGER stop_b BEFORE INSERT ON cot WHEN NEW.uid='B' BEGIN SELECT RAISE(ABORT,'test'); END;")).unwrap();
+        let store = spawn_store(db.clone());
+        store.submit(&a);
+        store.submit(&env(1, &[ANON], sa("B", "bravo")));
+        tokio::time::timeout(std::time::Duration::from_secs(3), async {
+            while store.counts.failed.load(Ordering::Relaxed) < 2 { tokio::task::yield_now().await; }
+        }).await.unwrap();
+        assert_eq!(db.met(|c| c.query_row("SELECT count(*) FROM cot", [], |r| r.get::<_, i64>(0))).unwrap(), 0);
     }
 
     #[tokio::test]

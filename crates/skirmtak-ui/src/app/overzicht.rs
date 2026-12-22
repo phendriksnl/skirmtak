@@ -4,17 +4,22 @@ use super::*;
 
 impl App {
     pub(super) fn overzicht_tab(&mut self, ui: &mut egui::Ui) {
+        egui::ScrollArea::vertical().id_salt("overzicht-scroll").show(ui, |ui| self.veld_overzicht(ui));
+    }
+
+    fn veld_overzicht(&mut self, ui: &mut egui::Ui) {
         let p = crate::stijl::Palet::van(ui);
         let smal = crate::stijl::smal(ui.ctx());
         let mut spring: Option<Tab> = None;
 
-        ui.horizontal(|ui| {
+        let mut locatie = None;
+        ui.horizontal_wrapped(|ui| {
             ui.heading(RichText::new(t("Overzicht")).color(p.tekst));
             if let Some((veld, info)) = &self.weer {
                 ui.label(RichText::new(format!("{}  {info}", egui_phosphor::regular::CLOUD_SUN)).small().color(p.zacht))
                     .on_hover_text(veld);
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.menu_button(t("Meer"), |ui| {
                 if ui.button("⟳").on_hover_text(t("Verversen")).clicked() {
                     self.ververs(Tab::Overzicht);
                 }
@@ -37,20 +42,22 @@ impl App {
         });
         ui.add_space(6.0);
 
-        let online = self.clients_live.len().max(self.status.as_ref().map(|s| s.clients).unwrap_or(0));
+        if !self.live_actueel() {
+            crate::stijl::kaartje(ui, Some(p.geel), |ui| {
+                ui.label(RichText::new(t("Verbinding herstellen · de getoonde stand kan verouderd zijn.")).color(p.geel).strong());
+            });
+        }
+        let online = self.clients_live.len();
+        let nu = now_rfc();
+        let geldig = |c: &&CotNotice| c.stale.is_empty() || c.stale > nu;
+        let spelers_live: Vec<_> = self.units.values().filter(geldig).filter(|c| kaart::is_speler(c)).collect();
         let mut per_team: BTreeMap<String, usize> = BTreeMap::new();
-        for c in self.units.values().filter(|c| kaart::is_speler(c)) {
+        for c in &spelers_live {
             let team = c.team.as_deref().filter(|s| !s.is_empty()).unwrap_or("–").to_string();
             *per_team.entry(team).or_default() += 1;
         }
-        let actief_sos: Vec<_> = self.units.values().filter(|c| c.emergency.as_ref().is_some_and(|e| !e.1)).cloned().collect();
-        let spelers_live: Vec<_> = self.units.values().filter(|c| kaart::is_speler(c)).cloned().collect();
-        let mut per_rol: BTreeMap<String, usize> = BTreeMap::new();
-        for s in &spelers_live {
-            if let Some(rol) = s.role.as_deref().filter(|r| !r.is_empty()) {
-                *per_rol.entry(rol.to_string()).or_default() += 1;
-            }
-        }
+        let mut actief_sos: Vec<_> = self.units.values().filter(|c| c.emergency.as_ref().is_some_and(|e| !e.1)).collect();
+        actief_sos.sort_by_key(|c| &c.time);
         let mesh_nodes: usize = self.mesh.as_ref().map(|gs| gs.iter().map(|g| g.nodes.len()).sum()).unwrap_or(0);
         let mesh_gw = self.mesh.as_ref().map(|gs| gs.iter().filter(|g| g.connected).count()).unwrap_or(0);
         let pmr_open = self.pmr_act.values().find(|a| a.active).map(|a| a.channel);
@@ -59,7 +66,7 @@ impl App {
         let kpi_online = |ui: &mut egui::Ui| {
             crate::stijl::kaartje(ui, Some(p.groen), |ui| {
                 ui.label(RichText::new(t("VERBINDINGEN")).size(11.0).strong().color(p.zacht));
-                ui.label(RichText::new(online.to_string()).size(32.0).strong().color(p.tekst))
+                ui.label(RichText::new(if self.live_actueel() { online.to_string() } else { "—".into() }).size(32.0).strong().color(p.tekst))
                     .on_hover_text(self.status.as_ref().map(|s| s.hostname.as_str()).unwrap_or("–"));
                 ui.horizontal_wrapped(|ui| {
                     ui.label(RichText::new(tf("Spelerposities: {}", &[&spelers_live.len()])).small().color(p.zacht));
@@ -108,21 +115,7 @@ impl App {
             });
         };
 
-        if smal {
-            if actief_sos.is_empty() {
-                kpi_online(ui);
-                ui.add_space(6.0);
-                kpi_sos(ui);
-            } else {
-                kpi_sos(ui);
-                ui.add_space(6.0);
-                kpi_online(ui);
-            }
-            ui.add_space(6.0);
-            kpi_mesh(ui);
-            ui.add_space(6.0);
-            kpi_radio(ui);
-        } else {
+        if !smal {
             ui.columns(4, |cols| {
                 kpi_online(&mut cols[0]);
                 kpi_sos(&mut cols[1]);
@@ -173,7 +166,7 @@ impl App {
             ui.add_space(4.0);
             crate::stijl::kaartje(ui, Some(p.accent), |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    for tab in [Tab::Kaart, Tab::Commandopost, Tab::Spelers, Tab::Verbindingen, Tab::Flows] {
+                    for tab in [Tab::Kaart, Tab::Commandopost, Tab::Team] {
                         if ui.button(format!("{}  {}", tab.icoon(), tab.label())).clicked() {
                             *spring = Some(tab);
                         }
@@ -181,6 +174,8 @@ impl App {
                 });
             });
             ui.add_space(10.0);
+        };
+        let mut nood = |ui: &mut egui::Ui| {
             ui.heading(RichText::new(t("Actieve noodmeldingen")).color(p.tekst));
             ui.add_space(4.0);
             if actief_sos.is_empty() {
@@ -190,7 +185,7 @@ impl App {
             } else {
                 for c in &actief_sos {
                     crate::stijl::kaartje(ui, Some(p.rood), |ui| {
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             crate::stijl::badge(ui, &c.emergency.as_ref().unwrap().0, p.rood, p.rood_bg);
                             ui.label(RichText::new(c.callsign.as_deref().unwrap_or("?")).strong().color(p.tekst));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -200,9 +195,18 @@ impl App {
                         if !c.remarks.is_empty() {
                             ui.label(RichText::new(&c.remarks).color(p.zacht));
                         }
+                        if !geldig(c) {
+                            ui.colored_label(p.geel, t("Locatie verlopen · controleer via een andere route"));
+                        }
+                        if c.lat == 0.0 && c.lon == 0.0 { return; }
+                        if ui.add_sized([150.0, 48.0], egui::Button::new(t("Bekijk kaart"))).clicked() {
+                            locatie = Some((c.lat, c.lon));
+                        }
+                        if !geldig(c) || !self.live_actueel() { return; }
                         // Live query: 3 dichtstbijzijnde spelers / hulpverleners
                         let mut nabij: Vec<(f64, f64, &CotNotice)> = spelers_live
                             .iter()
+                            .copied()
                             .filter(|s| s.uid != c.uid && (s.lat != 0.0 || s.lon != 0.0))
                             .map(|s| {
                                 let (m, r) = kaart::afstand_richting(c.lat, c.lon, s.lat, s.lon);
@@ -213,7 +217,7 @@ impl App {
                         if !nabij.is_empty() {
                             ui.add_space(4.0);
                             ui.horizontal_wrapped(|ui| {
-                                ui.label(RichText::new("Dichtstbij:").small().strong().color(p.zacht));
+                                ui.label(RichText::new(t("Dichtstbij:")).small().strong().color(p.zacht));
                                 for (m, r, s) in nabij.into_iter().take(3) {
                                     let cs = s.callsign.as_deref().unwrap_or("?");
                                     let k = s.team.as_deref().map(kaart::team_kleur).unwrap_or(p.accent);
@@ -227,19 +231,32 @@ impl App {
             }
         };
 
-        egui::ScrollArea::vertical().id_salt("overzicht-scroll").show(ui, |ui| {
-            if smal {
-                snelle_acties(ui, &mut spring);
-                ui.add_space(12.0);
-                recente_chat(self, ui, &mut spring);
-            } else {
-                ui.columns(2, |cols| {
-                    recente_chat(self, &mut cols[0], &mut spring);
-                    snelle_acties(&mut cols[1], &mut spring);
-                });
-            }
-        });
-
+        if smal {
+            nood(ui);
+            ui.add_space(12.0);
+            kpi_online(ui);
+            ui.collapsing(t("Radio & meer"), |ui| {
+                kpi_mesh(ui);
+                kpi_radio(ui);
+            });
+            snelle_acties(ui, &mut spring);
+            recente_chat(self, ui, &mut spring);
+        } else {
+            ui.columns(2, |cols| {
+                recente_chat(self, &mut cols[0], &mut spring);
+                nood(&mut cols[1]);
+                cols[1].add_space(12.0);
+                snelle_acties(&mut cols[1], &mut spring);
+            });
+        }
+        if let Some((lat, lon)) = locatie {
+            self.volg = None;
+            self.terug = None;
+            self.gecentreerd = true;
+            self.kaart.center_at(kaart::positie(lat, lon));
+            let _ = self.kaart.set_zoom(17.0);
+            spring = Some(Tab::Kaart);
+        }
         if let Some(tab) = spring {
             self.v.tab = tab;
             self.ververs(tab);

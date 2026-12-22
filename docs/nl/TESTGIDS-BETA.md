@@ -19,6 +19,20 @@
 
 ## 2. Wat je vandaag zeker wilt testen
 
+### Sprint 21 · veldpost met vijf testers
+
+Test met fictieve meldingen. Wissel per tester de volgorde van de
+[beta](https://beta.pewpatrol.nl/) en het [klikmodel](https://actiepunten.pewpatrol.nl/veldpost.html).
+Noteer alleen schermbreedte, tijd, aantal verkeerde keuzes en eventuele hulp.
+
+1. Vind een actieve oefenmelding en open de locatie. Doel: vier van vijf binnen tien seconden.
+2. Leg het verschil uit tussen het aantal verbindingen en het aantal spelerposities.
+3. Simuleer in het klikmodel uitval. Is de melding al bevestigd? Alle vijf moeten herkennen dat bevestigen zonder verbinding niet lukt.
+4. Controleer in beta of na kort onderbreken van alleen je eigen internetverbinding een waarschuwing verschijnt en de stand vanzelf herstelt.
+5. Noteer feedback op het testbord zonder persoonsgegevens of beelden van spelers.
+
+### Overige controles
+
 1. **Rollen & rechten (`server_admin` vs `admin`):**
    - Kijk onder ***Instellingen → Rollen & rechten***. Jij hebt op beta de rol **`server_admin`** (volledige toegang).
    - Controleer of *Spelers* de 6 rollen (`server_admin`, `admin`, `marshal`, `team_lead`, `user`, `kijker`) mooi met badges toont.

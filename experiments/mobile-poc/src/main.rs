@@ -1,21 +1,38 @@
 use mobile_poc::*;
 
 fn main() {
-    let qr = parse_koppel_uri("skirmtak://koppel?server=beta.pewpatrol.nl&code=DEMO&kant=Blauw").expect("QR");
-    println!("QR gekoppeld: host={} kant={}", qr.host, qr.kant);
+    let qr = parse_koppel_uri("skirmtak://koppel?server=beta.pewpatrol.nl&code=DEMO&kant=Blauw")
+        .expect("QR");
+    let KoppelInfo::Veld { host, kant, .. } = qr else {
+        return;
+    };
+    println!("QR gelezen: host={host} kant={kant}");
 
-    let mut st = FieldState::new("viper", &qr.kant, "Team Lead");
+    let mut st = FieldState::new("viper", &kant, "Team Lead");
     st.battery_pct = 88;
-    println!("Aanbevolen GPS-interval (bewegend): {} s", st.recommended_gps_interval_s(true));
+    println!(
+        "Aanbevolen GPS-interval (bewegend): {} s",
+        st.recommended_gps_interval_s(true)
+    );
 
-    let cot = build_cot_position("skirm-viper", &st.callsign, &st.team, &st.role, 52.52905, 5.52870, st.status, "2026-12-22T08:00:00Z");
-    st.transport = Transport::Offline;
-    st.send_or_queue(cot);
-    println!("Offline wachtrij: {} item(s)", st.queue.len());
-
+    let cot = build_cot_position(
+        "skirm-viper",
+        &st.callsign,
+        &st.team,
+        &st.role,
+        52.52905,
+        5.52870,
+        st.status,
+        "2026-12-22T08:00:00Z",
+    )
+    .unwrap();
+    let now = cot.time;
+    st.enqueue(cot);
     st.transport = Transport::LoRa;
-    let drained = st.drain_queue();
-    println!("LoRa hersteld -> {} item(s) verstuurd:\n{}", drained.len(), drained[0]);
+    println!(
+        "Simulatie: gereed voor transport, nog niet bevestigd: {:?}",
+        st.pending(now)
+    );
 
     let mut sos = SosHoldGuard::new(1500);
     sos.press(0);

@@ -1,4 +1,9 @@
 pub const T: &[(&str, &str)] = &[
+    ("Meer", "More"),
+    ("Herstellen…", "Reconnecting…"),
+    ("Verbinding herstellen · de getoonde stand kan verouderd zijn.", "Reconnecting · the information shown may be out of date."),
+    ("Locatie verlopen · controleer via een andere route", "Location expired · verify through another channel"),
+    ("Dichtstbij:", "Nearest:"),
     ("VERBINDINGEN", "CONNECTIONS"),
     ("Spelerposities: {}", "Player positions: {}"),
     ("Basis-URL kopiëren", "Copy base URL"),

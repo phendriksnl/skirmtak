@@ -404,6 +404,8 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
         video::spawn(app.clone());
         federatie::spawn(app.clone());
         events::spawn(app.clone());
+        #[cfg(feature = "rhai")]
+        scripts::start(app.clone()).await?;
         mqtt::spawn(app.clone());
         iroh_net::spawn_if_enabled(app.cfg.data_dir.clone(), app.shutdown.subscribe());
         zenoh_bus::spawn_if_enabled(app.mqtt.prefix().to_string(), app.shutdown.subscribe());

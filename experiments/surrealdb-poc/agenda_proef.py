@@ -12,7 +12,7 @@ def query(path, sql):
     result = subprocess.run(
         [os.environ.get("SURREAL_BIN", "surreal"), "sql", "--hide-welcome",
          "--json", "--ns", "proef", "--db", "agenda", "-e", f"surrealkv:{path}"],
-        input=sql + "\n", text=True, capture_output=True, check=True, timeout=30,
+        input=sql + "\n", text=True, capture_output=True, check=True, timeout=30, cwd=path.parent,
     )
     for line in result.stdout.splitlines():
         payload = line.removeprefix("proef/agenda> ").strip()

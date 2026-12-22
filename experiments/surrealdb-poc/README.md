@@ -28,6 +28,27 @@ Een nieuw proces leest na elke stap de vijf gekozen velden terug. Verwachte aant
 doorlopende synchronisatie en herstel na een crash vallen buiten de proef.
 Zie het [actieplan](../../docs/nl/ACTIEPLAN-0.2.md).
 
+## Tweede proef: Rust met een blijvende wachtrij
+
+Vanuit de hoofdrepo met de officiële `surreal` 3.3.0 CLI in PATH of een absoluut
+pad in `SURREAL_BIN`:
+
+```sh
+cargo run --locked -p skirmtak --no-default-features --example agenda_schaduw
+```
+
+De proef maakt tijdelijke SQLite- en SurrealKV-bestanden. SQLite-triggers leggen
+wijzigingen in dezelfde transactie als de fictieve speeldag vast. De verwerker
+verwijdert een opdracht pas na controle van de ontvangen revisie. De verwijderde
+rij blijft in de spiegel als revisie met lege inhoud bestaan. Een herhaalde oudere
+opdracht kan de rij daardoor niet opnieuw invoeren. Getest: rollback, heropenen
+na onderbroken bevestiging, herhaling, afgelasting, verwijderen en omgekeerde
+volgorde. Tot slot exporteert de proef de spiegel, controleert dat een interne
+notitie ontbreekt en importeert de export in een andere lege map. Ook na herstel
+mag de oude revisie de verwijderde speeldag niet terugbrengen.
+Er is één testbron en één verwerker. CLI-opstarttijd per bericht maakt
+dit ongeschikt voor een prestatiemeting. De echte server start geen synchronisatie.
+
 ## Vergelijking met SQLite
 
 | | SQLite (standaard in SkirmTAK) | SurrealDB (PoC) |

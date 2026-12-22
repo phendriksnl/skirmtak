@@ -80,21 +80,39 @@ set_var("doelen_rood",  rood.to_string());
 log("Stand doelen: Blauw " + blauw + " - Rood " + rood);
 ```
 
-## 5. Geplande hooks (voor later)
+## 5. Automatische hooks in de optionele Rhai-build
 
-Deze functienamen zijn gereserveerd in `GET /api/scripts`, nog niet automatisch aangeroepen door de eventbus:
+Plaats per hook één script in `<data_dir>/scripts/` en herstart de server.
+`GET /api/scripts` vermeldt ondersteunde namen in `hooks` en ingelezen bestanden
+in `loaded`. Ingelezen betekent dat de bron beschikbaar is; uitvoeringsfouten
+worden bij de gebeurtenis gelogd. De standaardbuild laat beide lijsten leeg.
+Elke uitvoering krijgt eigen constanten `hook`, `key` en `value` (strings).
 
 | Hook | Bedoeling |
 |---|---|
-| `on_ingest(key, value)` | Wordt aangeroepen zodra een ESP32/UDP/TCP/HTTP `ingest`-bericht binnenkomt. |
-| `on_emergency(ev)` | Wordt aangeroepen bij `911 Alert`, `Ring The Bell`, `medic` of `CEASE FIRE`. |
-| `on_tick(minuten_over)` | Periodieke klok voor ronde-herinneringen (`Nog 5 minuten!`, `ENDEX`). |
+| `on_ingest.rhai` | Nieuwe Wallboard-variabele via `POST /api/ingest/{key}` of de ingest-router. `key` en `value` zijn de invoer. Scriptuitvoer triggert geen nieuwe hook. |
+| `on_emergency.rhai` | CoT-noodbericht zonder privébestemming: `key` = soort, `value` = `active` of `cancel`. Er kan meer dan één bericht per melding zijn. |
+| `on_tick.rhai` | Elke 60 seconden vanaf opstart: `key` = `utc`, `value` = UTC-tijd in RFC 3339. |
+
+Voorbeeld `on_ingest.rhai`:
+
+```rhai
+if key == "vlag_b" {
+    set_var("status_b", "Eigenaar: " + value);
+}
+```
+
+De server verwerkt de hooks achter elkaar buiten de asynchrone netwerkafhandeling.
+Bij een volle rij van 128 opdrachten of een gelijktijdige wijziging kan een
+uitvoering vervallen. Gebruik dit uitsluitend voor aanvullende automatisering.
+De uitvoer van `log()` is bij handmatig draaien beschikbaar in het antwoord.
+Wallboard-variabelen zijn zichtbaar voor ingelogde gebruikers; houd invoer vrij van privégegevens.
 
 ## 6. Veiligheid & grenzen
 
 - **Sandboxed:** geen toegang tot bestanden, shell-commando's, netwerk of omgevingsvariabelen.
 - **CPU-limiet:** `max_operations = 50_000` (oneindige `loop {}` breekt netjes af met een foutmelding).
-- **Alleen voor beheerders (`Admin`).**
+- **Recht:** de script-API vereist `flows_scripts`. De HTTP-ingest gebruikt `Admin`.
 
 ## 7. Rhai vs Flows (EdgeLink)
 

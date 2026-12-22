@@ -432,18 +432,17 @@ impl Db {
 
     // ---------- CoT-geschiedenis ----------
 
-    pub fn insert_cots(&self, rows: &[(crate::cot::Event, Option<String>, String)]) {
+    pub fn insert_cots(&self, rows: &[(crate::cot::Event, Option<String>, String)]) -> rusqlite::Result<()> {
         let mut c = self.c();
-        let Ok(tx) = c.transaction() else { return };
+        let tx = c.transaction()?;
         {
             let mut st = tx
-                .prepare_cached("INSERT INTO cot(uid,type,callsign,sender,lat,lon,time,xml) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)")
-                .unwrap();
+                .prepare_cached("INSERT INTO cot(uid,type,callsign,sender,lat,lon,time,xml) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)")?;
             for (e, sender, xml) in rows {
-                let _ = st.execute(params![e.uid, e.cot_type, e.callsign, sender, e.lat, e.lon, e.time, xml]);
+                st.execute(params![e.uid, e.cot_type, e.callsign, sender, e.lat, e.lon, e.time, xml])?;
             }
         }
-        let _ = tx.commit();
+        tx.commit()
     }
 
     pub fn prune_cots(&self, days: u32) -> usize {

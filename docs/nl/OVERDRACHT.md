@@ -10,7 +10,7 @@
 | **Prod (`app.pewpatrol.nl`)** | **`skirmtak 0.1.13`** (47,3 MB static, **4,60 MB gzipped wasm**, topologiegraaf, zip/kaartpakket-viewers, Live Queries + SurrealQL Query-Builder, spelerprofielen + `/speler`, `/aanvraag` wachtrij, 6-rollen matrix `server_admin` vs `admin`, veldserver koppelen, Mumble admin-console, 13-pagina *Docs*-tab, gepimpte *API-explorer*, **74/74 tests groen**) | `active`, **MQTT/TLS 8883** bevestigd (`TLSv1.3`), `.vorig` bewaard |
 | **Demo (`pewpatrol-demo.barfu.nl`)** | **`skirmtak 0.1.13`** (`demo / demo`, simulatie + mesh + PMR + `/publiek`) | `active` |
 | **Beta (`beta.pewpatrol.nl`, CT 147)** | **`main` (`483566c`, Sprint 19, 75/75 tests groen)**: `/welkom`, opt-in `/team`, `/todo` (testerbord, 8 start-taken), `/avatar` mobiele upload + drag-and-drop, `/api/team/skirms.ics` (iCal), Open Graph op `/publiek`, *Team & Agenda* UI-polish, `Db::mag()` afgedwongen op `aanvragen` / `mumble_admin` / `flows_scripts` / `veld_koppelen`, `--slim` build-optie, Rhai `run_hook()`, **Meshtastic ATAK Plugin `1.1.42`** geüpload | `active`, HTTP `200` |
-| **GitHub `main`** | **`25059d2`** (bevat alles op beta + **Sprint 20**: `docs/nl/MOBIELE-APP.md`, `docs/img/roadmap/mobile-app-ui.svg`, `experiments/mobile-poc/` met 3/3 tests groen) | gepusht |
+| **GitHub `main` bij aanvang Sprint 21** | **`7123cc4`** (inclusief Sprint 20 en overdracht) | zie hieronder voor de ontwikkelbranch |
 | **CoreMP135 (`10.10.10.132:8085`)** | `skirmtak-demo` (23 MB static `armv7`, `--no-default-features`, **11,7 MB RAM**) + `skirmtak-lcd` (`crates/skirmtak-lcd/`, 426 KB static `armv7`, **0,74 MB RAM**) | `active`, **321 / 441 MB RAM vrij**, tabs **STATUS / QR / POORT / INFO** op `/dev/fb1` |
 | **GitHub Releases** | **`v0.1.13`** (`x86_64` 47,3 MB, `aarch64` 44,5 MB, `SHA256SUMS`, **74/74 tests groen**) | `Latest` |
 | **Websites & roadmaps** | `skirmtak.com`, `skirmtak.com/download/`, `roadmap.skirmtak.com`, `pewpatrol.nl`, `roadmap.pewpatrol.nl`, `pewpatrol.nl/evenement.html`, **`hendriks.pm/projecten/skirmtak/`** | HTTP `200`, voorzien van verse live `.webp`-screenshots |
@@ -61,7 +61,9 @@ De [webuitgave](https://actiepunten.pewpatrol.nl/) bevat beide documenten als we
 en het interactieve klikmodel. De generator staat in `pewpatrol/scripts/actiepunten.cjs`.
 De cijfers in het rapport zijn de nulmeting op `7123cc4`. Op `sprint21-veldpost-agenda`
 zijn de vertalingen aangevuld, test- en buildfeatures gelijkgetrokken en de tellingen
-van verbindingen en spelerposities apart benoemd. Dit zijn lokale ontwikkelwijzigingen.
+van verbindingen en spelerposities apart benoemd. **Beta is inmiddels bijgewerkt vanaf de ontwikkelbranch**
+(standaardbuild zonder Rhai); de Sprint 19-regel bovenaan beschrijft de vorige situatie.
+Zie [testresultaten en grenzen](SPRINT21.md) voor de actuele stand.
 
 Lees het [architectuurrapport](ARCHITECTUURRAPPORT-2026-12.md) en het
 [actieplan richting 0.2](ACTIEPLAN-0.2.md) voor de voorgestelde volgorde en releasecriteria.

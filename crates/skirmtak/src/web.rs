@@ -1021,9 +1021,10 @@ async fn delete_token(State(app): State<Arc<App>>, Admin(_): Admin, Path(name): 
 
 // ---------- live ----------
 
-async fn live(State(app): State<Arc<App>>, Auth(u): Auth, ws: WebSocketUpgrade) -> Response {
+async fn live(State(app): State<Arc<App>>, Auth(u): Auth, RawQuery(q): RawQuery, ws: WebSocketUpgrade) -> Response {
     let groups = if u.is_admin() { vec![ALL.to_string()] } else { crate::hub::effective_groups(&u.groups) };
-    ws.on_upgrade(move |s| live_socket(app, s, groups, 0))
+    let snapshot = q.as_deref().is_some_and(|s| s.split('&').any(|p| p == "snapshot=1"));
+    ws.on_upgrade(move |s| live_socket(app, s, groups, None, snapshot))
 }
 
 /// Privacy-vriendelijk aantal: 1..=4 wordt `"<5"`, daarboven afgerond naar een bandbreedte van 5.
@@ -1733,7 +1734,7 @@ async fn public_live(State(app): State<Arc<App>>, ws: WebSocketUpgrade) -> Respo
         return err(StatusCode::NOT_FOUND, "openbaar meekijken staat uit");
     }
     let delay = app.cfg.web.public_delay_s;
-    ws.on_upgrade(move |s| live_socket(app, s, vec![ALL.to_string()], delay))
+    ws.on_upgrade(move |s| live_socket(app, s, vec![ALL.to_string()], Some(delay), false))
 }
 
 /// Openbaar: alleen posities, markers en tekeningen; geen chat, privé of noodmeldingen.
@@ -1744,8 +1745,9 @@ fn public_ok(n: &Notice) -> bool {
     }
 }
 
-async fn live_socket(app: Arc<App>, mut ws: WebSocket, groups: Vec<String>, delay_s: u64) {
-    let public = delay_s > 0;
+async fn live_socket(app: Arc<App>, mut ws: WebSocket, groups: Vec<String>, public_delay: Option<u64>, snapshot: bool) {
+    let public = public_delay.is_some();
+    let delay_s = public_delay.unwrap_or_default();
     let mut rx = app.hub.notices();
     // eerst de huidige stand (openbaar: pas na de vertraging, via de stroom hieronder)
     if !public {
@@ -1757,7 +1759,10 @@ async fn live_socket(app: Arc<App>, mut ws: WebSocket, groups: Vec<String>, dela
         }
         for c in app.hub.clients() {
             let txt = serde_json::to_string(&Notice::Connected { client: c }).unwrap_or_default();
-            let _ = ws.send(Message::Text(txt.into())).await;
+            if ws.send(Message::Text(txt.into())).await.is_err() { return; }
+        }
+        if snapshot && ws.send(Message::Text(skirmtak_api::LIVE_READY.into())).await.is_err() {
+            return;
         }
     }
     let (tx, mut out) = tokio::sync::mpsc::channel::<String>(1024);
@@ -1767,6 +1772,8 @@ async fn live_socket(app: Arc<App>, mut ws: WebSocket, groups: Vec<String>, dela
                 Ok(n) => n,
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(k)) => {
                     tracing::debug!("websocket lagging {k} messages behind");
+                    // De webapp vraagt na verbreken vanzelf een volledige nieuwe stand.
+                    if snapshot { break; }
                     continue;
                 }
                 Err(_) => break,
@@ -1797,8 +1804,13 @@ async fn live_socket(app: Arc<App>, mut ws: WebSocket, groups: Vec<String>, dela
             }
         }
     });
+    let mut heartbeat = tokio::time::interval(std::time::Duration::from_secs(10));
+    heartbeat.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         tokio::select! {
+            _ = heartbeat.tick(), if snapshot => {
+                if ws.send(Message::Text(skirmtak_api::LIVE_HEARTBEAT.into())).await.is_err() { break; }
+            }
             m = out.recv() => {
                 let Some(m) = m else { break };
                 if ws.send(Message::Text(m.into())).await.is_err() { break; }

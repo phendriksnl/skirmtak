@@ -9,6 +9,7 @@ use axum::extract::State;
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::Serialize;
+#[cfg(feature = "iroh")]
 use std::path::Path;
 use std::sync::Arc;
 

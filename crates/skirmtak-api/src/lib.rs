@@ -947,6 +947,10 @@ pub struct ClientInfo {
     pub messages_in: u64,
 }
 
+/// Alleen op /api/live?snapshot=1. De beginstand is pas compleet bij LIVE_READY.
+pub const LIVE_READY: &str = r#"{"kind":"snapshot_ready"}"#;
+pub const LIVE_HEARTBEAT: &str = r#"{"kind":"heartbeat"}"#;
+
 /// Over de WebSocket `/api/live` (en vertraagd over `/api/public/live`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]

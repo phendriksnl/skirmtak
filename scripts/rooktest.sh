@@ -85,5 +85,5 @@ serial=$(curl -sf -b jar http://127.0.0.1:18080/api/certs | python3 -c "import j
 curl -sf -b jar -X POST http://127.0.0.1:18080/api/certs/$serial/revoke >/dev/null && ok "certificaat india ingetrokken"
 ( sa india; sleep 1 ) | timeout 3 openssl s_client -quiet -connect 127.0.0.1:18089 -CAfile $CA -cert india.pem -key india.key >/dev/null 2>&1 || true
 sleep 0.3
-grep -q "geweigerd: onbekend, ingetrokken" server.log && ok "ingetrokken certificaat geweigerd" || fout "ingetrokken certificaat niet geweigerd"
+grep -F "certificate $serial (" server.log | grep -qF 'rejected: unknown, revoked or user inactive' && ok "ingetrokken certificaat geweigerd" || fout "geen weigering voor het ingetrokken testcertificaat in de serverlog"
 echo "alles goed"

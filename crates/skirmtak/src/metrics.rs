@@ -40,6 +40,11 @@ pub fn tekst(app: &App) -> String {
     m("skirmtak_users", "gauge", "Gebruikers", vec![(String::new(), app.db.users().len() as f64)]);
     let cot: i64 = app.db.met(|c| c.query_row("SELECT count(*) FROM cot", [], |r| r.get(0))).unwrap_or(0);
     m("skirmtak_cot_stored", "gauge", "Opgeslagen CoT-berichten (geschiedenis)", vec![(String::new(), cot as f64)]);
+    if let Some(store) = &app.hub.store {
+        m("skirmtak_history_queued", "gauge", "CoT-berichten in de wachtrij, exclusief schrijfbatch", vec![(String::new(), store.queued() as f64)]);
+        m("skirmtak_history_total", "counter", "CoT-historie per verwerkingsstap",
+            store.counters().into_iter().map(|(stage, n)| (format!("{{stage=\"{stage}\"}}"), n as f64)).collect());
+    }
     m("skirmtak_blocked_devices", "gauge", "Geblokkeerde telefoons", vec![(String::new(), crate::blok::lijst(app).len() as f64)]);
     let mesh = app.mesh.status();
     let l = |s: &skirmtak_api::MeshStatus| format!("{{gateway=\"{}\"}}", lbl(&s.name));

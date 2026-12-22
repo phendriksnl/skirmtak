@@ -37,14 +37,36 @@ impl Default for IngestRegel {
 #[derive(Default)]
 pub struct IngestStore {
     vars: Mutex<BTreeMap<String, String>>,
+    #[cfg(feature = "rhai")]
+    pub hooks: std::sync::OnceLock<tokio::sync::mpsc::Sender<crate::scripts::Hook>>,
+    #[cfg(feature = "rhai")]
+    pub loaded: std::sync::OnceLock<Vec<&'static str>>,
 }
 
 impl IngestStore {
     pub fn zet(&self, key: String, val: String) {
         let mut g = self.vars.lock().unwrap();
         if g.len() < 256 || g.contains_key(&key) {
+            #[cfg(feature = "rhai")]
+            if let Some(tx) = self.hooks.get() {
+                crate::scripts::enqueue(tx, ("on_ingest", key.clone(), val.clone()));
+            }
             g.insert(key, val);
         }
+    }
+
+    #[cfg(feature = "rhai")]
+    pub fn commit_script(&self, before: &BTreeMap<String, String>, after: BTreeMap<String, String>) -> Result<(), String> {
+        let mut current = self.vars.lock().unwrap();
+        if *current != *before {
+            return Err("ingest veranderde tijdens de uitvoering".into());
+        }
+        if after.len() > 256 {
+            return Err("maximaal 256 variabelen".into());
+        }
+        // Eén commit onder dezelfde lock. Scriptuitvoer veroorzaakt geen nieuwe hooks.
+        *current = after;
+        Ok(())
     }
 
     pub fn snapshot(&self) -> BTreeMap<String, String> {
