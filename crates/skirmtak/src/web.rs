@@ -1097,6 +1097,10 @@ async fn set_profiel_admin(State(app): State<Arc<App>>, Admin(_a): Admin, Path(u
     }
 }
 
+fn esc(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
+}
+
 /// Mooie responsive HTML-profielkaart voor een speler (`/speler/{username}`), direct te openen vanuit ATAK of de webapp.
 /// Toont alleen wat de speler zelf heeft ingevuld — geen wachtwoorden, geen GPS-coördinaten.
 async fn speler_kaart_html(State(app): State<Arc<App>>, Path(username): Path<String>) -> Response {
@@ -1151,10 +1155,10 @@ h1{{margin:0;font-size:24px}}
 <div class="foot">{} · SkirmTAK Spelerkaart</div>
 </div></body></html>"#,
         esc(&titel),
-        esc(&app.cfg.name),
+        esc(&app.cfg.hostname),
         esc(&titel),
         esc(&user.username),
-        esc(&app.cfg.name),
+        esc(&app.cfg.hostname),
     );
     axum::response::Html(html).into_response()
 }
@@ -1206,7 +1210,7 @@ async fn aanvraag_afwijzen(State(app): State<Arc<App>>, Admin(a): Admin, Path(id
 
 /// Eenvoudig publiek aanvraagformulier (`/aanvraag`) om te delen in Signal/WhatsApp/Discord.
 async fn aanvraag_pagina(State(app): State<Arc<App>>) -> Response {
-    let srv = esc(&app.cfg.name);
+    let srv = esc(&app.cfg.hostname);
     let html = format!(
         r#"<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Account aanvragen · {srv}</title>
