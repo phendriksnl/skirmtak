@@ -3,48 +3,104 @@
 > Stand: **optionele Cargo-feature** (`--features rhai`, puur Rust, MIT OR Apache-2.0).
 
 **[Rhai](https://rhai.rs)** is een lichte, veilige (sandboxed) scripttaal in puur Rust — geen C-code, bouwt
-statisch mee op `x86_64`, `aarch64` én `armv7`, en stopt oneindige loops automatisch (`max_operations = 50_000`).
+statisch mee op `x86_64`, `aarch64` én `armv7` (CoreMP135), en stopt oneindige loops automatisch
+(`max_operations = 50_000`).
 
-## API
+## 1. Gebruiken in de app & via de API
 
-- `GET /api/scripts` (admin): meldt `{ enabled, max_operations, hooks }`.
-- `POST /api/scripts/run` (admin): voert `{ "code": "…" }` sandboxed uit met veilige helpers:
-  - `get_var(key)` — leest een live `ingest`/Wallboard-variabele.
-  - `set_var(key, value)` — zet een live `ingest`/Wallboard-variabele.
-  - `log(msg)` — schrijft een regel naar de uitvoer.
+- **In de webapp (Pro-modus):** ***Instellingen → Scripts (Rhai)*** → code plakken → **`▶ Uitvoeren`**.
+- **Via REST (admin):**
+  - `GET /api/scripts` → `{ "enabled": true|false, "max_operations": 50000, "hooks": [...] }`
+  - `POST /api/scripts/run` met JSON `{ "code": "…" }` → `{ "ok": true, "output": "…" }`
 
-## Voorbeelden
+```sh
+curl -X POST -H 'Authorization: Bearer <TOKEN>' -H 'Content-Type: application/json' \
+  -d '{"code":"set_var(\"test\", \"ok\"); log(get_var(\"test\"));"}' \
+  https://tak.example.org/api/scripts/run
+```
 
-### 1. Capture point → Wallboard-variabele
+## 2. Beschikbare functies (nu al ingebouwd)
+
+| Functie | Beschrijving |
+|---|---|
+| `get_var(key: &str) -> String` | Leest een live `ingest`/Wallboard-variabele (lege string als hij nog niet bestaat). |
+| `set_var(key: &str, value: &str)` | Zet of overschrijft een live `ingest`/Wallboard-variabele (na succesvolle afloop opgeslagen). |
+| `log(msg: &str)` | Voegt een regel toe aan het antwoord (`output`) in de UI/API. |
+
+> **Atomisch gedrag:** mislukt het script (syntaxfout of te veel bewerkingen), dan worden gedeeltelijke
+> `set_var`-aanpassingen **niet** weggeschreven.
+
+## 3. Beschikbare `ingest` / Wallboard-variabelen
+
+Alle sleutels die je met `set_var` (of via `POST /api/ingest/{key}` / UDP/TCP ingest) zet zijn direct zichtbaar
+in `GET /api/ingest/vars` en als `{{sleutel}}` op het **Wallboard**:
+
+- Vaste Wallboard-variabelen: `{{naam}}`, `{{online}}`, `{{blauw}}`, `{{rood}}`, `{{sos}}`, `{{tijd}}`,
+  `{{pmr}}`, `{{mesh}}`, `{{weer}}`, `{{laatste_bericht}}`.
+- Eigen variabelen: bijv. `vlag_a`, `vlag_b`, `score_blauw`, `score_rood`, `ronde_status`, `chrono_laatst`.
+
+## 4. Kant-en-klare voorbeelden (werken nu al!)
+
+### A. Capture point veroverd
 ```rhai
-if get_var("vlag_b") == "Blauw" {
+let eigenaar = get_var("vlag_b");
+if eigenaar == "Blauw" {
     set_var("status_b", "Veroverd door Blauw");
-    log("Doel B is van Blauw!");
+    log("Doel B is in handen van Blauw!");
+} else if eigenaar == "Rood" {
+    set_var("status_b", "Veroverd door Rood");
+    log("Doel B is in handen van Rood!");
+} else {
+    set_var("status_b", "Neutraal");
+    log("Doel B is nog vrij.");
 }
 ```
 
-### 2. SOS / medic-reactie (gepland hook: `on_emergency`)
+### B. Eenvoudige score-teller (string ↔ getal)
 ```rhai
-fn on_emergency(ev) {
-    if ev.kind == "911 Alert" || ev.text.contains("medic") {
-        send_chat("all", "MEDIC nodig bij " + ev.callsign + "!");
-        set_var("laatste_sos", ev.callsign);
-    }
-}
+let ruw = get_var("score_blauw");
+let huidig = if ruw == "" { 0 } else { parse_int(ruw) };
+let nieuw = huidig + 10;
+set_var("score_blauw", nieuw.to_string());
+log("Score Blauw is nu " + nieuw);
 ```
 
-### 3. Ronde-timer (gepland hook: `on_tick`)
+### C. Eenvoudige teller op een eigen lijst / lus
 ```rhai
-fn on_tick(minuten_over) {
-    if minuten_over == 5 {
-        broadcast("Ring The Bell", "Nog 5 minuten speeltijd!");
-    } else if minuten_over == 0 {
-        broadcast("Ring The Bell", "ENDEX — terug naar de safe zone.");
-    }
+let doelen = ["vlag_a", "vlag_b", "vlag_c"];
+let blauw = 0;
+let rood = 0;
+for d in doelen {
+    let v = get_var(d);
+    if v == "Blauw" { blauw += 1; }
+    if v == "Rood"  { rood  += 1; }
 }
+set_var("doelen_blauw", blauw.to_string());
+set_var("doelen_rood",  rood.to_string());
+log("Stand doelen: Blauw " + blauw + " - Rood " + rood);
 ```
 
-## Rhai vs Flows (EdgeLink)
+## 5. Geplande hooks (voor later)
 
-- **Flows:** visueel slepen, ideaal voor HTTP, MQTT, TCP/UDP en timers.
-- **Rhai:** compacte tekstbestandjes (`.rhai`) die een team makkelijk in git zet en uitwisselt.
+Deze functienamen zijn gereserveerd in `GET /api/scripts`, nog niet automatisch aangeroepen door de eventbus:
+
+| Hook | Bedoeling |
+|---|---|
+| `on_ingest(key, value)` | Wordt aangeroepen zodra een ESP32/UDP/TCP/HTTP `ingest`-bericht binnenkomt. |
+| `on_emergency(ev)` | Wordt aangeroepen bij `911 Alert`, `Ring The Bell`, `medic` of `CEASE FIRE`. |
+| `on_tick(minuten_over)` | Periodieke klok voor ronde-herinneringen (`Nog 5 minuten!`, `ENDEX`). |
+
+## 6. Veiligheid & grenzen
+
+- **Sandboxed:** geen toegang tot bestanden, shell-commando's, netwerk of omgevingsvariabelen.
+- **CPU-limiet:** `max_operations = 50_000` (oneindige `loop {}` breekt netjes af met een foutmelding).
+- **Alleen voor beheerders (`Admin`).**
+
+## 7. Rhai vs Flows (EdgeLink)
+
+| | **Rhai (`--features rhai`)** | **Flows (`--features flows`)** |
+|---|---|---|
+| Stijl | Compact `.rhai`-tekstbestand (fijn in git) | Visueel blokjes slepen (Node-RED) |
+| Externe koppelingen | Via `ingest` / API | Direct HTTP, MQTT, TCP/UDP, timers, JS |
+| Grootte | Zeer licht (< 1 MB, puur Rust) | Groter (QuickJS + editor) |
+| ARMv7 / CoreMP135 | Bouwt moeiteloos statisch | Mist voorgegenereerde `rquickjs-sys` armv7-bindings |
