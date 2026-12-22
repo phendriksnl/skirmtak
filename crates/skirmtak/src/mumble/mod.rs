@@ -101,6 +101,8 @@ struct State {
     volgende: u32,
     /// PMR-kanaalnummer → (Mumble-kanaal, bot-sessie)
     pmr: HashMap<u8, (u32, u32)>,
+    /// Mogen Mumble-gebruikers onderling praten in PMR-kanalen zonder fysieke TX-radio?
+    pmr_spreken: bool,
 }
 
 pub struct Mumble {
@@ -153,7 +155,7 @@ impl Mumble {
         for k in cfg.kanalen.iter_mut().filter(|k| *k == "Algemeen") {
             *k = vertaal(en, "Algemeen").to_string();
         }
-        let mut st = State { volgende: 1, ..Default::default() };
+        let mut st = State { volgende: 1, pmr_spreken: cfg.pmr_spreken, ..Default::default() };
         let mut id = 0;
         let mut nieuw = |st: &mut State, parent: Option<u32>, naam: &str, beschrijving: String, toegang: Toegang, positie: i32| {
             let z = matches!(toegang, Toegang::Pmr(c) if Some(c) == zend);
@@ -329,7 +331,7 @@ impl Mumble {
 
     fn user_state(st: &State, id: u32, en: bool) -> Option<UserState> {
         let s = st.sessies.get(&id)?;
-        let pmr = st.kanalen.iter().find(|k| k.id == s.kanaal).is_some_and(|k| matches!(k.toegang, Toegang::Pmr(_)) && !k.zend);
+        let pmr = !st.pmr_spreken && st.kanalen.iter().find(|k| k.id == s.kanaal).is_some_and(|k| matches!(k.toegang, Toegang::Pmr(_)) && !k.zend);
         Some(UserState {
             session: Some(id),
             name: Some(s.naam.clone()),
@@ -589,7 +591,7 @@ impl Mumble {
         let Some(me) = st.sessies.get(&id) else { return };
         let kanaal = me.kanaal;
         let kan = st.kanalen.iter().find(|k| k.id == kanaal);
-        let pmr = kan.is_some_and(|k| matches!(k.toegang, Toegang::Pmr(_)) && !k.zend);
+        let pmr = !st.pmr_spreken && kan.is_some_and(|k| matches!(k.toegang, Toegang::Pmr(_)) && !k.zend);
         let zend = kan.is_some_and(|k| k.zend);
         if me.self_mute || me.kijker || pmr {
             let r = if me.self_mute { "zelf gedempt" } else if me.kijker { "kijker" } else { "PMR-kanaal (alleen luisteren)" };

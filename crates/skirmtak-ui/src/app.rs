@@ -4102,6 +4102,7 @@ impl App {
                     ui.end_row();
                     ui.label(t("PMR-kanalen"));
                     crate::stijl::schakelaar(ui, &mut c.mumble.pmr_kanalen, t("portofoons live meeluisteren (als de PMR-ontvanger aan staat)"));
+                    crate::stijl::schakelaar(ui, &mut c.mumble.pmr_spreken, t("spraak toestaan in PMR-kanalen (anders alleen luisteren)"));
                     ui.end_row();
                     ui.label("PMR-bitrate");
                     ui.add(egui::DragValue::new(&mut c.mumble.pmr_bitrate).range(6000..=64000).speed(500.0).suffix(" bit/s"));

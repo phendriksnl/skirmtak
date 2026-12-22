@@ -737,6 +737,9 @@ pub struct Mumble {
     pub groep_kanalen: bool,
     /// PMR-kanalen als Mumble-kanalen (als de PMR-ontvanger aan staat).
     pub pmr_kanalen: bool,
+    /// Spraak toestaan tussen Mumble-gebruikers in PMR-kanalen (standaard `false`: alleen luisteren).
+    #[serde(default)]
+    pub pmr_spreken: bool,
     /// Bitrate van de PMR-audio in bit/s (Opus).
     pub pmr_bitrate: u32,
     pub max_bandwidth: u32,
@@ -752,6 +755,7 @@ impl Default for Mumble {
             commandopost: true,
             groep_kanalen: true,
             pmr_kanalen: true,
+            pmr_spreken: false,
             pmr_bitrate: 16000,
             max_bandwidth: 72000,
         }
