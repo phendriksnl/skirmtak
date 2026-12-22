@@ -30,6 +30,7 @@ const API_SECTIES: [(ApiSectie, &str); 7] = [
 #[derive(Default)]
 pub(super) struct ApiDocsUi {
     pub sectie: ApiSectie,
+    pub zoek: String,
     pub bezig: Option<String>,
     pub uitkomst: Option<(String, Result<String, String>)>,
 }
@@ -86,8 +87,20 @@ impl App {
         let host = self.status.as_ref().map(|s| s.hostname.clone()).unwrap_or_else(|| "tak.example.org".into());
 
         ui.horizontal_wrapped(|ui| {
-            ui.heading(RichText::new("API").color(p.tekst));
-            ui.label(RichText::new(t("REST · WebSocket · SSE · MQTT · Webhooks · Authorization: Bearer <token>")).small().color(p.zacht));
+            crate::stijl::pagina_kop(
+                ui,
+                egui_phosphor::regular::CODE,
+                "API-explorer",
+                Some(t("REST · WebSocket · SSE · MQTT (TLS 8883) · Webhooks · Authorization: Bearer <token>")),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.small_button(format!("{} {}", egui_phosphor::regular::COPY, &b)).on_hover_text(t("Basis-URL kopiëren")).clicked() {
+                    ui.ctx().copy_text(b.clone());
+                }
+                if self.api_docs.sectie == ApiSectie::Rest {
+                    ui.add(egui::TextEdit::singleline(&mut self.api_docs.zoek).desired_width(190.0).hint_text(t("Filter endpoints…")));
+                }
+            });
         });
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
@@ -198,6 +211,69 @@ impl App {
                             ),
                         );
                     });
+                    ui.add_space(8.0);
+                    let q = self.api_docs.zoek.trim().to_lowercase();
+                    let groepen: &[(&str, Color32, &[(&str, &str, &str, bool)])] = &[
+                        (
+                            "Live Queries & Publiek",
+                            p.groen,
+                            &[
+                                ("GET", "/api/live/queries", "dichtstbijzijnde spelers bij SOS, >5 min stilstand & rollen", true),
+                                ("GET", "/api/public/summary", "privacy-veilige aantallen per team/sector (<5)", true),
+                                ("GET", "/publiek", "publieke HTML-overzichtspagina", false),
+                            ],
+                        ),
+                        (
+                            "Spelers, Profielen & Aanvragen",
+                            p.accent,
+                            &[
+                                ("GET", "/api/me/profiel", "eigen spelerprofiel (avatar, bio, replica)", true),
+                                ("PUT", "/api/me/profiel", "eigen spelerprofiel opslaan", false),
+                                ("GET", "/api/spelerprofielen", "alle spelerprofielen", true),
+                                ("GET", "/speler/{username}", "publieke HTML-spelerkaart (ook voor ATAK)", false),
+                                ("POST", "/api/aanvraag", "publieke account-aanvraag insturen", false),
+                                ("GET", "/api/aanvragen", "admin: openstaande aanvragen", true),
+                                ("POST", "/api/aanvragen/{id}/goedkeuren", "admin: aanvraag omzetten in account", false),
+                            ],
+                        ),
+                        (
+                            "Spraak (Mumble), Bestanden & Rollen",
+                            p.blauw,
+                            &[
+                                ("POST", "/api/mumble/move", "admin: speler naar ander spraakkanaal verplaatsen", false),
+                                ("POST", "/api/mumble/mute", "admin: speler muten/deafen", false),
+                                ("POST", "/api/mumble/kick", "admin: speler uit spraak kicken", false),
+                                ("GET", "/api/files/{hash}/zip", "inhoudslijst van een .zip-bestand (spawn_blocking)", false),
+                                ("POST", "/api/evenement/verbinden", "admin: veldserver koppelen via code of adres", false),
+                                ("GET", "/api/rollen", "rechtenmatrix per rol (6 rollen)", true),
+                                ("PUT", "/api/rollen/{rol}", "admin: rechten voor één rol opslaan", false),
+                                ("GET", "/api/ingest/vars", "alle live ingest / Wallboard-variabelen", true),
+                                ("GET", "/api/scripts", "Rhai-status, limieten & geplande hooks", true),
+                            ],
+                        ),
+                    ];
+                    for (titel, kleur, items) in groepen {
+                        let gefilterd: Vec<_> = items
+                            .iter()
+                            .filter(|(m, pad, descr, _)| {
+                                q.is_empty()
+                                    || m.to_lowercase().contains(&q)
+                                    || pad.to_lowercase().contains(&q)
+                                    || descr.to_lowercase().contains(&q)
+                            })
+                            .collect();
+                        if gefilterd.is_empty() {
+                            continue;
+                        }
+                        crate::stijl::kaartje(ui, Some(*kleur), |ui| {
+                            ui.strong(t(titel));
+                            ui.add_space(4.0);
+                            for (m, pad, descr, kan_get) in gefilterd {
+                                endpoint_rij(ui, p, m, pad, t(descr), &mut draai, *kan_get);
+                            }
+                        });
+                        ui.add_space(6.0);
+                    }
                 }
                 ApiSectie::Live => {
                     crate::stijl::kaartje(ui, Some(Color32::from_rgb(0x6f, 0x42, 0xc1)), |ui| {
