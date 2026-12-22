@@ -54,3 +54,14 @@ Eerlijke opmerkingen:
 1. `zenohd` draait al op de CoreMP135 (met MQTT op `:1883`).
 2. Laat SkirmTAK (of een Flow) topics onder `skirmtak/…` over MQTT spiegelen naar `zenohd`.
 3. Test een demo-veldnode achter 4G met ZeroTier: beheer, wallboard en MQTT blijven zonder poortforwarding werken.
+
+## Ingebouwde puur-Rust alternatieven (side project / later)
+
+Voorkeur voor **alles in één Rust-binary** zonder C++/`nonfree/`-code:
+
+- **`iroh`** (MIT / Apache-2.0, puur Rust): P2P QUIC-verbindingen dwars door 4G/CGNAT zonder poortforwarding, op basis
+  van node-ID's. Ideaal om veld- en teamservers rechtstreeks te koppelen.
+- **`boringtun`** (BSD-3, Cloudflare's **WireGuard** in Rust): lichte ingebouwde VPN-tunnel zonder extern programma.
+- **`libzt` (ZeroTier in Rust porten):** wél haalbaar op Linux/Pi/CoreMP135 als groot side project, maar op een kale
+  ESP32 te zwaar (en je blijft achter ZeroTierOne C++ / `nonfree/` aanlopen). Voor ESP32-props blijft
+  *lokale veldrouter/wifi → SkirmTAK UDP/MQTT-ingest* de beste route.
