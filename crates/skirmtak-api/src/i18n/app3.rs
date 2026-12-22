@@ -42,6 +42,7 @@ pub const T: &[(&str, &str)] = &[
     ("Lijst", "List"),
     ("Online", "Online"),
     ("Offline", "Offline"),
+    ("Delen & pakket", "Share & package"),
     ("SOS-taak bijgewerkt", "SOS task updated"),
     ("SOS-taken mogelijk verouderd", "SOS tasks may be out of date"),
     ("SOS-taken", "SOS tasks"),

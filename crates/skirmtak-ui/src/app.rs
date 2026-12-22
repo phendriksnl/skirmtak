@@ -1886,38 +1886,58 @@ impl App {
 
     fn spelers_tab(&mut self, ui: &mut egui::Ui) {
         let p = crate::stijl::Palet::van(ui);
-        ui.horizontal_wrapped(|ui| {
-            ui.heading(t("Spelers"));
-            if ui.button("⟳").on_hover_text(t("Verversen")).clicked() {
-                self.ververs(Tab::Spelers);
-            }
-            if ui.button(t("➕ Meerdere spelers toevoegen")).clicked() {
-                self.bulk = Some(Players::default());
-            }
-            if ui.button(format!("{} Gast-QR", egui_phosphor::regular::QR_CODE)).on_hover_text(t("QR-uitnodiging voor losse spelers op een speeldag")).clicked() {
-                self.gast_modal = Some(("Blauw".into(), None));
-            }
-            if ui.selectable_label(self.team_bord_open, format!("{} Team-bord", egui_phosphor::regular::COLUMNS)).on_hover_text(t("Sleep spelers tussen Blauw, Rood, Marshal en EHBO")).clicked() {
-                self.team_bord_open = !self.team_bord_open;
-            }
-            if ui.button(format!("{} Aanvraaglink", egui_phosphor::regular::USER_PLUS)).on_hover_text(t("Kopieer publieke link waarop nieuwe spelers een account kunnen aanvragen")).clicked() {
-                let url = format!("{}/aanvraag", self.net.basis);
-                ui.ctx().copy_text(url);
-                self.melden(t("aanvraaglink gekopieerd"), false, ui.ctx());
-            }
-            if ui.button(format!("{} WhatsApp", egui_phosphor::regular::WHATSAPP_LOGO)).on_hover_text(t("Deel het aanvraagformulier via WhatsApp (met preview)")).clicked() {
-                let url = format!("{}/aanvraag", self.net.basis);
-                let wa = format!("https://wa.me/?text={}", format!("Vraag je SkirmTAK-account aan: {url}").replace(' ', "%20"));
-                ui.ctx().open_url(egui::OpenUrl::new_tab(wa));
-            }
-            if ui.button(t("📦 Inschrijfpakket (zonder certificaat)")).on_hover_text(t("Truststore + serverinstellingen; ATAK vraagt zelf gebruikersnaam en wachtwoord")).clicked() {
-                ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/enrollment-package")));
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add(egui::TextEdit::singleline(&mut self.speler_zoek).hint_text(t("Zoek speler…")).desired_width(180.0));
-            });
-        });
+        ui.heading(t("Spelers"));
         ui.label(RichText::new(t("Groepen bepalen wie elkaar ziet: zelfde groep = elkaars posities. * = commandopost (ziet alles). Leeg = __ANON__.")).small().weak());
+        ui.add_space(4.0);
+        let ctx = ui.ctx().clone();
+        fastframe_ui::Toolbar::new()
+            .id_salt("spelers-toolbar")
+            .size(fastframe_ui::Size::Small)
+            .bordered(true)
+            .show(ui, |bar| {
+                if bar.button(fastframe_ui::Button::new("⟳").small()).on_hover_text(t("Verversen")).clicked() {
+                    self.ververs(Tab::Spelers);
+                }
+                if bar.button(fastframe_ui::Button::primary(t("➕ Meerdere spelers toevoegen")).small()).clicked() {
+                    self.bulk = Some(Players::default());
+                }
+                if bar.button(fastframe_ui::Button::new(format!("{} Gast-QR", egui_phosphor::regular::QR_CODE)).small()).on_hover_text(t("QR-uitnodiging voor losse spelers op een speeldag")).clicked() {
+                    self.gast_modal = Some(("Blauw".into(), None));
+                }
+                if bar.button(fastframe_ui::Button::new(format!("{} Team-bord", egui_phosphor::regular::COLUMNS)).small().selected(self.team_bord_open)).on_hover_text(t("Sleep spelers tussen Blauw, Rood, Marshal en EHBO")).clicked() {
+                    self.team_bord_open = !self.team_bord_open;
+                }
+                bar.separator();
+                let trigger = bar.button(fastframe_ui::Button::new(format!("{} {}", egui_phosphor::regular::SHARE_NETWORK, t("Delen & pakket"))).small().chevron());
+                fastframe_ui::Menu::new()
+                    .id(egui::Id::unique("spelers-deel-menu"))
+                    .width(240.0)
+                    .show(&trigger, |menu| {
+                        if menu.add(fastframe_ui::MenuItem::new(format!("{} Aanvraaglink", egui_phosphor::regular::USER_PLUS))).clicked() {
+                            let url = format!("{}/aanvraag", self.net.basis);
+                            ctx.copy_text(url);
+                            self.melden(t("aanvraaglink gekopieerd"), false, &ctx);
+                        }
+                        if menu.add(fastframe_ui::MenuItem::new(format!("{} WhatsApp", egui_phosphor::regular::WHATSAPP_LOGO))).clicked() {
+                            let url = format!("{}/aanvraag", self.net.basis);
+                            let wa = format!("https://wa.me/?text={}", format!("Vraag je SkirmTAK-account aan: {url}").replace(' ', "%20"));
+                            ctx.open_url(egui::OpenUrl::new_tab(wa));
+                        }
+                        menu.separator();
+                        if menu.add(fastframe_ui::MenuItem::new(t("📦 Inschrijfpakket (zonder certificaat)"))).clicked() {
+                            ctx.open_url(egui::OpenUrl::new_tab(self.net.url_token("/api/enrollment-package")));
+                        }
+                    });
+                bar.right(|bar| {
+                    bar.add(
+                        fastframe_ui::Input::search(&mut self.speler_zoek)
+                            .placeholder(t("Zoek speler…"))
+                            .width(200.0)
+                            .small(),
+                    );
+                });
+            });
+        ui.add_space(4.0);
         let open_aanvragen: Vec<_> = self.aanvragen.iter().filter(|a| a["status"].as_str() == Some("open")).cloned().collect();
         if !open_aanvragen.is_empty() && self.me().is_some_and(|u| u.is_admin()) {
             ui.add_space(4.0);
@@ -3670,24 +3690,22 @@ impl App {
         }
         let p = crate::stijl::Palet::van(ui);
         ui.horizontal_wrapped(|ui| {
-            for (idx, lbl) in [
-                (0u8, "Server"),
-                (1, "Poorten & TLS"),
-                (2, "Kaart & Web"),
-                (3, "Radio & Spraak"),
-                (4, "Mesh (LoRa)"),
-                (5, "Koppelingen"),
-                (6, "Scripts (Rhai)"),
-                (7, "Rollen & rechten"),
-            ] {
-                let actief = self.inst_tab == idx;
-                let b = egui::Button::new(RichText::new(t(lbl)).strong().color(if actief { p.accent } else { p.tekst }))
-                    .fill(if actief { p.accent_bg } else { Color32::TRANSPARENT })
-                    .corner_radius(egui::CornerRadius::same(7));
-                if ui.add(b).clicked() {
-                    self.inst_tab = idx;
+                ui.spacing_mut().item_spacing.x = 6.0;
+                for (idx, lbl) in [
+                    (0u8, "Server"),
+                    (1, "Poorten & TLS"),
+                    (2, "Kaart & Web"),
+                    (3, "Radio & Spraak"),
+                    (4, "Mesh (LoRa)"),
+                    (5, "Koppelingen"),
+                    (6, "Scripts (Rhai)"),
+                    (7, "Rollen & rechten"),
+                ] {
+                    let actief = self.inst_tab == idx;
+                    if ui.add(fastframe_ui::Button::new(t(lbl)).small().selected(actief)).clicked() {
+                        self.inst_tab = idx;
+                    }
                 }
-            }
         });
         ui.separator();
         let tab = self.inst_tab;
@@ -4664,65 +4682,56 @@ impl eframe::App for App {
                             for (titel, tabs) in groepen {
                                 sb.group(t(titel), |sb| {
                                     for &tab in *tabs {
-                                        if tab == Tab::Instellingen {
-                                            let actief = self.v.tab == Tab::Instellingen;
-                                            let item = fastframe_ui::SidebarMenuItem::new(format!("{}  {}", tab.icoon(), tab.label()))
-                                                .active(actief)
-                                                .default_open(actief)
-                                                .click_to_open(true);
-                                            let resp = sb.submenu(item, |sb| {
-                                                for (idx, lbl) in [
-                                                    (0u8, "Algemeen"),
-                                                    (1, "Netwerk & poorten"),
-                                                    (2, "Audio & spraak"),
-                                                    (3, "Kaart & weer"),
-                                                    (4, "Mesh (LoRa)"),
-                                                    (5, "Koppelingen"),
-                                                    (6, "Scripts (Rhai)"),
-                                                    (7, "Rollen & rechten"),
-                                                ] {
-                                                    let sub_actief = self.v.tab == Tab::Instellingen && self.inst_tab == idx;
-                                                    if sb.item(fastframe_ui::SidebarMenuItem::new(t(lbl)).active(sub_actief)).clicked() {
-                                                        self.v.tab = Tab::Instellingen;
-                                                        self.inst_tab = idx;
-                                                        self.ververs(Tab::Instellingen);
-                                                    }
-                                                }
-                                            });
-                                            if resp.response.clicked() {
-                                                self.v.tab = Tab::Instellingen;
-                                                self.ververs(Tab::Instellingen);
+                                        let actief = self.v.tab == tab;
+                                        let iconen_kleur = crate::stijl::kleur_iconen(&ctx);
+                                        let icoon_kleur = if iconen_kleur {
+                                            match tab {
+                                                Tab::Overzicht => p.accent,
+                                                Tab::Kaart | Tab::Verbindingen => p.groen,
+                                                Tab::Commandopost => p.rood,
+                                                Tab::Team | Tab::Spelers | Tab::Api => p.blauw,
+                                                Tab::Certificaten | Tab::Mesh => p.geel,
+                                                Tab::Pmr | Tab::Spraak | Tab::Video => p.accent,
+                                                Tab::Flows | Tab::Docs | Tab::Bestanden | Tab::Instellingen | Tab::Account => p.blauw,
                                             }
+                                        } else if actief {
+                                            p.accent
                                         } else {
-                                            let actief = self.v.tab == tab;
-                                            let lbl = if compact {
-                                                tab.icoon().to_string()
-                                            } else {
-                                                format!("{}  {}", tab.icoon(), tab.label())
-                                            };
-                                            let mut item = fastframe_ui::SidebarMenuItem::new(lbl).active(actief);
-                                            if tab == Tab::Commandopost && self.ongelezen > 0 {
-                                                item = item.badge(self.ongelezen);
+                                            p.zacht
+                                        };
+                                        let fg = if actief { p.accent } else { p.tekst };
+                                        let mut job = egui::text::LayoutJob::default();
+                                        let font = egui::FontId::proportional(14.0);
+                                        job.append(tab.icoon(), 0.0, egui::TextFormat { font_id: font.clone(), color: icoon_kleur, ..Default::default() });
+                                        if !compact {
+                                            job.append(&format!("  {}", tab.label()), 0.0, egui::TextFormat { font_id: font, color: fg, ..Default::default() });
+                                        }
+                                        let mut item = fastframe_ui::SidebarMenuItem::new(job).active(actief);
+                                        if tab == Tab::Commandopost && self.ongelezen > 0 {
+                                            item = item.badge(self.ongelezen);
+                                        }
+                                        if sb.item(item).clicked() {
+                                            if tab == Tab::Commandopost {
+                                                self.ongelezen = 0;
                                             }
-                                            if sb.item(item).clicked() {
-                                                if tab == Tab::Commandopost {
-                                                    self.ongelezen = 0;
-                                                }
-                                                self.v.tab = tab;
-                                                self.ververs(tab);
-                                            }
+                                            self.v.tab = tab;
+                                            self.ververs(tab);
                                         }
                                     }
                                 });
                             }
                         });
                         sb.footer(|sb| {
-                            let acc_lbl = if compact {
-                                Tab::Account.icoon().to_string()
-                            } else {
-                                format!("{}  {}", Tab::Account.icoon(), Tab::Account.label())
-                            };
-                            if sb.item(fastframe_ui::SidebarMenuItem::new(acc_lbl).active(self.v.tab == Tab::Account)).clicked() {
+                            let acc_actief = self.v.tab == Tab::Account;
+                            let acc_ik = if crate::stijl::kleur_iconen(&ctx) { p.blauw } else if acc_actief { p.accent } else { p.zacht };
+                            let acc_fg = if acc_actief { p.accent } else { p.tekst };
+                            let mut acc_job = egui::text::LayoutJob::default();
+                            let acc_font = egui::FontId::proportional(14.0);
+                            acc_job.append(Tab::Account.icoon(), 0.0, egui::TextFormat { font_id: acc_font.clone(), color: acc_ik, ..Default::default() });
+                            if !compact {
+                                acc_job.append(&format!("  {}", Tab::Account.label()), 0.0, egui::TextFormat { font_id: acc_font, color: acc_fg, ..Default::default() });
+                            }
+                            if sb.item(fastframe_ui::SidebarMenuItem::new(acc_job).active(acc_actief)).clicked() {
                                 self.v.tab = Tab::Account;
                                 self.ververs(Tab::Account);
                             }
