@@ -4603,37 +4603,65 @@ impl eframe::App for App {
                 self.net.get("/api/sos", move |r| Msg::Sos(nr, r));
             }
             if !self.sos.is_empty() || self.sos_fout || self.sos_bezig {
-                egui::Panel::top("sos_taken").show(ui, |ui| {
-                    let mag = self.live_actueel() && !self.sos_fout && !self.sos_bezig;
-                    if self.sos_bezig { ui.spinner(); }
-                    else if !mag { ui.colored_label(p.rood, t("SOS-taken mogelijk verouderd")); }
-                    egui::CollapsingHeader::new(RichText::new(format!("{} ({})", t("SOS-taken"), self.sos.len())).strong().color(p.rood))
-                        .id_salt("sos_lijst").default_open(true).show(ui, |ui| {
-                        ui.label(t("Afronden stopt het signaal van het toestel niet."));
-                        egui::ScrollArea::vertical().max_height(140.0).show(ui, |ui| {
-                            let leiding = self.me().cloned();
-                            for taak in &self.sos {
-                                ui.strong(format!("#{} · {} · {}", taak.id, taak.naam, taak.soort));
-                                ui.small(&taak.sinds);
-                                ui.horizontal_wrapped(|ui| {
-                                    let (actie, tekst) = if let Some(wie) = &taak.bevestigd {
-                                        ui.label(format!("{}: {wie}", t("Bevestigd door")));
-                                        if !leiding.as_ref().is_some_and(|u| u.is_admin() || u.username == *wie) { return; }
-                                        ("afronden", t("Taak afronden"))
-                                    } else { ("bevestig", t("SOS bevestigen")) };
-                                    if ui.add_enabled(mag, fastframe_ui::Button::primary(tekst).small()).clicked() {
-                                        self.sos_bezig = true;
-                                        self.sos_volgende = nu + 10.0;
-                                        self.sos_nr += 1;
-                                        let nr = self.sos_nr;
-                                        self.net.post(&format!("/api/sos/{}/{actie}",taak.id), serde_json::json!({}), move |r| Msg::SosActie(nr,r));
-                                    }
-                                });
-                                ui.separator();
-                            }
-                        });
+                egui::Area::new(egui::Id::unique("sos_taken_overlay"))
+                    .order(egui::Order::Foreground)
+                    .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-14.0, 50.0))
+                    .show(&ctx, |ui| {
+                        let max_w = (ctx.content_rect().width() - 28.0).clamp(220.0, 340.0);
+                        ui.set_max_width(max_w);
+                        egui::Frame::new()
+                            .fill(p.vlak)
+                            .stroke(egui::Stroke::new(1.5, p.rood.gamma_multiply(0.85)))
+                            .corner_radius(egui::CornerRadius::same(p.radius.saturating_add(2)))
+                            .inner_margin(egui::Margin::symmetric(12, 10))
+                            .shadow(egui::epaint::Shadow {
+                                offset: [0, 6],
+                                blur: 18,
+                                spread: 0,
+                                color: Color32::from_black_alpha(if p.donker { 140 } else { 55 }),
+                            })
+                            .show(ui, |ui| {
+                                let mag = self.live_actueel() && !self.sos_fout && !self.sos_bezig;
+                                if self.sos_bezig {
+                                    ui.spinner();
+                                } else if !mag {
+                                    ui.colored_label(p.rood, t("SOS-taken mogelijk verouderd"));
+                                }
+                                egui::CollapsingHeader::new(RichText::new(format!("{} ({})", t("SOS-taken"), self.sos.len())).strong().color(p.rood))
+                                    .id_salt("sos_lijst")
+                                    .default_open(true)
+                                    .show(ui, |ui| {
+                                        ui.label(RichText::new(t("Afronden stopt het signaal van het toestel niet.")).small().color(p.zacht));
+                                        ui.add_space(4.0);
+                                        egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                                            let leiding = self.me().cloned();
+                                            for taak in &self.sos {
+                                                ui.strong(format!("#{} · {} · {}", taak.id, taak.naam, taak.soort));
+                                                ui.small(&taak.sinds);
+                                                ui.horizontal_wrapped(|ui| {
+                                                    let (actie, tekst) = if let Some(wie) = &taak.bevestigd {
+                                                        ui.label(format!("{}: {wie}", t("Bevestigd door")));
+                                                        if !leiding.as_ref().is_some_and(|u| u.is_admin() || u.username == *wie) {
+                                                            return;
+                                                        }
+                                                        ("afronden", t("Taak afronden"))
+                                                    } else {
+                                                        ("bevestig", t("SOS bevestigen"))
+                                                    };
+                                                    if ui.add_enabled(mag, fastframe_ui::Button::primary(tekst).small()).clicked() {
+                                                        self.sos_bezig = true;
+                                                        self.sos_volgende = nu + 10.0;
+                                                        self.sos_nr += 1;
+                                                        let nr = self.sos_nr;
+                                                        self.net.post(&format!("/api/sos/{}/{actie}", taak.id), serde_json::json!({}), move |r| Msg::SosActie(nr, r));
+                                                    }
+                                                });
+                                                ui.separator();
+                                            }
+                                        });
+                                    });
+                            });
                     });
-                });
             }
         }
         // Navigatie: op smalle schermen de drie hoofdtaken en Meer onderaan.

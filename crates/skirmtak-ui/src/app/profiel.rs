@@ -188,7 +188,6 @@ impl App {
         };
         crate::stijl::kaartje(ui, Some(p.accent), |ui| {
             ui.horizontal(|ui| {
-                avatar_foto(ui, &self.net.basis, &self.mijn_profiel.avatar_url, &titel, &self.mijn_profiel.avatar_kleur, 58.0);
                 ui.vertical(|ui| {
                     ui.label(RichText::new(format!("{} {}", egui_phosphor::regular::IDENTIFICATION_CARD, t("Spelerprofiel & avatar"))).strong().color(p.tekst));
                     ui.label(RichText::new(t("Zichtbaar in de app en op /speler/<callsign> (handig om in ATAK te delen).")).small().color(p.zacht));
