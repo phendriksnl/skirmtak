@@ -11,6 +11,8 @@ mod cot;
 mod db;
 mod events;
 mod federatie;
+#[cfg(feature = "flows")]
+mod flows;
 mod hub;
 mod ideeen;
 mod marti;
@@ -402,7 +404,16 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
             tasks.spawn(serve_https(app.clone(), a.to_string(), tls, marti::enroll_router(app.clone()), false));
         }
         if let Some(a) = enabled(&l.web) {
-            let (a, r) = (a.to_string(), web::router(app.clone()));
+            #[allow(unused_mut)]
+            let mut r = web::router(app.clone());
+            #[cfg(feature = "flows")]
+            match flows::start(app.clone(), tokio_util::sync::CancellationToken::new()).await {
+                Ok(Some(f)) => r = r.merge(f.router),
+                Ok(None) => {}
+                // the TAK server keeps running without flows
+                Err(e) => tracing::error!("flows: not started: {e:#}"),
+            }
+            let a = a.to_string();
             tasks.spawn(async move {
                 let l = TcpListener::bind(&a).await.with_context(|| format!("web {a}"))?;
                 tracing::info!("web app on http://{a}");

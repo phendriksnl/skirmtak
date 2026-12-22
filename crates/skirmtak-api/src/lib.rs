@@ -43,12 +43,31 @@ pub struct Config {
     pub gpsd: Gpsd,
     /// Language of texts the server sends to phones and Mumble (chat, channel names, package names): "en" or "nl".
     pub language: String,
+    /// Built-in flow editor and engine (EdgeLink, Node-RED compatible) at `/flows/`, for admins only.
+    pub flows: Flows,
 }
 
 impl Config {
     /// Outward texts (phones, Mumble) in English? Everything except `"nl"` counts as English.
     pub fn en(&self) -> bool {
         self.language != "nl"
+    }
+}
+
+/// Built-in flows (EdgeLink: Node-RED reimplemented in Rust). Admins build flows in the browser at
+/// `/flows/`; the flows run inside the server and talk to it through the built-in MQTT broker
+/// (or HTTP). See docs/FLOWS.md.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Flows {
+    pub enabled: bool,
+    /// Flows file; empty = `<data_dir>/flows/flows.json`.
+    pub file: String,
+}
+
+impl Default for Flows {
+    fn default() -> Self {
+        Self { enabled: true, file: String::new() }
     }
 }
 
@@ -397,6 +416,7 @@ impl Default for Config {
             welkom: Default::default(),
             gpsd: Gpsd::default(),
             language: "en".into(),
+            flows: Flows::default(),
         }
     }
 }

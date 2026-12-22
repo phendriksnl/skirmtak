@@ -1,6 +1,13 @@
 //! Engelse vertalingen (zie ../mod.rs): ("Nederlands", "English").
 
 pub const T: &[(&str, &str)] = &[
+    // flows
+    ("🔀 Flows", "🔀 Flows"),
+    ("Flows", "Flows"),
+    ("Flows zijn alleen voor beheerders (ze kunnen wachtwoorden bevatten).", "Flows are for admins only (they can contain passwords)."),
+    ("Koppel SkirmTAK aan alles: blokjes slepen, Deploy, en het draait in de server.", "Connect SkirmTAK to anything: drag blocks, Deploy, and it runs inside the server."),
+    ("↗ in een nieuw tabblad", "↗ in a new tab"),
+    ("voorbeelden", "examples"),
     // commandopost
     ("privé", "private"),
     ("iedereen", "everyone"),

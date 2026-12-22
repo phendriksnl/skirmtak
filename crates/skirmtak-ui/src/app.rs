@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::mpsc::{channel, Receiver};
 use walkers::{HttpTiles, Map, MapMemory, Position};
 
+mod flows;
 mod team;
 mod terug;
 mod video;
@@ -33,11 +34,12 @@ pub enum Tab {
     Video,
     Instellingen,
     Api,
+    Flows,
     Account,
 }
 
 impl Tab {
-    const ADMIN: [Tab; 14] = [
+    const ADMIN: [Tab; 15] = [
         Tab::Kaart,
         Tab::Team,
         Tab::Commandopost,
@@ -51,6 +53,7 @@ impl Tab {
         Tab::Video,
         Tab::Instellingen,
         Tab::Api,
+        Tab::Flows,
         Tab::Account,
     ];
     const USER: [Tab; 5] = [Tab::Kaart, Tab::Team, Tab::Spraak, Tab::Video, Tab::Account];
@@ -69,6 +72,7 @@ impl Tab {
             Tab::Video => "🎥 Video",
             Tab::Instellingen => "⚙ Instellingen",
             Tab::Api => "🔑 API",
+            Tab::Flows => "🔀 Flows",
             Tab::Account => "👤 Mijn account",
         })
     }
@@ -234,6 +238,8 @@ pub struct App {
     volume: f32,
     player: Player,
     wachtwoord: (String, String),
+    /// Where the Flows iframe goes this frame (set by the tab).
+    flows_vak: Option<egui::Rect>,
 }
 
 fn web_basis() -> String {
@@ -407,6 +413,7 @@ impl App {
             volume: 1.0,
             player: Player::new(),
             wachtwoord: Default::default(),
+            flows_vak: None,
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -2574,6 +2581,7 @@ impl eframe::App for App {
                 Tab::Spraak => self.spraak_tab(ui),
                 Tab::Instellingen => self.instellingen_tab(ui),
                 Tab::Api => self.api_tab(ui),
+                Tab::Flows => self.flows_tab(ui),
                 Tab::Account => self.account_tab(ui),
             }
         });
@@ -2583,6 +2591,11 @@ impl eframe::App for App {
         self.bulk_venster(&ctx);
         self.vraag_venster(&ctx);
         self.hernoem_venster(&ctx);
+        // an egui window or popup open? Then the iframe (which lies on top of the canvas) must go away.
+        let venster_open = ctx.memory(|m| {
+            m.areas().visible_layer_ids().iter().any(|l| matches!(l.order, egui::Order::Middle | egui::Order::Foreground))
+        });
+        self.flows_iframe(&ctx, venster_open);
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {

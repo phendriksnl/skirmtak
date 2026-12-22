@@ -11,3 +11,6 @@ skirmtak.toml.vorig
 /crates/skirmtak/tests/skirm/
 __pycache__/
 site/public/
+
+# Node-RED editor for the Flows tab: made by scripts/flows-ui.sh
+/crates/skirmtak/flows-ui/

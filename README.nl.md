@@ -108,6 +108,8 @@ het Engels. Nederlandse versies van de docs staan in [`docs/nl/`](docs/nl/).
 | [Federatie](docs/nl/FEDERATIE.md) | veldserver ↔ centrale server |
 | [API](docs/nl/API.md) | REST, events, webhooks, MQTT, Node-RED, Home Assistant |
 | [Team](docs/nl/TEAM.md) | agenda, datumprikker, carpool |
+| [Flows](docs/nl/FLOWS.md) | ingebouwde flow-editor in Node-RED-stijl (proef, branch `flows`) |
+| [Roadmap](https://roadmap.skirmtak.com) | waar SkirmTAK naartoe gaat (Nederlands: [roadmap.pewpatrol.nl](https://roadmap.pewpatrol.nl)) |
 | [Architectuur](docs/nl/ARCHITECTUUR.md) | hoe het in elkaar zit |
 
 ## Bouwen uit de broncode

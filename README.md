@@ -106,6 +106,8 @@ Code comments and some docs are still in Dutch; the web app, the guide and the m
 | [Federation](docs/FEDERATION.md) | field server ↔ central server |
 | [API](docs/API.md) | REST, events, webhooks, MQTT, Node-RED, Home Assistant |
 | [Team](docs/TEAM.md) | calendar, date poll, carpool |
+| [Flows](docs/FLOWS.md) | built-in Node-RED-style flow editor (experimental, branch `flows`) |
+| [Roadmap](https://roadmap.skirmtak.com) | where SkirmTAK is going |
 | [Architecture](docs/ARCHITECTURE.md) | how it fits together |
 
 ## Building from source
