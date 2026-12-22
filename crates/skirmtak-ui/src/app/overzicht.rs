@@ -122,15 +122,7 @@ impl App {
             } else {
                 for c in app.chat.iter().rev().take(6) {
                     let afzender = c.chat_sender.as_deref().or(c.callsign.as_deref()).unwrap_or("?");
-                    let rand = if c.emergency.as_ref().is_some_and(|e| !e.1) {
-                        p.rood
-                    } else if let Some(team) = c.team.as_deref().filter(|t| !t.is_empty()) {
-                        kaart::team_kleur(team)
-                    } else if afzender.eq_ignore_ascii_case("hq") {
-                        p.accent
-                    } else {
-                        p.blauw
-                    };
+                    let rand = app.chat_randkleur(c, p);
                     crate::stijl::kaartje(ui, Some(rand), |ui| {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(afzender).strong().color(p.tekst));

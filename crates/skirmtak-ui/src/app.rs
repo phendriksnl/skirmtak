@@ -1788,6 +1788,27 @@ impl App {
         }
     }
 
+    pub(super) fn chat_randkleur(&self, c: &CotNotice, p: crate::stijl::Palet) -> Color32 {
+        if c.emergency.as_ref().is_some_and(|e| !e.1) {
+            return p.rood;
+        }
+        if let Some(team) = c.team.as_deref().filter(|t| !t.is_empty()) {
+            return kaart::team_kleur(team);
+        }
+        let afz = c.chat_sender.as_deref().or(c.callsign.as_deref()).unwrap_or("");
+        if afz.eq_ignore_ascii_case("hq") || c.sender.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("hq")) {
+            return p.accent;
+        }
+        if !afz.is_empty() {
+            if let Some(u) = self.units.values().find(|u| u.callsign.as_deref().is_some_and(|cs| cs.eq_ignore_ascii_case(afz))) {
+                if let Some(team) = u.team.as_deref().filter(|t| !t.is_empty()) {
+                    return kaart::team_kleur(team);
+                }
+            }
+        }
+        p.blauw
+    }
+
     fn commandopost_tab(&mut self, ui: &mut egui::Ui) {
         let p = crate::stijl::Palet::van(ui);
         let smal = crate::stijl::smal(ui.ctx());
@@ -1836,15 +1857,7 @@ impl App {
                     let kamer = c.chat.as_deref().unwrap_or("");
                     let zelfde = vorige.as_deref() == Some(afzender.as_str());
                     vorige = Some(afzender.clone());
-                    let rand = if c.emergency.as_ref().is_some_and(|e| !e.1) {
-                        p.rood
-                    } else if let Some(team) = c.team.as_deref().filter(|t| !t.is_empty()) {
-                        kaart::team_kleur(team)
-                    } else if afzender.eq_ignore_ascii_case("hq") || c.sender.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("hq")) {
-                        p.accent
-                    } else {
-                        p.blauw
-                    };
+                    let rand = app.chat_randkleur(c, p);
                     crate::stijl::kaartje(ui, Some(rand), |ui| {
                         if !zelfde || c.private {
                             ui.horizontal_wrapped(|ui| {
