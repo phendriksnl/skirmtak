@@ -364,9 +364,11 @@
       Training needs a decent GPU, so it happens once per field at home, not on the field server.</p></div>
     <div class="kaart"><h3>🏛 Association root server (e.g. NABV)</h3><p>A three-tier federation: a national association runs an
       optional root server listing registered fields and events, verifying membership and event sign-ups via an open
-      OIDC/REST API (no passwords stored at fields or teams, and no live GPS tracks sent to the association). Fields link
-      their event servers, teams link their team servers. Details:
-      <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/NABV.md">docs/NABV.md</a>.</p></div>
+      OIDC/REST API (no passwords stored at fields or teams, and no live GPS tracks sent to the association). Inspired by
+      <a href="https://airsoftmap.nl/">airsoftmap.nl</a>: field directory with Outdoor/CQB/rental filters, a "This weekend"
+      open-skirm calendar with <a href="https://open-meteo.com/">Open-Meteo</a> weather per field, big events/tournaments,
+      and one-click team planning with the matching field kit. (Always via open feeds or partnership, never scraping.)
+      Details: <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/NABV.md">docs/NABV.md</a>.</p></div>
     <div class="kaart"><h3>🛰 ZeroTier &amp; Zenoh</h3><p>Optional overlay network and data bus for field nodes and event links.
       ZeroTier keeps servers and nodes behind 4G/CGNAT reachable on fixed addresses (run alongside SkirmTAK; mixed MPL/non-free
       licence). <a href="https://github.com/eclipse-zenoh/zenoh">Zenoh</a> (Apache-2.0 OR EPL-2.0) fits sensor telemetry,
