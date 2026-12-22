@@ -21,6 +21,7 @@ mod team;
 mod terug;
 mod video;
 mod wallboard;
+mod wallboard_builder;
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug, Default)]
 pub enum Tab {
@@ -327,6 +328,8 @@ pub struct App {
     update_info: Option<serde_json::Value>,
     /// Wallboard-carrousel en custom pagina's (vertoon-stijl).
     wb: wallboard::WallboardUi,
+    /// Visuele 16:9 Wallboard-UI-builder (vertoon-stijl).
+    wb_builder: wallboard_builder::BuilderState,
     /// Actieve tab in Instellingen (0..=5).
     inst_tab: u8,
     /// Actieve pagina in de Documentatie-tab.
@@ -533,6 +536,7 @@ impl App {
             weer_gevraagd: false,
             update_info: None,
             wb: Default::default(),
+            wb_builder: Default::default(),
             inst_tab: 0,
             doc_pagina: Default::default(),
         };
@@ -3366,6 +3370,11 @@ impl eframe::App for App {
         }
         let p = crate::stijl::Palet::van_ctx(&ctx);
         let ingelogd = self.me().is_some();
+        if ingelogd && self.wb_builder.open {
+            self.wallboard_builder(ui);
+            crate::stijl::toon_toasts(&ctx, &mut self.toasts);
+            return;
+        }
         if ingelogd && self.wallboard {
             self.wallboard_scherm(ui);
             crate::stijl::toon_toasts(&ctx, &mut self.toasts);

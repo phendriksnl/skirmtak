@@ -21,6 +21,9 @@ impl App {
                 if ui.button(t("📺 Wallboard")).on_hover_text(t("Schermvullende tv-weergave voor de commandopost")).clicked() {
                     self.wallboard = true;
                 }
+                if ui.button(format!("{} Builder", egui_phosphor::regular::SQUARES_FOUR)).on_hover_text(t("Visuele 16:9 Wallboard-builder (slepen en schalen)")).clicked() {
+                    self.wb_builder.open = true;
+                }
             });
         });
         ui.add_space(6.0);
