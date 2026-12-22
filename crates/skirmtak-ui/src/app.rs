@@ -117,6 +117,11 @@ const NAV_GROEPEN_ADMIN: [(&str, &[Tab]); 4] = [
     ("Radio & meer", &[Tab::Pmr, Tab::Mesh, Tab::Spraak, Tab::Video, Tab::Flows]),
     ("Beheer", &[Tab::Instellingen, Tab::Api, Tab::Docs]),
 ];
+const NAV_GROEPEN_BASIS: [(&str, &[Tab]); 3] = [
+    ("Veld", &[Tab::Overzicht, Tab::Kaart, Tab::Commandopost, Tab::Team]),
+    ("Spelers", &[Tab::Spelers]),
+    ("Radio & meer", &[Tab::Spraak, Tab::Video]),
+];
 const NAV_GROEPEN_USER: [(&str, &[Tab]); 2] = [
     ("Veld", &[Tab::Kaart, Tab::Team]),
     ("Radio & meer", &[Tab::Spraak, Tab::Video]),
@@ -136,6 +141,8 @@ struct Voorkeur {
     nav_compact: bool,
     /// "" / "donker", "licht" of "systeem".
     thema: String,
+    /// Eenvoudige weergave (alleen dagelijkse tabs) i.p.v. volledig sysadmin/dev-menu.
+    basis_modus: bool,
 }
 
 pub enum Msg {
@@ -3443,7 +3450,11 @@ impl eframe::App for App {
             } else {
                 let compact = self.v.nav_compact;
                 let breedte = if compact { 52.0 } else { 196.0 };
-                let groepen: &[(&str, &[Tab])] = if self.admin() { &NAV_GROEPEN_ADMIN } else { &NAV_GROEPEN_USER };
+                let groepen: &[(&str, &[Tab])] = if self.admin() {
+                    if self.v.basis_modus { &NAV_GROEPEN_BASIS } else { &NAV_GROEPEN_ADMIN }
+                } else {
+                    &NAV_GROEPEN_USER
+                };
                 egui::Panel::left("nav")
                     .exact_size(breedte)
                     .resizable(false)
@@ -3494,6 +3505,14 @@ impl eframe::App for App {
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                         if ui.small_button(egui_phosphor::regular::CARET_DOUBLE_LEFT).on_hover_text(t("Navigatie inklappen")).clicked() {
                                             self.v.nav_compact = true;
+                                        }
+                                        if self.admin() {
+                                            let lbl = if self.v.basis_modus { "Basis" } else { "Pro" };
+                                            let btn = egui::Button::new(RichText::new(lbl).small().color(if self.v.basis_modus { p.groen } else { p.accent }))
+                                                .fill(if self.v.basis_modus { p.vlak2 } else { p.accent_bg });
+                                            if ui.add(btn).on_hover_text(t("Wissel tussen Basis (eenvoudig) en Pro (alles voor beheer/IT/dev)")).clicked() {
+                                                self.v.basis_modus = !self.v.basis_modus;
+                                            }
                                         }
                                     });
                                 });
