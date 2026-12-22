@@ -14,6 +14,25 @@ pub enum Bron {
     #[default]
     Luchtfoto,
     Kaart,
+    Offline,
+}
+
+/// Offline luchtfoto-tegels uit de bestaande veld-MBTiles op de eigen server (`/tegels/veld/{slug}/{z}/{x}/{y}`).
+pub struct VeldTegels {
+    pub basis: String,
+    pub slug: String,
+}
+
+impl TileSource for VeldTegels {
+    fn tile_url(&self, t: TileId) -> String {
+        format!("{}/tegels/veld/{}/{}/{}/{}", self.basis.trim_end_matches('/'), self.slug, t.zoom, t.x, t.y)
+    }
+    fn attribution(&self) -> Attribution {
+        Attribution { text: t("Offline veldkaart (Kadaster / PDOK)"), url: "https://www.pdok.nl", logo_light: None, logo_dark: None }
+    }
+    fn max_zoom(&self) -> u8 {
+        20
+    }
 }
 
 pub struct Pdok(pub Bron);
@@ -21,7 +40,7 @@ pub struct Pdok(pub Bron);
 impl TileSource for Pdok {
     fn tile_url(&self, t: TileId) -> String {
         match self.0 {
-            Bron::Luchtfoto => format!("https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{}/{}/{}.jpeg", t.zoom, t.x, t.y),
+            Bron::Luchtfoto | Bron::Offline => format!("https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{}/{}/{}.jpeg", t.zoom, t.x, t.y),
             Bron::Kaart => format!("https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{}/{}/{}.png", t.zoom, t.x, t.y),
         }
     }
@@ -30,7 +49,7 @@ impl TileSource for Pdok {
     }
     fn max_zoom(&self) -> u8 {
         match self.0 {
-            Bron::Luchtfoto => 21,
+            Bron::Luchtfoto | Bron::Offline => 21,
             Bron::Kaart => 19,
         }
     }
@@ -104,6 +123,7 @@ pub struct Lagen<'a> {
     pub objecten: &'a [VeldObject],
     pub toon_velden: bool,
     pub toon_sporen: bool,
+    pub toon_heatmap: bool,
     pub nu: String,
     pub tijd: f64,
     pub gekozen: Option<String>,
@@ -207,6 +227,25 @@ impl Plugin for Lagen<'_> {
             }
             kandidaat(pos, &c.uid);
         }
+        // Heatmap (F5): zachte teamkleur-gloed over de gelopen routes in Terugkijken.
+        if self.toon_heatmap {
+            for (uid, sp) in self.sporen {
+                let k = self
+                    .units
+                    .get(uid)
+                    .and_then(|c| c.team.as_deref())
+                    .map(team_kleur)
+                    .unwrap_or_else(|| Color32::from_rgb(242, 165, 65));
+                let gloed_buiten = Color32::from_rgba_unmultiplied(k.r(), k.g(), k.b(), 14);
+                let gloed_kern = Color32::from_rgba_unmultiplied(k.r(), k.g(), k.b(), 28);
+                for q in sp.iter().step_by(2) {
+                    let pos = p(q[1], q[0]);
+                    painter.circle_filled(pos, 22.0, gloed_buiten);
+                    painter.circle_filled(pos, 10.0, gloed_kern);
+                }
+            }
+        }
+
         // spelers (met clustering op lage zoom en SOS-badge)
         if mem.zoom() < 13.0 {
             const CEL: f32 = 40.0;

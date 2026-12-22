@@ -110,6 +110,7 @@ impl App {
                             objecten: &self.veld_objecten,
                             toon_velden: true,
                             toon_sporen: true,
+                            toon_heatmap: false,
                             nu: now_rfc(),
                             tijd: ui.input(|i| i.time),
                             gekozen: None,

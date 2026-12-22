@@ -10,6 +10,10 @@ impl App {
 
         ui.horizontal(|ui| {
             ui.heading(RichText::new(t("Overzicht")).color(p.tekst));
+            if let Some((veld, info)) = &self.weer {
+                ui.label(RichText::new(format!("{}  {info}", egui_phosphor::regular::CLOUD_SUN)).small().color(p.zacht))
+                    .on_hover_text(veld);
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button("⟳").on_hover_text(t("Verversen")).clicked() {
                     self.ververs(Tab::Overzicht);

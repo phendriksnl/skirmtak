@@ -21,6 +21,8 @@ pub struct Terug {
     pub tot: usize,
     pub units: HashMap<String, CotNotice>,
     pub sporen: HashMap<String, Vec<[f64; 2]>>,
+    /// Toon zachte heatmap per team over de luchtfoto (F5).
+    pub heatmap: bool,
 }
 
 pub fn rfc(ms: i64) -> String {
@@ -192,6 +194,8 @@ impl App {
                     for (s, l) in [(1.0, "1×"), (10.0, "10×"), (30.0, "30×"), (120.0, "2 min/s"), (600.0, "10 min/s")] {
                         ui.selectable_value(&mut t.snelheid, s, l);
                     }
+                    ui.separator();
+                    ui.checkbox(&mut t.heatmap, crate::i18n::t("heatmap"));
                     ui.label(RichText::new(klok(t.t)).monospace().strong());
                 });
                 let (b, e) = (t.begin(), t.eind());

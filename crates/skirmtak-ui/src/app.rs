@@ -168,6 +168,8 @@ pub enum Msg {
     Done(String, Res<serde_json::Value>, Option<Tab>),
     /// Antwoord van een live GET-probe in de API-tab.
     ApiProbe(String, Res<serde_json::Value>),
+    /// Open-Meteo actueel weerbericht voor het eerste veld (F10).
+    Weer(String, Res<serde_json::Value>),
 }
 
 enum Live {
@@ -309,6 +311,11 @@ pub struct App {
     cert_sort: (u8, bool),
     eud_sort: (u8, bool),
     bestand_zoek: String,
+    /// Offline luchtfoto-tegels voor het eerste beschikbare veld-MBTiles (F2).
+    offline_tegels: Option<(String, HttpTiles)>,
+    /// Open-Meteo weerbericht: (veldnaam, "11°C · 0 mm · 12 km/u") (F10).
+    weer: Option<(String, String)>,
+    weer_gevraagd: bool,
 }
 
 fn web_basis() -> String {
@@ -506,6 +513,9 @@ impl App {
             cert_sort: (0, true),
             eud_sort: (0, true),
             bestand_zoek: String::new(),
+            offline_tegels: None,
+            weer: None,
+            weer_gevraagd: false,
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -708,6 +718,22 @@ impl App {
                             let _ = self.kaart.set_zoom(f.zoom);
                         }
                     }
+                    if !self.weer_gevraagd {
+                        if let Some(f) = s.fields.first() {
+                            self.weer_gevraagd = true;
+                            let url = format!(
+                                "https://api.open-meteo.com/v1/forecast?latitude={:.5}&longitude={:.5}&current=temperature_2m,precipitation,wind_speed_10m",
+                                f.lat, f.lon
+                            );
+                            let naam = f.name.clone();
+                            let (tx, ctx2) = self.net.inbox();
+                            ehttp::fetch(ehttp::Request::get(url), move |r| {
+                                let res = r.and_then(|resp| resp.json::<serde_json::Value>().map_err(|e| e.to_string()));
+                                let _ = tx.send(Msg::Weer(naam, res));
+                                ctx2.request_repaint();
+                            });
+                        }
+                    }
                     self.status = Some(s);
                     if ingelogd && !self.objecten_gevraagd && self.admin() {
                         self.objecten_gevraagd = true;
@@ -887,6 +913,16 @@ impl App {
                     let res = r.map(|v| serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string()));
                     self.api_docs.uitkomst = Some((pad, res));
                 }
+                Msg::Weer(naam, Ok(v)) => {
+                    if let (Some(temp), Some(rain), Some(wind)) = (
+                        v["current"]["temperature_2m"].as_f64(),
+                        v["current"]["precipitation"].as_f64(),
+                        v["current"]["wind_speed_10m"].as_f64(),
+                    ) {
+                        self.weer = Some((naam, format!("{temp:.0}°C · {rain:.1} mm · {wind:.0} km/u")));
+                    }
+                }
+                Msg::Weer(_, Err(_)) => {}
                 Msg::Team(r) => match r {
                     Ok(t) => self.team = Some(t),
                     Err(e) => self.melden(format!("team: {e}"), true, ctx),
@@ -1061,6 +1097,7 @@ impl App {
             objecten: &self.veld_objecten,
             toon_velden: self.v.velden,
             toon_sporen: self.v.sporen,
+            toon_heatmap: self.terug.as_ref().is_some_and(|t| t.heatmap),
             nu,
             tijd: ui.input(|i| i.time),
             gekozen: self.gekozen.clone(),
@@ -1070,9 +1107,22 @@ impl App {
             rechts: &mut rechts,
         };
         let midden = kaart::positie(52.13, 5.29);
+        let offline_slug = self.kaarten.iter().find(|k| k.luchtfoto.aanwezig).map(|k| k.slug.clone());
+        if let Some(slug) = &offline_slug {
+            if self.offline_tegels.as_ref().is_none_or(|(s, _)| s != slug) {
+                self.offline_tegels = Some((
+                    slug.clone(),
+                    HttpTiles::new(kaart::VeldTegels { basis: self.net.basis.clone(), slug: slug.clone() }, ui.ctx().clone()),
+                ));
+            }
+        }
         let tegels = match self.v.bron {
             Bron::Luchtfoto => &mut self.luchtfoto,
             Bron::Kaart => &mut self.brt,
+            Bron::Offline => match &mut self.offline_tegels {
+                Some((_, t)) => t,
+                None => &mut self.luchtfoto,
+            },
         };
         ui.add(Map::new(Some(tegels), &mut self.kaart, midden).with_plugin(lagen));
         let rect = ui.min_rect();
@@ -1132,6 +1182,9 @@ impl App {
                     ui.horizontal_wrapped(|ui| {
                         ui.selectable_value(&mut self.v.bron, Bron::Luchtfoto, t("luchtfoto"));
                         ui.selectable_value(&mut self.v.bron, Bron::Kaart, t("kaart"));
+                        if offline_slug.is_some() {
+                            ui.selectable_value(&mut self.v.bron, Bron::Offline, t("offline"));
+                        }
                         ui.separator();
                         ui.checkbox(&mut self.v.sporen, t("sporen"));
                         ui.checkbox(&mut self.v.velden, t("airsoftvelden"));
