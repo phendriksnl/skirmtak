@@ -65,6 +65,7 @@ fn user_from_headers(app: &App, headers: &HeaderMap) -> Option<User> {
 }
 
 /// Logged-in user from cookie/header, or `?token=`.
+#[allow(dead_code)]
 pub fn user_for(app: &App, headers: &HeaderMap, query: Option<&str>) -> Option<User> {
     user_from_headers(app, headers).or_else(|| user_from_query(app, query))
 }

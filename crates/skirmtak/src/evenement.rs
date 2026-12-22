@@ -43,6 +43,7 @@ impl Default for KoppelRegel {
 }
 
 /// Soort bericht voor het filteren tussen gekoppelde servers.
+#[allow(dead_code)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EventSoort {
     Veiligheid,
@@ -53,6 +54,7 @@ pub enum EventSoort {
 }
 
 /// Besluit of een bericht van `van` doorgestuurd mag worden naar `naar`.
+#[allow(dead_code)]
 pub fn mag_doorsturen(van: &KoppelRegel, naar: &KoppelRegel, soort: EventSoort) -> bool {
     match soort {
         // Veiligheid (SOS, medic, CEASE FIRE, ENDEX) gaat ALTIJD door.
@@ -211,6 +213,7 @@ async fn verbinden(State(app): State<Arc<App>>, crate::web::Auth(u): crate::web:
 }
 
 /// Eén bericht in de OpenMANET / Deck store-and-forward outbox.
+#[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OutboxBericht {
     pub msg_id: String,
@@ -225,6 +228,7 @@ pub struct OutboxBericht {
 /// 2. `ChatKant` blijft in volgorde, gededupliceerd op `msg_id`.
 /// 3. `MarkerKant` blijft bewaard tot levering.
 /// 4. `Positie` bewaart **alleen de nieuwste** positie per `uid` (geen verouderde backlog).
+#[allow(dead_code)]
 #[derive(Default)]
 pub struct PrioriteitOutbox {
     veiligheid: Vec<OutboxBericht>,
@@ -235,6 +239,7 @@ pub struct PrioriteitOutbox {
     pub max_items: usize,
 }
 
+#[allow(dead_code)]
 impl PrioriteitOutbox {
     pub fn new(max_items: usize) -> Self {
         Self { max_items: max_items.max(16), ..Default::default() }

@@ -20,6 +20,7 @@ pub struct ZenohStatus {
 }
 
 /// Bouw een schone Zenoh key-expression, bijv. `skirmtak/position/viper`.
+#[allow(dead_code)]
 pub fn key_expr(prefix: &str, soort: &str, id: &str) -> String {
     let clean = |s: &str| {
         s.trim()

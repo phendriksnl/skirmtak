@@ -6,6 +6,7 @@
 use crate::cot;
 
 /// `GLOBAL_POSITION_INT` bericht uit een MAVLink v1/v2 frame.
+#[allow(dead_code)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct MavPositie {
     pub sysid: u8,
@@ -16,6 +17,7 @@ pub struct MavPositie {
     pub heading_deg: Option<f64>,
 }
 
+#[allow(dead_code)]
 impl MavPositie {
     /// Bouw een ATAK/SkirmTAK-compatibel CoT XML drone-event (`stale` = +15 s).
     pub fn to_cot(&self, callsign_prefix: &str) -> String {
@@ -45,6 +47,7 @@ impl MavPositie {
 
 /// Decodeer een MAVLink v1 (`0xFE`) of v2 (`0xFD`) `GLOBAL_POSITION_INT` (msgid 33) frame.
 /// Geeft `None` bij ongeldige lengte, ander berichttype of onrealistische coördinaten.
+#[allow(dead_code)]
 pub fn parse_global_position_int(buf: &[u8]) -> Option<MavPositie> {
     if buf.is_empty() {
         return None;
