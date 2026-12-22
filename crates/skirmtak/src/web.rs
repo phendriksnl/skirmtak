@@ -173,6 +173,7 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(crate::evenement::router())
         .merge(crate::gast::router())
         .merge(crate::ingest::router())
+        .merge(crate::iroh_net::router())
         .route("/api/tokens", get(tokens).post(new_token))
         .route("/api/tokens/{name}", delete(delete_token))
         .route("/api/live", get(live))

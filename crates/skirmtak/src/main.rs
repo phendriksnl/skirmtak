@@ -18,6 +18,7 @@ mod flows;
 mod hub;
 mod ideeen;
 mod ingest;
+mod iroh_net;
 mod marti;
 mod mesh;
 mod mqtt;
