@@ -19,6 +19,7 @@ mod flows;
 mod overzicht;
 mod team;
 mod terug;
+mod topologie;
 mod video;
 mod wallboard;
 mod wallboard_builder;
@@ -1426,6 +1427,8 @@ impl App {
             });
         });
         let q = self.verb_zoek.trim().to_lowercase();
+        self.topologie_widget(ui, 230.0);
+        ui.add_space(10.0);
         if !self.federatie.is_empty() {
             ui.add_space(4.0);
             ui.strong(t("🔗 Federatie"));
