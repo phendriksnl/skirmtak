@@ -8,25 +8,33 @@ use super::*;
 pub(super) enum DocPagina {
     #[default]
     Start,
+    RollenAanvraag,
+    ProfielenQuery,
     Cot,
     Mqtt,
     Flows,
+    Rhai,
     Ingest,
     Iroh,
     Protocollen,
     Radio,
+    AiVeld,
     GastPrivacy,
 }
 
-const DOC_PAGINAS: [(DocPagina, &str); 9] = [
+const DOC_PAGINAS: [(DocPagina, &str); 13] = [
     (DocPagina::Start, "Overzicht"),
+    (DocPagina::RollenAanvraag, "Rollen & Aanvragen"),
+    (DocPagina::ProfielenQuery, "Profielen & Query"),
     (DocPagina::Cot, "CoT-types"),
     (DocPagina::Mqtt, "MQTT & Props"),
     (DocPagina::Flows, "Flows"),
+    (DocPagina::Rhai, "Rhai-scripts"),
     (DocPagina::Ingest, "Ingest"),
     (DocPagina::Iroh, "P2P (iroh)"),
     (DocPagina::Protocollen, "Protocollen & Poorten"),
     (DocPagina::Radio, "Radio & LoRa"),
+    (DocPagina::AiVeld, "AI & Veldpakketten"),
     (DocPagina::GastPrivacy, "Gast & Privacy"),
 ];
 
@@ -59,10 +67,12 @@ impl App {
         let p = crate::stijl::Palet::van(ui);
         let host = self.status.as_ref().map(|s| s.hostname.clone()).unwrap_or_else(|| "tak.example.org".into());
 
-        ui.horizontal_wrapped(|ui| {
-            ui.heading(RichText::new(t("Documentatie")).color(p.tekst));
-            ui.label(RichText::new(t("Naslagwerk voor CoT, MQTT, Flows, poorten, radio en privacy.")).small().color(p.zacht));
-        });
+        crate::stijl::pagina_kop(
+            ui,
+            egui_phosphor::regular::BOOK_OPEN,
+            t("Documentatie"),
+            Some(t("Ingebouwd naslagwerk voor rollen, profielen, Live Queries, CoT, MQTT, Flows, Rhai, radio en privacy.")),
+        );
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
             for (pg, naam) in DOC_PAGINAS {
@@ -225,7 +235,62 @@ impl App {
                             tabel_rij(ui, p, "GET /gast/{code}", "Speler kiest zijn callsign en gaat direct door naar /koppel/{code} (QR + zips)");
                             tabel_rij(ui, p, "GET /api/public/summary", "Privacy-vriendelijke tellingen per team/sector ('<5' of afgerond op 5), nooit callsigns");
                             tabel_rij(ui, p, "GET/PUT /api/evenement/regels", "Koppelregels per team & kant (Rood/Blauw): veiligheid altijd door, geen kruisverkeer");
+                            tabel_rij(ui, p, "POST /api/evenement/verbinden", "Teamserver koppelen aan veldserver via skirmtak://koppel?…, CODE@adres of https://veld.nl");
                         });
+                    });
+                }
+                DocPagina::RollenAanvraag => {
+                    crate::stijl::kaartje(ui, Some(p.accent), |ui| {
+                        ui.strong("Rollen & rechten (server_admin vs admin)");
+                        ui.add_space(4.0);
+                        egui::Grid::new("doc-rollen-grid").striped(true).num_columns(2).show(ui, |ui| {
+                            tabel_rij(ui, p, "server_admin", "Volledige servertoegang: TLS, updates, herstart, API-tokens, Flows, Rhai & rollenmatrix");
+                            tabel_rij(ui, p, "admin", "Team- / speeldag-admin: kaart, spelers, aanvragen, gast-QR, Mumble, veldkits & Wallboard");
+                            tabel_rij(ui, p, "marshal", "Spelleiding: hele kaart (*), omroep/ENDEX en Mumble-beheer");
+                            tabel_rij(ui, p, "team_lead", "Teamleider: eigen team, team-omroep en spraak");
+                            tabel_rij(ui, p, "user / kijker", "Speler of alleen-lezen meekijker");
+                        });
+                    });
+                    ui.add_space(6.0);
+                    crate::stijl::kaartje(ui, Some(p.groen), |ui| {
+                        ui.strong("Account aanvragen (/aanvraag)");
+                        ui.label(RichText::new("Deel https://<server>/aanvraag in Signal/WhatsApp/Discord. Nieuwe spelers vullen hun gewenste callsign en team in. Beheerders zien openstaande aanvragen bovenaan in Spelers met 1-klik Goedkeuren (maakt direct het account + kopieert het eenmalige wachtwoord) of Afwijzen.").color(p.tekst));
+                    });
+                }
+                DocPagina::ProfielenQuery => {
+                    crate::stijl::kaartje(ui, Some(p.blauw), |ui| {
+                        ui.strong("Spelerprofielen & avatars");
+                        ui.add_space(4.0);
+                        egui::Grid::new("doc-prof-grid").striped(true).num_columns(2).show(ui, |ui| {
+                            tabel_rij(ui, p, "GET/PUT /api/me/profiel", "Eigen weergavenaam, bio, replica, voorkeursrol, avatar-URL en kleur opslaan");
+                            tabel_rij(ui, p, "GET /api/spelerprofielen", "Overzicht van alle spelerprofielen (naast /api/profielen voor ATAK-apparaatprofielen)");
+                            tabel_rij(ui, p, "GET /speler/{username}", "Publieke, responsive HTML-spelerkaart om te delen in ATAK remarks (geen GPS/wachtwoord)");
+                        });
+                    });
+                    ui.add_space(6.0);
+                    crate::stijl::kaartje(ui, Some(p.groen), |ui| {
+                        ui.strong("Live Queries & SurrealQL Query-Builder");
+                        ui.label(RichText::new("• GET /api/live/queries berekent live de 3 dichtstbijzijnde spelers bij elke SOS (Haversine), >5 min stilstand en tellingen per rol.\n• Overzicht → Query opent de Live Query-Builder: filter live op team, rol, SOS of callsign, spring direct naar de kaart en kopieer de gegenereerde SELECT / LIVE SELECT SurrealQL-query.").color(p.tekst));
+                    });
+                }
+                DocPagina::Rhai => {
+                    crate::stijl::kaartje(ui, Some(p.accent), |ui| {
+                        ui.strong("Rhai-scripts (--features rhai, puur Rust)");
+                        ui.add_space(4.0);
+                        ui.label(RichText::new("Sandboxed spelregels met max_operations = 50_000 (stopt oneindige loops automatisch). Beschikbaar onder Instellingen → Scripts (Rhai) en via GET /api/scripts + POST /api/scripts/run.\n\nIngebouwde functies: get_var(key), set_var(key, value), log(msg). Mislukt een script, dan worden gedeeltelijke set_var-wijzigingen niet opgeslagen.").color(p.tekst));
+                        ui.add_space(6.0);
+                        code_blok(ui, p, "let v = get_var(\"vlag_b\");\nif v == \"Blauw\" {\n    set_var(\"status_b\", \"Veroverd door Blauw\");\n    log(\"Doel B is in handen van Blauw!\");\n}");
+                    });
+                }
+                DocPagina::AiVeld => {
+                    crate::stijl::kaartje(ui, Some(p.groen), |ui| {
+                        ui.strong("Met AI een kaartpakket maken (docs/nl/VELDPAKKET-AI.md)");
+                        ui.label(RichText::new("1. Verzamel PDOK 8 cm-luchtfoto, de geprinte veldkaart en 2–3 vaste GPS-ankerpunten.\n2. Laat een vision-AI-model een GeoJSON FeatureCollection (spawn-blauw, spawn-rood, safezone, object) voorstellen.\n3. Controleer de punten altijd handmatig op de luchtfoto — AI kan 5–15 m afwijken.\n4. Laad in via Bestanden → Kaartpakketten, haal de offline MBTiles binnen en check met 👁 Bekijk.").color(p.tekst));
+                    });
+                    ui.add_space(6.0);
+                    crate::stijl::kaartje(ui, Some(p.zacht), |ui| {
+                        ui.strong("Toekomstmuziek & onderzoeksnotities");
+                        ui.label(RichText::new("• 3D-velden (Gaussian splatting / Brush): alleen vliegen volgens RDW/GoDrone-regels, GPU-training thuis.\n• NoModem ESP32-S3 (docs/nl/NOMODEM-ESP32.md): interessant als receive-only 4G-dekkingsscanner via POST /api/ingest, maar niet om mee te zenden (gelicentieerd LTE-spectrum + AGPL-3.0).").color(p.tekst));
                     });
                 }
             }
