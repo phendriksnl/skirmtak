@@ -7840,6 +7840,7 @@ dependencies = [
  "ewebsock",
  "fastframe-ui",
  "fastframe-ui-editor",
+ "image",
  "js-sys",
  "log 0.4.35",
  "qrcode",

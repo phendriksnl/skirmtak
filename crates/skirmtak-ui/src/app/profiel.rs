@@ -29,6 +29,100 @@ pub fn hex_kleur(hex: &str, fallback: Color32) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
+/// Gecachede avatar-textuurstatus per URL.
+#[derive(Clone)]
+enum AvatarStaat {
+    Laden,
+    Klaar(egui::TextureHandle),
+    Fout,
+}
+
+/// Zet een geladen PNG/JPEG/WebP-afbeelding om in een rond uitgesneden 128×128 RGBA-textuur.
+fn rond_avatar_image(bytes: &[u8]) -> Option<egui::ColorImage> {
+    let img = image::load_from_memory(bytes).ok()?;
+    let (w, h) = (img.width(), img.height());
+    let zijde = w.min(h);
+    if zijde == 0 {
+        return None;
+    }
+    let crop = img.crop_imm((w - zijde) / 2, (h - zijde) / 2, zijde, zijde);
+    let klein = crop.resize_exact(128, 128, image::imageops::FilterType::Triangle).to_rgba8();
+    let mut pixels = klein.into_raw();
+    let c = 63.5f32;
+    let r = 63.0f32;
+    for y in 0..128usize {
+        for x in 0..128usize {
+            let dx = x as f32 - c;
+            let dy = y as f32 - c;
+            let d = (dx * dx + dy * dy).sqrt();
+            let idx = (y * 128 + x) * 4 + 3;
+            if d > r + 0.5 {
+                pixels[idx] = 0;
+            } else if d > r - 0.5 {
+                let a = (r + 0.5 - d).clamp(0.0, 1.0);
+                pixels[idx] = (pixels[idx] as f32 * a) as u8;
+            }
+        }
+    }
+    Some(egui::ColorImage::from_rgba_unmultiplied([128, 128], &pixels))
+}
+
+/// Teken een ronde avatar met echte geüploade foto (indien aanwezig), anders initialen als fallback.
+pub fn avatar_foto(ui: &mut egui::Ui, basis: &str, url: &str, tekst: &str, kleur_hex: &str, diameter: f32) {
+    let url = url.trim();
+    if url.is_empty() {
+        avatar_cirkel(ui, tekst, kleur_hex, diameter);
+        return;
+    }
+    let full_url = if url.starts_with("http://") || url.starts_with("https://") {
+        url.to_string()
+    } else {
+        format!("{basis}{url}")
+    };
+    let cache_id = egui::Id::unique("skirmtak-avatar-cache");
+    let staat = ui.ctx().data(|d| {
+        d.get_temp::<std::collections::HashMap<String, AvatarStaat>>(cache_id)
+            .and_then(|m| m.get(&full_url).cloned())
+    });
+    match staat {
+        Some(AvatarStaat::Klaar(tex)) => {
+            let p = crate::stijl::Palet::van(ui);
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(diameter, diameter), egui::Sense::hover());
+            let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+            ui.painter().image(tex.id(), rect, uv, Color32::WHITE);
+            ui.painter().circle_stroke(rect.center(), diameter * 0.5, egui::Stroke::new(2.0, p.accent));
+        }
+        Some(AvatarStaat::Laden) | Some(AvatarStaat::Fout) => {
+            avatar_cirkel(ui, tekst, kleur_hex, diameter);
+        }
+        None => {
+            ui.ctx().data_mut(|d| {
+                let m = d.get_temp_mut_or_default::<std::collections::HashMap<String, AvatarStaat>>(cache_id);
+                m.insert(full_url.clone(), AvatarStaat::Laden);
+            });
+            let ctx = ui.ctx().clone();
+            let key = full_url.clone();
+            ehttp::fetch(ehttp::Request::get(full_url), move |resp| {
+                let img = resp.ok().filter(|r| r.ok).and_then(|r| rond_avatar_image(&r.bytes));
+                ctx.data_mut(|d| {
+                    let m = d.get_temp_mut_or_default::<std::collections::HashMap<String, AvatarStaat>>(cache_id);
+                    match img {
+                        Some(color_img) => {
+                            let tex = ctx.load_texture(format!("av-{key}"), color_img, egui::TextureOptions::LINEAR);
+                            m.insert(key, AvatarStaat::Klaar(tex));
+                        }
+                        None => {
+                            m.insert(key, AvatarStaat::Fout);
+                        }
+                    }
+                });
+                ctx.request_repaint();
+            });
+            avatar_cirkel(ui, tekst, kleur_hex, diameter);
+        }
+    }
+}
+
 /// Teken een ronde avatar-badge met initialen en rand in de gekozen profielkleur.
 pub fn avatar_cirkel(ui: &mut egui::Ui, tekst: &str, kleur_hex: &str, diameter: f32) {
     let p = crate::stijl::Palet::van(ui);
@@ -71,7 +165,7 @@ impl App {
         };
         crate::stijl::kaartje(ui, Some(p.accent), |ui| {
             ui.horizontal(|ui| {
-                avatar_cirkel(ui, &titel, &self.mijn_profiel.avatar_kleur, 58.0);
+                avatar_foto(ui, &self.net.basis, &self.mijn_profiel.avatar_url, &titel, &self.mijn_profiel.avatar_kleur, 58.0);
                 ui.vertical(|ui| {
                     ui.label(RichText::new(format!("{} {}", egui_phosphor::regular::IDENTIFICATION_CARD, t("Spelerprofiel & avatar"))).strong().color(p.tekst));
                     ui.label(RichText::new(t("Zichtbaar in de app en op /speler/<callsign> (handig om in ATAK te delen).")).small().color(p.zacht));
@@ -172,7 +266,7 @@ impl App {
             .overlay_closable(true)
             .show(ctx, &mut open, |ui| {
                 ui.vertical_centered(|ui| {
-                    avatar_cirkel(ui, &titel, &prof.avatar_kleur, 82.0);
+                    avatar_foto(ui, &self.net.basis, &prof.avatar_url, &titel, &prof.avatar_kleur, 82.0);
                     if !prof.rol_voorkeur.is_empty() {
                         ui.add_space(6.0);
                         crate::stijl::rol_badge(ui, &prof.rol_voorkeur);

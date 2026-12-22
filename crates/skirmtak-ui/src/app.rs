@@ -2141,9 +2141,10 @@ impl App {
                                         );
                                     }
                                     // Gecentreerde avatar in banner
+                                    let av_url = sp.map(|x| x.avatar_url.as_str()).unwrap_or("");
                                     let av_rect = egui::Rect::from_center_size(banner_rect.center(), egui::vec2(52.0, 52.0));
                                     ui.scope_builder(egui::UiBuilder::new().max_rect(av_rect), |ui| {
-                                        profiel::avatar_cirkel(ui, av_naam, av_kleur, 52.0);
+                                        profiel::avatar_foto(ui, &self.net.basis, av_url, av_naam, av_kleur, 52.0);
                                     });
                                     // Inhoud onder banner
                                     egui::Frame::new().inner_margin(egui::Margin::same(10)).show(ui, |ui| {
@@ -2253,7 +2254,8 @@ impl App {
                         };
                         let av_kleur = sp.map(|x| x.avatar_kleur.as_str()).filter(|k| !k.is_empty()).unwrap_or(fallback_kleur);
                         let av_naam = sp.map(|x| x.display.as_str()).filter(|d| !d.is_empty()).unwrap_or(u.username.as_str());
-                        profiel::avatar_cirkel(ui, av_naam, av_kleur, 34.0);
+                        let av_url = sp.map(|x| x.avatar_url.as_str()).unwrap_or("");
+                        profiel::avatar_foto(ui, &self.net.basis, av_url, av_naam, av_kleur, 34.0);
                         crate::stijl::stip(ui, if online { p.groen } else { p.zacht.gamma_multiply(0.45) }, 4.0);
                         ui.label(RichText::new(av_naam).strong().color(if u.active { p.tekst } else { p.zacht }));
                         if av_naam != u.username {
