@@ -4,6 +4,7 @@
 > **Geen geheimen, wachtwoorden of persoonsgegevens.** Nieuwste entry bovenaan.
 
 ## 23-12-2026
+- **Ideeënboom:** `docs/idea-tree.json` → `docs/IDEA-TREE.md` + `site/roadmap/tree/` (roadmap.skirmtak.com/tree/) via `scripts/idea-tree.py`; sectie *The idea tree* op de roadmap; afspraak `idee/<id>`-branches. meshtolk heeft dezelfde boom (meshtolk.barfu.nl/boom/).
 - **Overdracht & Balls & Arrows POC (`d4bb5b3`):** `docs/nl/OVERDRACHT.md` bijgewerkt naar `v0.2.1` / Sprint 37; `docs/nl/BALLS-AND-ARROWS-POC.md` toegevoegd (50 bestaande GeoJSON-objecten, website-overzicht, wintervideo-analyse, POC-plan).
 - **Veldlab-portaal:** alle veldscan- en ATAK-bevindingen (Blood Bounds + Balls & Arrows POC) gebundeld op een besloten portaalsubdomein (lokaal beheerd buiten deze publieke repo).
 - **Sprint 37 (`d3d6429`, `3a89c71`):** opt-in MeshCore Open TAK-gateway (β, alleen posities, `[[meshcore]]`, `MC.<event>.<group>.<key4>`, `/api/meshcore`, **Mesh & LoRa**-paneel, `scripts/meshcore-e2e.sh`). Op beta ingericht in geïsoleerde testgroep `MCTest`; wacht op echte telefoon + companion-radio’s.

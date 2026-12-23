@@ -39,7 +39,7 @@
 <header class="nav"><div class="binnen">
   <a class="logo" href="https://skirmtak.com/">SKIRM<span>TAK</span></a>
   <nav>
-    <a href="#overview" class="hier">Roadmap</a><a href="#flows">Flows</a><a href="#app">Web app</a><a href="#cp">Command post</a><a href="#events">Events</a><a href="#telephony">Telephony</a><a href="#binary">One binary</a><a href="#auth">Login</a>
+    <a href="#overview" class="hier">Roadmap</a><a href="/roadmap/tree/">🌳 Idea tree</a><a href="#flows">Flows</a><a href="#app">Web app</a><a href="#cp">Command post</a><a href="#events">Events</a><a href="#telephony">Telephony</a><a href="#binary">One binary</a><a href="#auth">Login</a>
     <a href="#fieldnode">Field node</a><a href="#radio">Radio</a><a href="#meshtolk">LoRa stack</a><a href="#ai">AI</a><a href="#help">Get involved</a>
   </nav>
   <a class="gh" href="https://github.com/phendriksnl/skirmtak">GitHub ↗</a>
@@ -60,6 +60,8 @@
     <span><span class="stand s-idee">idea</span> worked out on paper</span>
   </div>
 
+  <p class="klein" style="margin-top:14px">Want every direction at once, including choice points and what depends on what?
+    See the <a href="/roadmap/tree/"><b>idea tree</b></a>: 120+ ideas in 12 branches, filterable by status.</p>
   <div class="baan">
     <div class="kolom nu"><h3>Now · 0.1.13</h3>
       <div class="item">Live topology graph &amp; Live Queries<small>Node graph in Connections, nearest-to-SOS badges, SurrealQL Query-Builder (MIT/Apache-2.0)</small></div>
@@ -364,6 +366,20 @@
     MeshCore channels overlap in frequency. Bridging only works for channels whose key the team enters itself, and keys
     never go to the server. Transmit only within the 868 MHz limits (sub-band P: 500 mW ERP, 10 % duty cycle).
     Design and details (Dutch): <a href="https://meshtolk.barfu.nl">meshtolk.barfu.nl</a>.</p>
+</section>
+
+<section id="tree">
+  <h2>The idea tree <span class="stand s-klaar">new</span></h2>
+  <div class="tekst">
+    <p>This roadmap shows what we are building. The <a href="/roadmap/tree/"><b>idea tree</b></a> shows <i>everywhere we could go</i>:
+      twelve branches (core, web app, flows, events, voice, LoRa and mesh, field node, clients, drones, platform, AI, 3D fields),
+      with <b>⑂ choice points</b> such as "phone or Rust gateway?", "SQLite or SurrealDB?" and "which hardware route for meshtolk?".
+      Options we drop stay in the tree, parked with the reason, so nobody has to rediscover why.</p>
+    <p>Every idea says what it <b>requires</b> and what it <b>enables</b>, and links the git branch where the work happened.
+      New explorations get their own <code>idee/&lt;id&gt;</code> branch. The tree is generated from one file,
+      <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/idea-tree.json"><code>docs/idea-tree.json</code></a>; the
+      Markdown version with a mind map is <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/IDEA-TREE.md"><code>docs/IDEA-TREE.md</code></a>.</p>
+  </div>
 </section>
 
 <section id="ai">

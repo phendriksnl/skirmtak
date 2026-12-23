@@ -13,6 +13,9 @@ cp img/*.webp public/img/
 # roadmap (also at roadmap.skirmtak.com): page + images from docs/img
 mkdir -p public/roadmap public/img/roadmap
 cp roadmap/index.html public/roadmap/
+# idea tree (roadmap.skirmtak.com/tree/): regenerated from docs/idea-tree.json, also refreshes docs/IDEA-TREE.md
+(cd .. && python3 scripts/idea-tree.py docs/idea-tree.json --html site/roadmap/tree/index.html --md docs/IDEA-TREE.md --script scripts/idea-tree.py)
+mkdir -p public/roadmap/tree && cp roadmap/tree/index.html public/roadmap/tree/
 cp ../docs/img/roadmap/*.webp ../docs/img/roadmap/*.svg public/img/roadmap/
 for f in lookalike-hand-home.webp concept-vest.webp concept-sketch.webp architecture.svg \
          screen-home.png screen-menu.png screen-pair.png screen-map.png screen-network.png screen-alert.png \

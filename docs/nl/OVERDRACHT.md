@@ -76,6 +76,11 @@ Repo `~/projecten/meshtolk` (privé), ontwerp en uitleg op **https://meshtolk.ba
 4. **Fase 4:** kern + CoT-crate in de SkirmTAK-workspace, `[[meshtolk]]` in `skirmtak.toml`, status in *Mesh & LoRa*, webflasher op skirmtak.com.
 Zie `meshtolk/docs/SKIRMTAK.md` voor de afspraken (UID `MT.<MT|MC|RNS>.<node>`, lus-preventie, geen sleutels op de server).
 
+### Ideeënboom en idee-branches (23-12-2026)
+Alle richtingen staan nu ook als **boom**: bron [`docs/idea-tree.json`](../idea-tree.json) (124 ideeën, 12 takken), gegenereerd met `scripts/idea-tree.py` naar [`docs/IDEA-TREE.md`](../IDEA-TREE.md) (met Mermaid-mindmap) en de interactieve pagina **https://roadmap.skirmtak.com/tree/** (filter op status, zoeken, *vereist* / *maakt mogelijk*, keuzepunten ⑂ met ook de geparkeerde opties). `site/build.sh` genereert hem opnieuw.
+- **Afspraak:** een nieuw idee eerst als knoop in `idea-tree.json`; verken je het in code, dan op een branch **`idee/<id>`** (en `branch` in de knoop). Afgevallen opties niet weggooien maar `geparkeerd` met de reden.
+- Zelfde generator in meshtolk (`scripts/ideeenboom.py`, https://meshtolk.barfu.nl/boom/); houd ze gelijk.
+
 ### Middellang (architectuur & veldproeven)
 1. **Live drie-server / OpenMANET veldproef** (2 teamservers + 1 evenementserver over echt netwerk met 90 s pakketverlies).
 2. **Ingebouwde Simulatie-modus** (geïsoleerd testkanaal voor 30/150/300 gesimuleerde toestellen).
