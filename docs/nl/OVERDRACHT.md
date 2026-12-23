@@ -76,6 +76,7 @@
   3. **DJI Cloud API (MQTT → CoT)** voor Enterprise-drones via onze ingebouwde MQTT/TLS `8883` broker.
   4. **ATAK UAS Tool plugin** (Google Play / TAK.gov) voor consumenten-DJI. *(Alleen vliegen met veldtoestemming en volgens EU/NL-droneregels; zelfbouw/ELRS werkt al via `mavlink.rs` + `SKIRMTAK_MAVLINK_UDP`.)*
 - **Meshtastic preset-gids in *Docs*** (`EU_868`, `TAK` vs `TAK_TRACKER` vs `ROUTER`, `MEDIUM_FAST`) + 1-klik **Vx/Mumble** in verbindingspakket.
+- **[3D-veldscan (Gaussian splatting)](3D-VELDSCAN.md)** (idee 23-12-2026, branch `idee-3d-veldscan`): XGRIDS LCC-scan via SplatTransform/SuperSplat (MIT) omzetten naar een gestreamde viewer `/3d/{veld}` achter de login, georeferentie op PDOK/AHN, orthofoto-MBTiles voor ATAK, 3D-replay en briefing. AI-herstel van gaten alleen als losse, gemarkeerde proef. Eerst toestemming en originele export van de maker; nieuwe scan in het voorjaar.
 - **Reticulum / LXMF:** eerst licentievoorwaarden en radioregels beoordelen vóór enige integratie.
 - **Flows / EdgeLinkd-fork** verder afronden (`github.com/phendriksnl/edgelinkd`, branch `skirmtak`).
 
