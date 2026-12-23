@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Ideeënboom: één JSON-bestand → interactieve HTML-pagina + Markdown (met Mermaid-mindmap).
 
-Gedeeld tussen meshtolk (scripts/ideeenboom.py) en SkirmTAK (scripts/idea-tree.py); houd ze gelijk.
-Alleen de standaardbibliotheek.
+Eén script voor alle bomen: dit bestand in SkirmTAK is de enige versie (meshtolk en het airsoft-overzicht roepen het
+aan). Alleen de standaardbibliotheek.
 
     python3 scripts/ideeenboom.py docs/ideeenboom.json --html site/boom/index.html --md docs/IDEEENBOOM.md
 
@@ -12,6 +12,9 @@ JSON-vorm:
   "terug": {"href": "/", "tekst": "..."} (optioneel), "css": "/style.css" (optioneel, extra stylesheet),
   "takken": [ knoop, ... ]
 }
+Samenvoegen: een bron met "bronnen": [{"pad": "../skirmtak/docs/idea-tree.json", "prefix": "st", "titel": "…",
+"status": "…", "tekst": "…", "doc": "…"}, …] hangt elke boom als eigen tak in. Ids krijgen "<prefix>-" ervoor;
+"extra_vereist": {"mt-st-gateway": ["st-meshcore"]} legt verbanden tussen projecten.
 knoop = {
   "id": "uniek-kort", "titel": "...", "status": "klaar|test|bezig|volgende|idee|onderzoek|geparkeerd",
   "soort": "keuze" (optioneel: een splitsing; de kinderen zijn de opties),
@@ -68,6 +71,34 @@ LABELS = {
 }
 
 
+def laad(pad):
+    data = json.load(open(pad, encoding="utf-8"))
+    if "bronnen" not in data:
+        return data
+    takken = []
+    for b in data["bronnen"]:
+        sub = laad(os.path.join(os.path.dirname(pad), b["pad"]))
+        pre, repo = b["prefix"], sub.get("repo")
+
+        def herschrijf(k, pre=pre, repo=repo):
+            k = dict(k)
+            k["id"] = f"{pre}-{k['id']}"
+            k["vereist"] = [f"{pre}-{v}" for v in k.get("vereist", [])]
+            k.setdefault("_repo", repo)
+            k["kinderen"] = [herschrijf(c) for c in k.get("kinderen", [])]
+            return k
+
+        takken.append({"id": pre, "titel": b.get("titel", sub["titel"]), "status": b.get("status", "test"),
+                       "tekst": b.get("tekst", sub.get("intro", "")), "_repo": repo,
+                       **({"doc": b["doc"]} if b.get("doc") else {}),
+                       "kinderen": [herschrijf(k) for k in sub["takken"]]})
+    data["takken"] = takken + data.get("takken", [])
+    extra = data.get("extra_vereist", {})
+    for k, _, _ in alle_knopen(data["takken"]):
+        k["vereist"] = k.get("vereist", []) + [v for v in extra.get(k["id"], []) if v not in k.get("vereist", [])]
+    return data
+
+
 def alle_knopen(takken, ouder=None, diepte=0):
     for k in takken:
         yield k, ouder, diepte
@@ -118,12 +149,13 @@ def html_pagina(data, ids, bron, script):
         badge = f'<span class="st st-{s}">{e(L["status"][s])}</span>'
         keuze = f'<span class="keuze" title="{e(L["keuze"])}">⑂</span>' if k.get("soort") == "keuze" else ""
         meta = []
+        krepo = k.get("_repo", repo)
         if k.get("branch"):
             b = k["branch"]
-            href = f"{repo}/tree/{b}" if repo else None
+            href = f"{krepo}/tree/{b}" if krepo else None
             meta.append(f'<a class="chip br" href="{e(href)}">⎇ {e(b)}</a>' if href else f'<span class="chip br">⎇ {e(b)}</span>')
         if k.get("doc"):
-            meta.append(f'<a class="chip" href="{e(link(k["doc"], repo))}">📄 {e(L["doc"])}</a>')
+            meta.append(f'<a class="chip" href="{e(link(k["doc"], krepo))}">📄 {e(L["doc"])}</a>')
         for v in k.get("vereist", []):
             meta.append(f'<a class="chip ver" href="#{e(v)}" data-naar="{e(v)}">← {e(L["vereist"])}: {e(ids[v]["titel"])}</a>')
         for m in maakt[k["id"]]:
@@ -293,12 +325,19 @@ def markdown(data, ids, bron, script, md_map="."):
     def rij(k, diepte):
         keuze = "⑂ " if k.get("soort") == "keuze" else ""
         extra = []
+        krepo = k.get("_repo", repo)
         if k.get("branch"):
             b = k["branch"]
-            extra.append(f"[`{b}`]({repo}/tree/{b})" if repo else f"`{b}`")
+            extra.append(f"[`{b}`]({krepo}/tree/{b})" if krepo else f"`{b}`")
         if k.get("doc"):
             d = k["doc"]
-            extra.append(f"[{L['doc']}]({d if d.startswith(('http', '/')) else os.path.relpath(d, md_map)})")
+            if d.startswith(("http", "/")):
+                doel = d
+            elif "_repo" in k:
+                doel = f"{k['_repo']}/blob/main/{d}"
+            else:
+                doel = os.path.relpath(d, md_map)
+            extra.append(f"[{L['doc']}]({doel})")
         if k.get("vereist"):
             extra.append(f"{L['vereist']}: " + ", ".join(ids[v]["titel"] for v in k["vereist"]))
         tekst = f" — {k['tekst']}" if k.get("tekst") else ""
@@ -326,7 +365,7 @@ def main():
     ap.add_argument("--md")
     ap.add_argument("--script", default=sys.argv[0])
     a = ap.parse_args()
-    data = json.load(open(a.bron, encoding="utf-8"))
+    data = laad(a.bron)
     ids = controleer(data)
     if a.html:
         open(a.html, "w", encoding="utf-8").write(html_pagina(data, ids, a.bron, a.script))
