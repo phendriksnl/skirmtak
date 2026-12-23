@@ -55,7 +55,7 @@
 6. **Volledige `vertoon`-editor integratie** (`vertoon-model` + `vertoon-editor`, MIT) voor rijkere Wallboard-slides en meerschermbeheer.
 
 ### MeshCore Open TAK (goedgekeurd 23-12-2026, zie [MESHCORE-OPEN-TAK.md](MESHCORE-OPEN-TAK.md))
-1. **Sprint 37 — gateway, verbindingspakket en positieweergave** *(actief, branch `sprint37-meshcore`)*: opt-in TLS-gatewayaccount per team, afzonderlijke spelers `MC.<evenement>.<groep>.<key4>`, strenge invoercontrole, alleen naar de eigen groep, status in **Mesh & LoRa** en op de beheerderskaart. Lokaal getest (unit + `scripts/meshcore-e2e.sh`); nog niet uitgerold. Volgende stap: beta-proef met aparte testgroep, eigen certificaat en echte telefoon + companion.
+1. **Sprint 37 — gateway, verbindingspakket en positieweergave** *(actief, branch `sprint37-meshcore`)*: opt-in TLS-gatewayaccount per team, afzonderlijke spelers `MC.<evenement>.<groep>.<key4>`, strenge invoercontrole, alleen naar de eigen groep, status in **Mesh & LoRa** en op de beheerderskaart. Lokaal getest (unit + `scripts/meshcore-e2e.sh`) en op **beta** uitgerold met testgroep `MCTest` (synthetische positie end-to-end geslaagd). Volgende stap: echte Android-telefoon + companion-radio’s.
 2. **Sprint 38 — teamchat, SOS, rollen en kaartmarkeringen:** één pin met wijzigen/verwijderen, oefen-SOS met annulering (geen dubbele SOS-taken), daarna beperkte teamchat. Pas na geslaagde Sprint 37-veldproef.
 3. **Sprint 39 — offline veldproef, MediaMesh-onderzoek, eventueel zelfstandige Rust-gateway** (USB/TCP-companion op de veldserver), alleen als de telefoon als gateway onvoldoende blijkt.
 
