@@ -40,7 +40,7 @@
   <a class="logo" href="https://skirmtak.com/">SKIRM<span>TAK</span></a>
   <nav>
     <a href="#overview" class="hier">Roadmap</a><a href="#flows">Flows</a><a href="#app">Web app</a><a href="#cp">Command post</a><a href="#events">Events</a><a href="#telephony">Telephony</a><a href="#binary">One binary</a><a href="#auth">Login</a>
-    <a href="#fieldnode">Field node</a><a href="#radio">Radio</a><a href="#ai">AI</a><a href="#help">Get involved</a>
+    <a href="#fieldnode">Field node</a><a href="#radio">Radio</a><a href="#meshtolk">LoRa stack</a><a href="#ai">AI</a><a href="#help">Get involved</a>
   </nav>
   <a class="gh" href="https://github.com/phendriksnl/skirmtak">GitHub ↗</a>
 </div></header>
@@ -82,6 +82,7 @@
     <div class="kolom later"><h3>Later · 0.3+</h3>
       <a class="item" href="#fieldnode">Field node image<small>Pi 5 first, then Flipper One–class</small></a>
       <a class="item" href="#radio">Own radio in Mumble with PTT<small>USB audio + Kenwood plug</small></a>
+      <a class="item" href="#meshtolk">meshtolk: one LoRa stack for all meshes<small>side project · Meshtastic + MeshCore + Reticulum → CoT, own firmware later</small></a>
       <a class="item" href="#flows">SkirmTAK nodes + example flows<small>siren, scoreboard, geofence</small></a>
       <a class="item" href="#cp">Replay heatmap, guest accounts<small>field map editor, public map</small></a>
       <a class="item" href="#auth">LDAP and single sign-on<small>club accounts, OIDC, groups → teams</small></a>
@@ -339,6 +340,30 @@
     <figure class="scherm"><img src="/img/roadmap/screen-radio.png" alt="PMR446 screen with 16 channels" loading="lazy" width="768" height="432"><figcaption>PMR446 on the field node screen.</figcaption></figure>
     <figure class="scherm"><img src="/img/roadmap/screen-link.png" alt="Radio link screen via USB audio" loading="lazy" width="768" height="432"><figcaption>Radio link: USB audio, levels, PTT, bridge to Mumble.</figcaption></figure>
   </div>
+</section>
+
+<section id="meshtolk">
+  <h2>meshtolk: one LoRa stack for every mesh <span class="stand s-test">side project · phase 0 done</span></h2>
+  <div class="tekst">
+    <p>On a field you will soon find three kinds of LoRa radios that cannot understand each other: <b>Meshtastic</b>
+      (TAK server built into the app), <b>MeshCore</b> (MeshCore Open TAK, which SkirmTAK supports since Sprint 37) and
+      <b>Reticulum/LXMF</b>. They all use the same 250 kHz of the 868 MHz band. <b>meshtolk</b> ("tolk" is Dutch for
+      interpreter) is a Rust side project that understands all three and turns position, SOS and hit/respawn into CoT
+      for ATAK and SkirmTAK. It is inspired by browser-flashed custom radio firmware like OpenUV5R.</p>
+    <p>It grows in steps, and each step can move into SkirmTAK without a rewrite, because the licences match (MIT/Apache-2.0).
+      A future Meshtastic adapter will be a separate GPL-3.0 crate and stays out of the main build.</p>
+  </div>
+  <div class="raster">
+    <div class="kaart"><h3>0 · Core <span class="stand s-klaar">done</span></h3><p>Shared message model, 12-byte compact position, LoRa airtime, duty-cycle budget with reserve for SOS, de-duplication across protocols, bridge rules (positions first, never back to the source) and CoT conversion. The core is <code>no_std</code> and builds for the nRF52840.</p></div>
+    <div class="kaart"><h3>1 · MeshCore gateway <span class="stand s-idee">next</span></h3><p>A standalone Rust gateway next to the field server: MeshCore companion radio over USB/TCP → CoT over TLS. This is the Sprint 39 option, if a phone as the gateway is not enough.</p></div>
+    <div class="kaart"><h3>2 · More meshes <span class="stand s-idee">idea</span></h3><p>Meshtastic through a companion radio, Reticulum through Reticulum-rs and an RNode (after a licence review). Positions bridged between meshes.</p></div>
+    <div class="kaart"><h3>3 · Own firmware <span class="stand s-idee">idea</span></h3><p>Embassy on nRF52840 + SX1262 (Heltec T114, RAK4631, T1000-E), later ESP32-S3. Hit/respawn and SOS buttons; later two radios in one node, because one LoRa chip can only listen to one channel at a time.</p></div>
+    <div class="kaart"><h3>4 · Into SkirmTAK <span class="stand s-idee">idea</span></h3><p>Core and CoT crates in the workspace, <code>[[meshtolk]]</code> in the config, status under <i>Mesh &amp; LoRa</i>, and a <b>web flasher</b> on skirmtak.com that puts the team preset into a node from the browser.</p></div>
+  </div>
+  <p class="klein">Honest notes: real simultaneous use of several protocols needs two radios, because the default Meshtastic and
+    MeshCore channels overlap in frequency. Bridging only works for channels whose key the team enters itself, and keys
+    never go to the server. Transmit only within the 868 MHz limits (sub-band P: 500 mW ERP, 10 % duty cycle).
+    Design and details (Dutch): <a href="https://meshtolk.barfu.nl">meshtolk.barfu.nl</a>.</p>
 </section>
 
 <section id="ai">

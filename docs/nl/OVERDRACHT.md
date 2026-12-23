@@ -57,7 +57,15 @@
 ### MeshCore Open TAK (goedgekeurd 23-12-2026, zie [MESHCORE-OPEN-TAK.md](MESHCORE-OPEN-TAK.md))
 1. **Sprint 37 — gateway, verbindingspakket en positieweergave** *(actief, branch `sprint37-meshcore`)*: opt-in TLS-gatewayaccount per team, afzonderlijke spelers `MC.<evenement>.<groep>.<key4>`, strenge invoercontrole, alleen naar de eigen groep, status in **Mesh & LoRa** en op de beheerderskaart. Lokaal getest (unit + `scripts/meshcore-e2e.sh`) en op **beta** uitgerold met testgroep `MCTest` (synthetische positie end-to-end geslaagd). Volgende stap: echte Android-telefoon + companion-radio’s.
 2. **Sprint 38 — teamchat, SOS, rollen en kaartmarkeringen:** één pin met wijzigen/verwijderen, oefen-SOS met annulering (geen dubbele SOS-taken), daarna beperkte teamchat. Pas na geslaagde Sprint 37-veldproef.
-3. **Sprint 39 — offline veldproef, MediaMesh-onderzoek, eventueel zelfstandige Rust-gateway** (USB/TCP-companion op de veldserver), alleen als de telefoon als gateway onvoldoende blijkt.
+3. **Sprint 39 — offline veldproef, MediaMesh-onderzoek, eventueel zelfstandige Rust-gateway** (USB/TCP-companion op de veldserver), alleen als de telefoon als gateway onvoldoende blijkt. Die gateway wordt fase 1 van het zijproject **meshtolk** (zie hieronder).
+
+### meshtolk — zijproject gecombineerde LoRa-stack (gestart 23-12-2026)
+Repo `~/projecten/meshtolk` (privé), ontwerp en uitleg op **https://meshtolk.barfu.nl**. Eén Rust-stack, later eigen firmware, die Meshtastic, MeshCore en Reticulum verstaat en positie/SOS/LifeState als CoT aan SkirmTAK geeft. Licentie MIT/Apache zoals SkirmTAK; een Meshtastic-adapter wordt een aparte GPL-3.0-crate.
+1. **Fase 0 (klaar):** `meshtolk-kern` (`no_std`, bouwt voor nRF52840): berichtmodel, compacte positie van 12 bytes (gelijk aan `veld-proto` van veldsysteem), LoRa-zendtijd, duty-cycle-budget, ontdubbelen, brugregels; `meshtolk-cot`; `meshtolk-poort sim` stuurt nepspelers als CoT naar een TAK-server (handig om de kaart met veel meshspelers te testen op beta).
+2. **Fase 1 = kandidaat voor Sprint 39 (zelfstandige Rust-gateway):** MeshCore-companion over USB/TCP → CoT via TLS, met dezelfde gatewayregels als Sprint 37.
+3. **Fase 2-3:** Meshtastic (companion) en Reticulum (`Reticulum-rs`, eerst licentiecheck), daarna eigen firmware (Embassy, nRF52840 + SX1262; later twee radio's per node).
+4. **Fase 4:** kern + CoT-crate in de SkirmTAK-workspace, `[[meshtolk]]` in `skirmtak.toml`, status in *Mesh & LoRa*, webflasher op skirmtak.com.
+Zie `meshtolk/docs/SKIRMTAK.md` voor de afspraken (UID `MT.<MT|MC|RNS>.<node>`, lus-preventie, geen sleutels op de server).
 
 ### Middellang (architectuur & veldproeven)
 1. **Live drie-server / OpenMANET veldproef** (2 teamservers + 1 evenementserver over echt netwerk met 90 s pakketverlies).
