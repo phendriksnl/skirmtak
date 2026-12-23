@@ -31,10 +31,10 @@ done
 
 if [ "$bouw" = 1 ]; then
 	echo "-- bouwen uit $(pwd) ($(git rev-parse --abbrev-ref HEAD) $(git rev-parse --short HEAD)); log /tmp/skirmtak-ian-build.log"
-	[ -f crates/skirmtak/flows-ui/ui_static.tar.zst ] || cp -a ~/projecten/skirmtak/crates/skirmtak/flows-ui crates/skirmtak/ 2>/dev/null || true
-	/nix/var/nix/profiles/default/bin/nix --extra-experimental-features 'nix-command flakes' \
-		shell nixpkgs#wasm-bindgen-cli_0_2_129 -c scripts/build.sh --snel >/tmp/skirmtak-ian-build.log 2>&1 ||
-		{ tail -40 /tmp/skirmtak-ian-build.log; exit 1; }
+	[ -f crates/skirmtak/flows-ui/ui_static.tar.zst ] || { echo "crates/skirmtak/flows-ui/ui_static.tar.zst ontbreekt (vraag Patrick)" >&2; exit 1; }
+	if command -v wasm-bindgen >/dev/null && wasm-bindgen --version | grep -q ' 0.2.129'; then bouw_cmd=(scripts/build.sh --snel)
+	else bouw_cmd=(/nix/var/nix/profiles/default/bin/nix --extra-experimental-features 'nix-command flakes' shell nixpkgs#wasm-bindgen-cli_0_2_129 -c scripts/build.sh --snel); fi
+	"${bouw_cmd[@]}" >/tmp/skirmtak-ian-build.log 2>&1 || { tail -40 /tmp/skirmtak-ian-build.log; exit 1; }
 fi
 bin=dist/skirmtak-x86_64
 "$bin" --version
