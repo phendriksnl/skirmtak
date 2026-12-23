@@ -694,6 +694,13 @@
      ]
     },
     {
+     "id": "3d-printer",
+     "titel": "3D printer for enclosures and mounts",
+     "status": "onderzoek",
+     "tekst": "Vest mounts, bag organizer frames for loose gear, and custom enclosures for embedded and airsoft hardware (PETG, TPU, ABS/ASA).",
+     "doc": "docs/nl/HARDWARE.md"
+    },
+    {
      "id": "nomodem",
      "titel": "NoModem ESP32",
      "status": "onderzoek",

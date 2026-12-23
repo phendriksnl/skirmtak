@@ -2,7 +2,7 @@
 
 Every direction SkirmTAK can grow in, as one tree. Branches are directions; ⑂ marks a choice point where we pick a path, and the paths we dropped stay visible with the reason. Arrows show what an idea requires and what it enables. Git branches are linked where the work happened (most are merged into main); new explorations get an idee/<id> branch.
 
-*Generated from `docs/idea-tree.json` (ideas: 124); niet met de hand bewerken.*
+*Generated from `docs/idea-tree.json` (ideas: 125); niet met de hand bewerken.*
 
 ## Legend
 
@@ -81,6 +81,7 @@ mindmap
       💡 Display app on a 256×144 screen
       🔍 Hardware platform
       💡 Field props over MQTT
+      🔍 3D printer for enclosures and mounts
       🔍 NoModem ESP32
     Phones and clients
       ✅ ATAK, iTAK, WinTAK
@@ -221,6 +222,7 @@ Positions without mobile coverage.
   - 🔍 **Milk-V Duo S with Linux + NuttX (veldsysteem)** — Separate project, shares the 12-byte compact position with meshtolk.
   - 🔍 **Steam Deck (Tactical Edge Deck)**
 - 💡 **Field props over MQTT** — ESP32 capture points, bomb props, medic stations, Shelly sirens, LED boards. ([doc](nl/HARDWARE.md); requires: MQTT, webhooks and API)
+- 🔍 **3D printer for enclosures and mounts** — Vest mounts, bag organizer frames for loose gear, and custom enclosures for embedded and airsoft hardware (PETG, TPU, ABS/ASA). ([doc](nl/HARDWARE.md))
 - 🔍 **NoModem ESP32** ([doc](nl/NOMODEM-ESP32.md))
 
 ### 💡 Phones and clients

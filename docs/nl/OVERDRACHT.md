@@ -77,7 +77,7 @@ Repo `~/projecten/meshtolk` (privé), ontwerp en uitleg op **https://meshtolk.ba
 Zie `meshtolk/docs/SKIRMTAK.md` voor de afspraken (UID `MT.<MT|MC|RNS>.<node>`, lus-preventie, geen sleutels op de server).
 
 ### Ideeënboom en idee-branches (23-12-2026)
-Alle richtingen staan nu ook als **boom**: bron [`docs/idea-tree.json`](../idea-tree.json) (124 ideeën, 12 takken), gegenereerd met `scripts/idea-tree.py` naar [`docs/IDEA-TREE.md`](../IDEA-TREE.md) (met Mermaid-mindmap) en de interactieve pagina **https://roadmap.skirmtak.com/tree/** (filter op status, zoeken, *vereist* / *maakt mogelijk*, keuzepunten ⑂ met ook de geparkeerde opties). `site/build.sh` genereert hem opnieuw.
+Alle richtingen staan nu ook als **boom**: bron [`docs/idea-tree.json`](../idea-tree.json) (125 ideeën, 12 takken), gegenereerd met `scripts/idea-tree.py` naar [`docs/IDEA-TREE.md`](../IDEA-TREE.md) (met Mermaid-mindmap) en de interactieve pagina **https://roadmap.skirmtak.com/tree/** (filter op status, zoeken, *vereist* / *maakt mogelijk*, keuzepunten ⑂ met ook de geparkeerde opties). `site/build.sh` genereert hem opnieuw.
 - **Afspraak:** een nieuw idee eerst als knoop in `idea-tree.json`; verken je het in code, dan op een branch **`idee/<id>`** (en `branch` in de knoop). Afgevallen opties niet weggooien maar `geparkeerd` met de reden.
 - Eén generator: `scripts/idea-tree.py` (hier). meshtolk (`scripts/ideeenboom.sh`, https://meshtolk.barfu.nl/boom/) en het airsoft-overzicht (airsoft.barfu.nl/boom/, samengevoegde boom via `"bronnen"`) roepen dit script aan.
 
