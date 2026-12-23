@@ -1,22 +1,30 @@
 #!/usr/bin/env bash
 # Ians proeftuin bijwerken: https://ian.beta.pewpatrol.nl (tweede instantie `skirmtak-ian` op CT 147, naast beta).
-# Bouwt de huidige checkout (branch `ian`, worktree ~/projecten/skirmtak-ian) en zet de binary op de server.
+# Bouwt de huidige checkout (branch `ian`) en zet de binary op de server via `skirmtak-ian-ontvang` op CT 147
+# (Ians SSH-sleutel mag alleen dat; bij een mislukte start gaat de server automatisch terug naar de vorige binary).
 #   scripts/deploy-ian.sh              bouwen (tests + webapp + x86_64-musl) en uitrollen
 #   scripts/deploy-ian.sh --geen-bouw  alleen de bestaande dist/skirmtak-x86_64 uitrollen
-#   scripts/deploy-ian.sh --opnieuw    ook config en data wissen en opnieuw opzetten (vraagt bevestiging)
-# Poorten: web 8090 (Caddy op hetzner), CoT TLS 28089, Marti 28443, inschrijving 28446, Mumble 28738
-# (hetzner tak-demo@28xxx). Beta (8080/18xxx) en prod (CT 142) worden niet aangeraakt.
-# De NixOS-dienst staat in de homelab-repo: nix/services/pewpatrol-demo.nix (systemd skirmtak-ian).
-# Wachtwoorden (alleen bij de eerste keer gebruikt): ~/.config/homelab/geheimen.env
-#   SKIRMTAK_IAN_BETA_IAN, SKIRMTAK_IAN_BETA_PATRICK
+#   scripts/deploy-ian.sh --terug      vorige binary terugzetten
+#   scripts/deploy-ian.sh --logs [n]   laatste n logregels (standaard 100)
+#   scripts/deploy-ian.sh --opnieuw    alleen Patrick (deck): config en data wissen en opnieuw opzetten
+# Poorten: web 8090 (Caddy op hetzner), CoT TLS 28089, Marti 28443, inschrijving 28446, Mumble 28738.
+# De NixOS-dienst en de ontvanger staan in de homelab-repo: nix/services/pewpatrol-demo.nix.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 CT=root@10.10.20.147
+# deck heeft een gewone root-sleutel, ian alleen de ontvanger (forced command)
+if [ "$(id -un)" = deck ]; then ONTVANG="skirmtak-ian-ontvang"; else ONTVANG=""; fi
+ontvang() { ssh "$CT" $ONTVANG "$@"; }
+case "${1:-}" in
+	--terug) ontvang terug; exit ;;
+	--logs) ontvang logs "${2:-100}"; exit ;;
+	--status) ontvang status; exit ;;
+esac
 bouw=1 opnieuw=""
 for a in "$@"; do
 	case "$a" in
 		--geen-bouw) bouw=0 ;;
-		--opnieuw) read -r -p "Alle data van ian.beta.pewpatrol.nl wissen? Typ 'wis': " ok; [ "$ok" = wis ] || exit 1; opnieuw=1 ;;
+		--opnieuw) [ "$(id -un)" = deck ] || { echo "--opnieuw kan alleen Patrick" >&2; exit 1; }; read -r -p "Alle data van ian.beta.pewpatrol.nl wissen? Typ 'wis': " ok; [ "$ok" = wis ] || exit 1; opnieuw=1 ;;
 		*) echo "onbekende optie $a" >&2; exit 1 ;;
 	esac
 done
@@ -31,6 +39,15 @@ fi
 bin=dist/skirmtak-x86_64
 "$bin" --version
 
+versie="$(git rev-parse --short HEAD)$(git diff --quiet HEAD -- crates || echo -lokaal)"
+if [ -z "$opnieuw" ]; then
+	echo "-- uitrollen $versie naar ian.beta.pewpatrol.nl"
+	ontvang installeer "$versie" < "$bin"
+	echo "== https://ian.beta.pewpatrol.nl  (TAK: ian.beta.pewpatrol.nl:28089, inschrijven 28446)"
+	exit 0
+fi
+
+# --opnieuw (alleen deck): alles wissen, config en accounts opnieuw
 set -a; . ~/.config/homelab/geheimen.env; set +a
 : "${SKIRMTAK_IAN_BETA_IAN:?ontbreekt in geheimen.env}" "${SKIRMTAK_IAN_BETA_PATRICK:?ontbreekt in geheimen.env}"
 
