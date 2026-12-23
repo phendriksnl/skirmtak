@@ -1,12 +1,23 @@
 # 3D-veldscan met Gaussian splatting
 
-**Idee en verkenning · 23 december 2026 · branch `idee-3d-veldscan` · nog geen code**
+**Idee en verkenning · 23 december 2026 · branch `idee-3d-veldscan`**
 
 ## Aanleiding
 
 Van een speelveld zijn twee testscans gemaakt met een **XGRIDS PortalCam** (lidar en camera). Ze zijn als Gaussian splatting te bekijken in de online viewer van XGRIDS. De scans laten bos, pallet-barricades en containers zien. Op open stukken ziet het er goed uit. Tussen dunne boompjes, in de verte en op plekken waar snel of heen en weer gelopen is, ontstaan vlekken, ‘wolken’ en gaten. De maker wil in het voorjaar opnieuw scannen: op een droge, lichte dag, rustiger en in drie delen die daarna worden samengevoegd.
 
 De links en de naam van de maker staan bewust niet in deze publieke repository.
+
+## Stand 23 december 2026: eerste uitwerking
+
+Met toestemming van de maker zijn de twee scans in een aparte, niet-publieke werkmap verwerkt, met een afgeschermde website voor de maker en de veldleiding. Wat werkt:
+
+- **Omzetting** met SplatTransform naar Streamed SOG: per scan circa 400 MB, 7 detailniveaus, ongeveer 2,5 minuut op de CPU.
+- **Automatische georeferentie** zonder controlepunten: de hoogtekaart van de scan is via gemaskeerde kruiscorrelatie vergeleken met AHN (0,5 m), voor elke hoek in stappen van 0,25°. Daarna volgt de hoogte op het AHN-maaiveld. De twee scans blijken de west- en de oosthelft van het veld te zijn. Samen dekken ze circa 6.600 m², tegenover 7.000 m² opgegeven. Nauwkeurigheid circa 0,5–1 m.
+- **Kaartlagen in RD** met world files: scans op de luchtfoto, een bodemmozaïek waarop paden en barricades onder het bos zichtbaar zijn, en een gatenkaart per m² (circa 9% gat en 15% dun, vooral aan de randen).
+- **Browserviewer** met de PlayCanvas Engine (MIT): beide scans samen op hun echte plek, met een detailkeuze voor telefoon of pc.
+
+Nog open: fijne uitlijning in de overlap, opschonen (lucht en losse wolkjes), MBTiles-export naar SkirmTAK/ATAK en `/3d/{veld}` in SkirmTAK.
 
 ## Wat de testscans technisch zijn
 
