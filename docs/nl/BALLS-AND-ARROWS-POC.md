@@ -45,7 +45,7 @@ Facebook kan later nuttig zijn voor actuele veldfoto’s (veranderingen in bouws
 
 | Fase | Actie | Doel / resultaat |
 |---|---|---|
-| **1. Toestemming** | Contact opnemen met Balls & Arrows (en indien video-stills gebruikt worden) `@airsoft-imre-nl` | **B&A akkoord (23-12-2026).** YouTuber `@airsoft-imre-nl` nog open — nog geen stills uit die video bundelen. |
+| **1. Toestemming** | Contact opnemen met Balls & Arrows (en indien video-stills gebruikt worden) `@airsoft-imre-nl` | **Beide akkoord (23-12-2026).** 8 winter-referentiefoto’s met bronvermelding opgenomen in het Veldlab ATAK Data Package. |
 | **2. 2,5D-basis zonder 3D-scan** | PDOK-luchtfoto + AHN (`dsm_05m`/`dtm_05m`) ophalen voor het 15 ha-gebied en combineren met `objecten.geojson` | **Uitgevoerd (23-12-2026):** 660 × 740 m, AHN DTM `-6,3` tot `-1,9 m` NAP, p95-hoogte `13,4 m`, `ballsandarrows-25d-concept.zip` (open data) |
 | **3. Referentiepins in ATAK & SkirmTAK** | 8–12 vaste herkenningspunten (*Kasteel, FOB, HQ Silo, Kerk, Helipad, Safe-zone poorten*) voorzien van echte foto’s (zonder spelers/watermerk) | Eén downloadbaar ATAK Data Package (`.zip`) + preview op een gezamenlijke lab-/veldscan-site |
 | **4. Optionele 3D-scan** | Alleen als er in de toekomst een LiDAR-/PortalCam-scan komt (bijv. in delen per zone) | Rechtstreeks aansluitbaar op dezelfde `/3d/{veld}`-pipeline als Blood Bounds |
