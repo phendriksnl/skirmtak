@@ -480,6 +480,7 @@ impl App {
                             let (mut klik, mut rechts, mut meet_klik) = (None, None, None);
                             let lagen = Lagen {
                                 units: &self.units,
+                                meshcore: &[],
                                 sporen: &self.sporen,
                                 velden: &self.velden,
                                 objecten: &self.veld_objecten,

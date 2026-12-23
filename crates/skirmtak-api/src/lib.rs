@@ -139,6 +139,9 @@ pub struct Config {
     pub pmr: Pmr,
     /// Meshtastic-gateways (LoRa): `[[meshtastic]]`, één per node.
     pub meshtastic: Vec<Meshtastic>,
+    /// Opt-in, één MeshCore Open TAK-gateway per team via de bestaande TLS-poort.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub meshcore: Vec<MeshCoreGateway>,
     /// Ingebouwde Mumble-server (spraak, ook de PMR-kanalen).
     pub mumble: Mumble,
     /// Video (drones, bodycams) via MediaMTX.
@@ -522,6 +525,7 @@ impl Default for Config {
             web: Web::default(),
             pmr: Pmr::default(),
             meshtastic: vec![],
+            meshcore: vec![],
             mumble: Mumble::default(),
             video: Video::default(),
             federatie: Federatie::default(),
@@ -981,6 +985,37 @@ pub struct PmrRecording {
 pub fn enabled(addr: &str) -> Option<&str> {
     let a = addr.trim();
     (!a.is_empty()).then_some(a)
+}
+
+/// De server bepaalt de groep; de kleur in een ontvangen CoT-positie is geen autorisatie.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MeshCoreGateway {
+    pub username: String,
+    pub group: String,
+    pub event: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MeshCoreStatus {
+    pub gateway: MeshCoreGateway,
+    pub connected: bool,
+    pub accepted: u64,
+    pub rejected: u64,
+    pub duplicates: u64,
+    pub positions: Vec<MeshCorePosition>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MeshCorePosition {
+    pub uid: String,
+    pub callsign: String,
+    pub lat: f64,
+    pub lon: f64,
+    pub battery: Option<u8>,
+    /// Unix-seconden: tijd in het CoT-bericht, ontvangst en uiterste geldigheid.
+    pub time: i64,
+    pub received: i64,
+    pub stale: i64,
 }
 
 // ======================= JSON-API =======================

@@ -21,6 +21,7 @@ mod ingest;
 mod iroh_net;
 mod marti;
 mod mesh;
+mod meshcore;
 mod mqtt;
 mod mumble;
 mod package;
@@ -70,6 +71,7 @@ pub struct App {
     pub restart: Notify,
     pub pmr: Arc<pmr::Pmr>,
     pub mesh: Arc<mesh::Mesh>,
+    pub meshcore: Vec<meshcore::Gateway>,
     pub kaarten: Arc<veldkit::Kaarten>,
     /// Ingebouwde Mumble-server (spraak), als die aan staat.
     pub mumble: Option<Arc<mumble::Mumble>>,
@@ -361,6 +363,7 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
         restart: Notify::new(),
         pmr: pmr::Pmr::new(&cfg_clone),
         mesh: mesh::Mesh::new(&cfg_clone.meshtastic, &cfg_clone.data_dir, cfg_clone.en()),
+        meshcore: meshcore::gateways(&cfg_clone.meshcore)?,
         kaarten: veldkit::Kaarten::new(&cfg_clone.data_dir, cfg_clone.en()),
         mumble,
         setup_code,

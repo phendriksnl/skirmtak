@@ -179,8 +179,20 @@ impl Hub {
 
     /// Rechtstreeks naar één verbinding (pong, replay).
     pub fn send_to(&self, id: u64, xml: Arc<str>) {
-        if let Some(c) = self.clients.read().unwrap().get(&id) {
+        if let Some(c) = self.clients.read().unwrap().get(&id).filter(|c| c.info.transport != "meshcore") {
             let _ = c.tx.try_send(xml);
+        }
+    }
+
+    /// Alleen lokale TAK/TLS-clients met de expliciete groep. Geen federatie,
+    /// algemene replay, historie, MQTT of andere uitgaande koppelingen.
+    pub fn meshcore_position(&self, group: &str, xml: Arc<str>, only: Option<u64>) {
+        for c in self.clients.read().unwrap().values() {
+            if c.info.transport == "tls" && only.is_none_or(|id| id == c.info.id)
+                && c.info.groups.iter().any(|g| g == group)
+            {
+                let _ = c.tx.try_send(xml.clone());
+            }
         }
     }
 
@@ -248,7 +260,7 @@ impl Hub {
         {
             let clients = self.clients.read().unwrap();
             for c in clients.values() {
-                if Some(c.info.id) == env.from {
+                if Some(c.info.id) == env.from || c.info.transport == "meshcore" {
                     continue;
                 }
                 let deliver = if private {

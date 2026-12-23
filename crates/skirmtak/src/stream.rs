@@ -44,6 +44,12 @@ pub async fn serve_tls(app: Arc<App>, addr: String) -> anyhow::Result<()> {
             };
             let user = crate::tls::user_for_cert(&app.db, tls.get_ref().1.peer_certificates());
             let Some(user) = user else { return };
+            if let Some(gw) = app.meshcore.iter().find(|g| g.matches(&user)) {
+                if let Some(account) = app.db.user(&user).filter(|u| gw.accepts(u)) {
+                    gw.receive(&app, tls, peer, account).await;
+                }
+                return;
+            }
             handle(app, tls, peer, "tls", Some(user)).await;
         });
     }
@@ -56,6 +62,11 @@ where
     let groups = user.as_deref().and_then(|u| app.db.user(u)).map(|u| u.groups).unwrap_or_default();
     let hub: &Arc<Hub> = &app.hub;
     let (id, mut rx) = hub.register(peer, transport, user.clone(), groups);
+    if transport == "tls" && app.cfg.cot.replay_on_connect {
+        for gw in &app.meshcore {
+            gw.replay(hub, id);
+        }
+    }
     tracing::info!("connection {id} from {peer} ({transport}, {})", user.as_deref().unwrap_or("anonymous"));
     let (mut rd, mut wr) = tokio::io::split(stream);
 
@@ -131,6 +142,10 @@ where
                         }
                         match app.db.verify(&a.username, &a.password).filter(|u| !u.is_viewer()) {
                             Some(u) => {
+                                if app.meshcore.iter().any(|g| g.matches(&u.username)) {
+                                    tracing::warn!("MeshCore gateway {} must use TLS with a client certificate", u.username);
+                                    break 'lees; // gateways vereisen een clientcertificaat
+                                }
                                 tracing::info!("connection {id}: logged in as {}", u.username);
                                 hub.set_user(id, &u.username, u.groups);
                                 user = Some(u.username);

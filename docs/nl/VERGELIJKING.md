@@ -102,6 +102,10 @@ SkirmTAK begon als de server van het Nederlandse airsoftteam PewPatrol en werd i
 
 ---
 
+### 2.5 MeshCore Open TAK als veldclient en gateway (23 december 2026)
+
+[MeshCore Open TAK](https://cascadiamesh.org/meshcore-open-tak-user-guide/) kan via één telefoon de posities van een heel meshteam naar een TAK-server sturen. Het is een aanvulling op de vergeleken servers. Voor SkirmTAK is vooral de combinatie van meerdere spelers op één verbinding en een privékanaal per team interessant. De [technische vergelijking en veldproef](MESHCORE-OPEN-TAK.md) beschrijven de benodigde aanpassing aan de toestelregistratie en de grenzen van chat- en mediaoverdracht.
+
 ## 3. Vergelijkingstabel
 
 Legenda: ✅ ondersteund · ⚠️ gedeeltelijk / beperkt / heeft een extra onderdeel nodig · ❌ niet ondersteund · ? niet te controleren. Toelichting tussen haakjes.

@@ -118,6 +118,7 @@ pub fn is_speler(c: &CotNotice) -> bool {
 
 pub struct Lagen<'a> {
     pub units: &'a HashMap<String, CotNotice>,
+    pub meshcore: &'a [skirmtak_api::MeshCoreStatus],
     pub sporen: &'a HashMap<String, Vec<[f64; 2]>>,
     pub velden: &'a [Veld],
     pub objecten: &'a [VeldObject],
@@ -216,6 +217,17 @@ impl Plugin for Lagen<'_> {
             }
         }
 
+        let now = chrono::Utc::now().timestamp();
+        for g in self.meshcore {
+            let color = if g.connected { Color32::from_rgb(60, 222, 220) } else { Color32::GRAY };
+            for m in g.positions.iter().filter(|m| m.stale > now) {
+                let pos = p(m.lat, m.lon);
+                painter.circle_filled(pos, 6.0, color);
+                painter.circle_stroke(pos, 6.0, Stroke::new(1.5, Color32::BLACK));
+                let state = if g.connected { "MC" } else { "MC offline" };
+                label(&painter, pos + egui::vec2(9.0, 0.0), &format!("{state} · {} · {}s", m.callsign, (now - m.received).max(0)), color);
+            }
+        }
         let stale = |c: &CotNotice| !c.stale.is_empty() && c.stale < self.nu;
         // markers (geen spelers, geen chat)
         for c in self.units.values().filter(|c| !is_speler(c) && c.chat.is_none() && c.emergency.is_none() && (c.lat != 0.0 || c.lon != 0.0)) {

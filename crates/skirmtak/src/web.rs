@@ -220,6 +220,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/kaartpakketten/{slug}/publiceer", post(kaart_publiceer))
         .route("/tegels/veld/{slug}/{z}/{x}/{y}", get(veld_tegel))
         .route("/api/mesh", get(mesh_status))
+        .route("/api/meshcore", get(meshcore_status))
         .route("/api/mumble", get(mumble_status))
         .route("/api/mumble/move", post(mumble_move))
         .route("/api/mumble/mute", post(mumble_mute))
@@ -973,13 +974,25 @@ async fn track(State(app): State<Arc<App>>, Auth(_): Auth, Path(uid): Path<Strin
 async fn get_config(State(app): State<Arc<App>>, Admin(a): Admin) -> Response {
     // actuele inhoud van het bestand (kan al gewijzigd zijn, maar nog niet actief)
     let mut cfg = crate::config::load(&app.cfg_path).unwrap_or_else(|_| app.cfg.clone());
+    if !a.is_server_admin() {
+        cfg.meshcore.clear();
+    }
     if a.is_viewer() {
         cfg.ca.p12_password = "••••".into();
     }
     Json(cfg).into_response()
 }
 
-async fn put_config(State(app): State<Arc<App>>, Admin(a): Admin, Json(new): Json<Config>) -> Response {
+async fn put_config(State(app): State<Arc<App>>, Admin(a): Admin, Json(mut new): Json<Config>) -> Response {
+    if !a.is_server_admin() {
+        if !new.meshcore.is_empty() {
+            return err(StatusCode::FORBIDDEN, "alleen serverbeheerders mogen MeshCore instellen");
+        }
+        new.meshcore = crate::config::load(&app.cfg_path).unwrap_or_else(|_| app.cfg.clone()).meshcore;
+    }
+    if let Err(e) = crate::meshcore::gateways(&new.meshcore) {
+        return bad(e);
+    }
     if new.hostname.trim().is_empty() {
         return bad("hostname mag niet leeg zijn");
     }
@@ -2354,6 +2367,10 @@ pub fn mumble_link(app: &App, username: &str) -> Option<String> {
     app.mumble.as_ref()?;
     let poort = app.cfg.mumble.listen.rsplit(':').next().unwrap_or("64738");
     Some(format!("mumble://{username}@{}:{poort}/?title=SkirmTAK&version=1.2.0", app.cfg.hostname))
+}
+
+async fn meshcore_status(State(app): State<Arc<App>>, Auth(u): Auth) -> Json<Vec<skirmtak_api::MeshCoreStatus>> {
+    Json(app.meshcore.iter().filter_map(|g| g.status(&app.hub, &u)).collect())
 }
 
 async fn mesh_status(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<Vec<skirmtak_api::MeshStatus>> {

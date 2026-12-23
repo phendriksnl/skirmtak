@@ -22,6 +22,7 @@ mod query_builder;
 mod rollen;
 mod team;
 mod terug;
+mod meshcore;
 mod topologie;
 mod video;
 mod wallboard;
@@ -103,7 +104,7 @@ impl Tab {
             Tab::Bestanden => "Bestanden",
             Tab::Commandopost => "Commandopost",
             Tab::Pmr => "PMR446",
-            Tab::Mesh => "Mesh",
+            Tab::Mesh => "Mesh & LoRa",
             Tab::Spraak => "Spraak",
             Tab::Video => "Video",
             Tab::Instellingen => "Instellingen",
@@ -213,6 +214,7 @@ pub enum Msg {
     Video(Res<VideoOverzicht>),
     Federatie(Res<Vec<FederatieLink>>),
     Mesh(Res<Vec<MeshStatus>>),
+    MeshCore(u64, Res<Vec<MeshCoreStatus>>),
     Mumble(Res<MumbleStatus>),
     Team(Res<TeamOverzicht>),
     Kaarten(Res<Vec<KaartKit>>),
@@ -351,6 +353,10 @@ pub struct App {
     objecten_gevraagd: bool,
     // meshtastic
     mesh: Option<Vec<MeshStatus>>,
+    meshcore: Vec<MeshCoreStatus>,
+    meshcore_request: u64,
+    meshcore_next: f64,
+    meshcore_error: bool,
     mesh_tekst: String,
     mesh_ververs: f64,
     mumble: Option<MumbleStatus>,
@@ -613,6 +619,10 @@ impl App {
             video_ververst: 0.0,
             federatie: vec![],
             mesh: None,
+            meshcore: vec![],
+            meshcore_request: 0,
+            meshcore_next: 0.0,
+            meshcore_error: false,
             kaarten: vec![],
             kaarten_ververs: 0.0,
             veld_objecten: vec![],
@@ -1225,6 +1235,12 @@ impl App {
                         self.mumble = Some(m);
                     }
                 }
+                Msg::MeshCore(seq, result) => {
+                    if seq == self.meshcore_request && self.me().is_some_and(User::is_admin) {
+                        self.meshcore_error = result.is_err();
+                        self.meshcore = result.unwrap_or_default();
+                    }
+                }
                 Msg::Mesh(r) => match r {
                     Ok(m) => self.mesh = Some(m),
                     Err(e) => self.melden(e, true, ctx),
@@ -1329,6 +1345,10 @@ impl App {
     }
 
     fn uitloggen(&mut self) {
+        self.meshcore_request += 1;
+        self.meshcore.clear();
+        self.meshcore_error = false;
+        self.meshcore_next = 0.0;
         self.sos_nr += 1;
         self.sos.clear();
         self.sos_wacht = false;
@@ -1426,6 +1446,7 @@ impl App {
         };
         let lagen = Lagen {
             units,
+            meshcore: if self.terug.is_none() && self.me().is_some_and(User::is_admin) { &self.meshcore } else { &[] },
             sporen,
             velden: &self.velden,
             objecten: &self.veld_objecten,
@@ -3565,13 +3586,16 @@ impl App {
         }
         let p = crate::stijl::Palet::van(ui);
         ui.horizontal(|ui| {
-            crate::stijl::pagina_kop(ui, egui_phosphor::regular::BROADCAST, "Meshtastic (LoRa)", Some(t("Off-grid LoRa-gateways en live node-status als backup voor 5G.")));
+            crate::stijl::pagina_kop(ui, egui_phosphor::regular::BROADCAST, "Mesh & LoRa", Some(t("Off-grid LoRa-gateways en live node-status als backup voor 5G.")));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(egui_phosphor::regular::ARROW_CLOCKWISE).on_hover_text(t("Verversen")).clicked() {
                     self.ververs(Tab::Mesh);
+                    self.meshcore_next = 0.0;
                 }
             });
         });
+        self.meshcore_panel(ui);
+        ui.strong("Meshtastic");
         let Some(gws) = self.mesh.clone() else {
             ui.label(RichText::new(t("laden…")).color(p.zacht));
             return;
@@ -4134,6 +4158,9 @@ impl App {
             });
             }
             if tab == 4 {
+            if self.me().is_some_and(User::is_server_admin) {
+                meshcore::settings(ui, &mut c.meshcore);
+            }
             egui::CollapsingHeader::new("📶 Meshtastic (LoRa)").default_open(true).show(ui, |ui| {
                 ui.label(RichText::new(t("Eén node per gateway, via USB (RAK4631, T1000-E, Heltec, T-Beam) of TCP (node met wifi, meshtasticd op Linux/Flipper One), of bron mqtt: nodes en Meshtastic-apps die via de ingebouwde MQTT-broker uplinken (telefoon met 5G als gateway). Zie docs/MESHTASTIC.md.")).weak());
                 let mut weg = None;
@@ -5125,6 +5152,9 @@ impl eframe::App for App {
                 if !ingelogd {
                     self.login_scherm(ui);
                     return;
+                }
+                if matches!(self.v.tab, Tab::Mesh | Tab::Kaart) {
+                    self.meshcore_refresh(ui);
                 }
                 match self.v.tab {
                     Tab::Overzicht => self.overzicht_tab(ui),
