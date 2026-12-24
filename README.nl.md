@@ -126,6 +126,7 @@ het Engels. Nederlandse versies van de docs staan in [`docs/nl/`](docs/nl/).
 | [Flows](docs/nl/FLOWS.md) | ingebouwde flow-editor in Node-RED-stijl (proef, branch `flows`) |
 | [Roadmap](https://roadmap.skirmtak.com) | waar SkirmTAK naartoe gaat (Nederlands: [roadmap.pewpatrol.nl](https://roadmap.pewpatrol.nl)) |
 | [Architectuur](docs/nl/ARCHITECTUUR.md) | hoe het in elkaar zit |
+| [Interne berichtstromen](docs/nl/ARCHITECTUUR-BERICHTSTROMEN.md) | review van Hub, kanalen en drop-beleid (dec. 2026), met migratiepad in 12 stappen |
 
 ## Bouwen uit de broncode
 
