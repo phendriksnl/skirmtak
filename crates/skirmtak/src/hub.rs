@@ -471,10 +471,15 @@ mod tests {
     #[tokio::test]
     #[ignore = "lokale meting: cargo test -p skirmtak hub_nulmeting -- --ignored --nocapture"]
     async fn hub_nulmeting() {
-        // Alleen de interne route: synthetische posities, SQLite in geheugen,
-        // geen netwerk, geen historie en geen replay bij registratie.
-        for n in [30usize, 150, 300] {
-            let hub = Hub::new(Db::memory(), None, false);
+        // Alleen de interne route: synthetische posities, geen netwerk, geen historie en geen replay
+        // bij registratie. Eén keer met SQLite in geheugen en één keer met een databasebestand
+        // (WAL, zoals op een veldserver), om schrijfacties in het publiceerpad zichtbaar te maken.
+        let dir = std::env::var_os("NULMETING_DIR").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir)
+            .join(format!("skirmtak-nulmeting-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for (soort, n) in [("geheugen", 30usize), ("geheugen", 150), ("geheugen", 300), ("bestand", 30), ("bestand", 150), ("bestand", 300)] {
+            let db = if soort == "bestand" { Db::open(&dir.join(format!("{n}.db"))).unwrap() } else { Db::memory() };
+            let hub = Hub::new(db, None, false);
             let mut clients: Vec<_> = (0..n)
                 .map(|_| hub.register(addr(), "test", None, vec!["veld".into()]))
                 .collect();
@@ -501,9 +506,10 @@ mod tests {
             }
             samples.sort_unstable();
             let percentile = |p| samples[(samples.len() * p) / 100 - 1] as f64 / 1000.0;
-            println!("{n} clients: {} berichten, {} afleveringen, p95 {:.1} µs, p99 {:.1} µs",
+            println!("{soort:8} {n} clients: {} berichten, {} afleveringen, p95 {:.1} µs, p99 {:.1} µs",
                 samples.len(), samples.len() * (n - 1), percentile(95), percentile(99));
         }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]
