@@ -32,7 +32,7 @@ curl -X POST -H 'Authorization: Bearer <TOKEN>' -H 'Content-Type: application/js
 
 ## 3. Beschikbare `ingest` / Wallboard-variabelen
 
-Alle sleutels die je met `set_var` (of via `POST /api/ingest/{key}` / UDP/TCP ingest) zet zijn direct zichtbaar
+Alle sleutels die je met `set_var` (of via `POST /api/ingest/{key}`) zet zijn direct zichtbaar
 in `GET /api/ingest/vars` en als `{{sleutel}}` op het **Wallboard**:
 
 - Vaste Wallboard-variabelen: `{{naam}}`, `{{online}}`, `{{blauw}}`, `{{rood}}`, `{{sos}}`, `{{tijd}}`,
