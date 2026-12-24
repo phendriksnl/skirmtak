@@ -141,7 +141,7 @@ where
                         if user.is_some() {
                             continue; // al bekend via certificaat
                         }
-                        match app.db.verify(&a.username, &a.password).filter(|u| !u.is_viewer()) {
+                        match app.db.verify_los(&a.username, &a.password, false).await.filter(|u| !u.is_viewer()) {
                             Some(u) => {
                                 if app.meshcore.iter().any(|g| g.matches(&u.username)) {
                                     tracing::warn!("MeshCore gateway {} must use TLS with a client certificate", u.username);

@@ -305,7 +305,7 @@ async fn status(State(app): State<Arc<App>>, headers: HeaderMap) -> Json<Status>
 }
 
 async fn login(State(app): State<Arc<App>>, Json(req): Json<LoginRequest>) -> Response {
-    let Some(u) = app.db.verify(&req.username, &req.password) else {
+    let Some(u) = app.db.verify_los(&req.username, &req.password, false).await else {
         tracing::warn!("web login {} rejected", req.username);
         return err(StatusCode::UNAUTHORIZED, "onbekende gebruiker of fout wachtwoord");
     };
@@ -433,7 +433,7 @@ async fn my_password(State(app): State<Arc<App>>, Auth(u): Auth, Json(p): Json<P
     if p.new.len() < 8 {
         return bad("nieuw wachtwoord: minstens 8 tekens");
     }
-    if app.db.verify(&u.username, &p.old).is_none() {
+    if app.db.verify_los(&u.username, &p.old, false).await.is_none() {
         return err(StatusCode::FORBIDDEN, "huidig wachtwoord klopt niet");
     }
     match app.db.set_password(&u.username, &p.new) {

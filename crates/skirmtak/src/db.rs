@@ -357,6 +357,18 @@ impl Db {
     }
 
     /// Wachtwoord controleren; alleen actieve gebruikers.
+    /// `verify` buiten de async-threads (Argon2 kost tientallen ms), met optioneel de naam in kleine letters
+    /// als tweede poging (iOS zet vaak een hoofdletter vooraan).
+    pub async fn verify_los(&self, username: &str, password: &str, ook_kleine_letters: bool) -> Option<User> {
+        let (db, u, p) = (self.clone(), username.to_string(), password.to_string());
+        tokio::task::spawn_blocking(move || {
+            db.verify(&u, &p).or_else(|| ook_kleine_letters.then(|| db.verify(&u.to_lowercase(), &p)).flatten())
+        })
+        .await
+        .ok()
+        .flatten()
+    }
+
     pub fn verify(&self, username: &str, password: &str) -> Option<User> {
         let hash: Option<String> = self
             .c()

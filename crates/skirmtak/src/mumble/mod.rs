@@ -447,8 +447,8 @@ impl Mumble {
         // wachtwoord (naam zoals getypt of in kleine letters; iOS zet vaak een hoofdletter vooraan) of koppelcode
         let user = self
             .db
-            .verify(&naam, &pw)
-            .or_else(|| self.db.verify(&naam.to_lowercase(), &pw))
+            .verify_los(&naam, &pw, true)
+            .await
             .or_else(|| self.db.koppelcode_user(&pw).filter(|u| u.username.eq_ignore_ascii_case(&naam)))
             .filter(|u| u.active);
         let Some(user) = user else {

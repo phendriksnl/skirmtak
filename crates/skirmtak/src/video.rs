@@ -234,7 +234,12 @@ fn toegestaan(app: &App, v: &AuthVraag) -> Result<String, &'static str> {
 }
 
 async fn auth(State(app): State<Arc<App>>, Json(v): Json<AuthVraag>) -> Response {
-    match toegestaan(&app, &v) {
+    // Argon2 buiten de async-threads
+    let a = app.clone();
+    let Ok((oordeel, v)) = tokio::task::spawn_blocking(move || (toegestaan(&a, &v), v)).await else {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    };
+    match oordeel {
         Ok(wie) => {
             if v.action == "publish" {
                 tracing::info!("video: {wie} streaming to '{}' ({}, {})", v.path, v.protocol, v.ip);

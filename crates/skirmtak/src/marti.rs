@@ -34,7 +34,8 @@ fn err(code: StatusCode, msg: impl Into<String>) -> Response {
 
 /// Inschrijven: gebruikersnaam + wachtwoord, of gebruikersnaam + koppelcode (QR/link). Geeft (gebruiker, code).
 /// Hoofdletters in de naam mogen (iOS zet vaak een hoofdletter vooraan).
-fn basic_auth_code(app: &App, headers: &HeaderMap) -> Option<(String, Option<String>)> {
+/// Blokkerend (Argon2): alleen via `basic_auth_code`/`basic_auth` hieronder aanroepen.
+fn basic_auth_code_blokkerend(app: &App, headers: &HeaderMap) -> Option<(String, Option<String>)> {
     let h = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
     let b = h.strip_prefix("Basic ").or_else(|| h.strip_prefix("basic "))?;
     let dec = String::from_utf8(base64::engine::general_purpose::STANDARD.decode(b.trim()).ok()?).ok()?;
@@ -47,8 +48,14 @@ fn basic_auth_code(app: &App, headers: &HeaderMap) -> Option<(String, Option<Str
     app.db.koppelcode_user(p).filter(|k| k.username.eq_ignore_ascii_case(u)).map(|k| (k.username, Some(p.to_string())))
 }
 
-fn basic_auth(app: &App, headers: &HeaderMap) -> Option<String> {
-    basic_auth_code(app, headers).map(|(u, _)| u)
+async fn basic_auth_code(app: &Arc<App>, headers: &HeaderMap) -> Option<(String, Option<String>)> {
+    headers.get(header::AUTHORIZATION)?;
+    let (app, headers) = (app.clone(), headers.clone());
+    tokio::task::spawn_blocking(move || basic_auth_code_blokkerend(&app, &headers)).await.ok().flatten()
+}
+
+async fn basic_auth(app: &Arc<App>, headers: &HeaderMap) -> Option<String> {
+    basic_auth_code(app, headers).await.map(|(u, _)| u)
 }
 
 fn base_url(app: &App, headers: &HeaderMap, scheme: &str, default_port: &str) -> String {
@@ -74,7 +81,7 @@ pub fn enroll_router(app: Arc<App>) -> Router {
 }
 
 async fn tls_config(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
-    if basic_auth(&app, &headers).is_none() {
+    if basic_auth(&app, &headers).await.is_none() {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     text(format!(
@@ -85,14 +92,14 @@ async fn tls_config(State(app): State<Arc<App>>, headers: HeaderMap) -> Response
 }
 
 async fn sign_client_v1(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
-    if basic_auth(&app, &headers).is_none() {
+    if basic_auth(&app, &headers).await.is_none() {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     StatusCode::OK.into_response()
 }
 
 async fn sign_client_v2(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Q, body: Bytes) -> Response {
-    let Some((user, code)) = basic_auth_code(&app, &headers) else {
+    let Some((user, code)) = basic_auth_code(&app, &headers).await else {
         tracing::warn!("enrollment rejected: wrong password");
         return StatusCode::UNAUTHORIZED.into_response();
     };
@@ -132,7 +139,7 @@ async fn sign_client_v2(State(app): State<Arc<App>>, headers: HeaderMap, Query(q
 
 /// Bij inschrijven (8446, gebruikersnaam/wachtwoord): het profiel van deze speler.
 async fn enrollment_profile(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Q) -> Response {
-    let Some(user) = basic_auth(&app, &headers) else { return StatusCode::NO_CONTENT.into_response() };
+    let Some(user) = basic_auth(&app, &headers).await else { return StatusCode::NO_CONTENT.into_response() };
     let uid = q.iter().find(|(k, _)| k.eq_ignore_ascii_case("clientUid")).map(|(_, v)| v.clone()).unwrap_or_else(|| "*".into());
     if app.blok.is(&uid) {
         return StatusCode::FORBIDDEN.into_response();
