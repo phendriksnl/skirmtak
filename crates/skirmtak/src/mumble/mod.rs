@@ -968,7 +968,8 @@ impl Mumble {
                 a = rx.recv() => {
                     let (ch, pcm) = match a {
                         Ok(a) => a,
-                        Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                        // audio: oude fragmenten overslaan is juist goed
+                        Err(broadcast::error::RecvError::Lagged(k)) => { crate::metrics::lagged("pmr_mumble_audio", k); continue }
                         Err(_) => return,
                     };
                     let Some((kanaal, bot)) = self.state.lock().unwrap().pmr.get(&ch).copied() else { continue };

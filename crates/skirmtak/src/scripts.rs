@@ -85,7 +85,10 @@ async fn start_with_interval(app: Arc<App>, period: std::time::Duration) -> anyh
                             }
                         }
                     },
-                    Err(RecvError::Lagged(n)) => tracing::warn!(n, "Rhai: meldingen gemist"),
+                    Err(RecvError::Lagged(n)) => {
+                        crate::metrics::lagged("rhai_on_emergency", n);
+                        tracing::warn!(n, "Rhai: meldingen gemist");
+                    }
                     Err(RecvError::Closed) => break,
                 },
             }

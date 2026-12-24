@@ -645,14 +645,10 @@ pub fn spawn(app: Arc<App>) {
         return;
     }
     // events → topics
-    let (b, mut rx) = (broker.clone(), app.events.subscribe());
+    let (b, mut rx) = (broker.clone(), app.events.volg("mqtt", None));
     tokio::spawn(async move {
-        loop {
-            match rx.recv().await {
-                Ok(ev) => b.event(&ev),
-                Err(broadcast::error::RecvError::Lagged(k)) => tracing::warn!("MQTT: missed {k} events"),
-                Err(_) => break,
-            }
+        while let Some(ev) = rx.volgende().await {
+            b.event(&ev);
         }
     });
     // opdrachten

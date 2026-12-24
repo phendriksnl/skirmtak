@@ -428,7 +428,10 @@ impl Gateway {
                             }
                         }
                     }
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(k)) => tracing::warn!("Meshtastic {}: missed {k} MQTT packets", self.cfg.name),
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(k)) => {
+                        crate::metrics::lagged("mesh_mqtt_in", k);
+                        tracing::warn!("Meshtastic {}: missed {k} MQTT packets", self.cfg.name)
+                    }
                     Err(_) => anyhow::bail!("MQTT-broker gestopt"),
                 },
                 _ = nodeinfo.tick() => {
@@ -762,7 +765,10 @@ impl Gateway {
         loop {
             let env = match rx.recv().await {
                 Ok(e) => e,
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(k)) => {
+                    crate::metrics::lagged("mesh_forward", k);
+                    continue;
+                }
                 Err(_) => return,
             };
             self.consider(&env);

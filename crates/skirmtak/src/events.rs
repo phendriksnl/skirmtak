@@ -82,11 +82,15 @@ pub struct Events {
 
 impl Events {
     pub fn new(hostname: &str) -> Arc<Events> {
+        Self::met_capaciteit(hostname, 4096)
+    }
+
+    fn met_capaciteit(hostname: &str, capaciteit: usize) -> Arc<Events> {
         // id's beginnen bij de starttijd in ms, zodat ze na een herstart blijven oplopen
         let start = chrono::Utc::now().timestamp_millis().max(1) as u64;
         Arc::new(Events {
             next: AtomicU64::new(start),
-            tx: broadcast::channel(4096).0,
+            tx: broadcast::channel(capaciteit).0,
             buffer: Mutex::new(VecDeque::with_capacity(BUFFER)),
             hostname: hostname.to_string(),
             webhooks: Mutex::default(),
@@ -95,6 +99,16 @@ impl Events {
 
     pub fn subscribe(&self) -> broadcast::Receiver<Arc<Ev>> {
         self.tx.subscribe()
+    }
+
+    /// Volger voor een afnemer die niets mag missen (SSE, webhooks, MQTT): leest bij `Lagged` bij uit de
+    /// ringbuffer in plaats van events over te slaan. Begint na `since` (of bij nu).
+    pub fn volg(self: &Arc<Self>, afnemer: &'static str, since: Option<u64>) -> Volger {
+        // zonder `since`: vanaf nu (niet de hele ringbuffer opnieuw bij de eerste achterstand)
+        let nu = self.next.load(Ordering::SeqCst).saturating_sub(1);
+        let rx = self.tx.subscribe();
+        let eerst = since.map(|s| self.since(s)).unwrap_or_default().into();
+        Volger { events: self.clone(), afnemer, rx, eerst, hoogste: since.unwrap_or(nu) }
     }
 
     /// Event uitsturen. `velden` moet een JSON-object zijn.
@@ -176,6 +190,49 @@ impl Events {
     }
 }
 
+/// Zie `Events::volg`. Levert elk event hooguit één keer en op volgorde van id.
+pub struct Volger {
+    events: Arc<Events>,
+    afnemer: &'static str,
+    rx: broadcast::Receiver<Arc<Ev>>,
+    eerst: VecDeque<Arc<Ev>>,
+    hoogste: u64,
+}
+
+impl Volger {
+    pub async fn volgende(&mut self) -> Option<Arc<Ev>> {
+        loop {
+            let ev = match self.eerst.pop_front() {
+                Some(e) => e,
+                None => match self.rx.recv().await {
+                    Ok(e) => e,
+                    Err(broadcast::error::RecvError::Lagged(k)) => {
+                        crate::metrics::lagged(self.afnemer, k);
+                        // bijlezen; wat ook uit de ringbuffer is gevallen, is echt weg
+                        let bij = self.events.since(self.hoogste);
+                        let eerste = bij.first().map(|e| e.id).unwrap_or(u64::MAX);
+                        if eerste != u64::MAX && eerste > self.hoogste + 1 {
+                            crate::metrics::lagged(match self.afnemer {
+                                "sse" => "sse_lost",
+                                "mqtt" => "mqtt_lost",
+                                _ => "webhook_lost",
+                            }, eerste.saturating_sub(self.hoogste + 1).min(k));
+                        }
+                        self.eerst = bij.into();
+                        continue;
+                    }
+                    Err(_) => return None,
+                },
+            };
+            if ev.id <= self.hoogste {
+                continue;
+            }
+            self.hoogste = ev.id;
+            return Some(ev);
+        }
+    }
+}
+
 /// Bus volgen en webhooks starten.
 pub fn spawn(app: Arc<App>) {
     let mut rx = app.hub.notices();
@@ -186,7 +243,11 @@ pub fn spawn(app: Arc<App>) {
                 Ok(n) => {
                     ev.from_notice(&n);
                 }
-                Err(broadcast::error::RecvError::Lagged(k)) => tracing::warn!("events: missed {k} events"),
+                Err(broadcast::error::RecvError::Lagged(k)) => {
+                    // de notices-bus heeft geen buffer: deze meldingen worden nooit een event
+                    crate::metrics::lagged("events", k);
+                    tracing::warn!("events: missed {k} notices");
+                }
                 Err(_) => break,
             }
         }
@@ -237,7 +298,7 @@ fn verstuur(w: &Webhook, ev: &Ev) -> Result<(), String> {
 }
 
 async fn webhook(events: Arc<Events>, i: usize, w: Webhook) {
-    let mut rx = events.subscribe();
+    let mut rx = events.volg("webhook", None);
     let (tx, mut q) = tokio::sync::mpsc::channel::<Arc<Ev>>(1000);
     let w = Arc::new(w);
     // verzenden: op volgorde, bij fouten een paar keer opnieuw
@@ -281,14 +342,7 @@ async fn webhook(events: Arc<Events>, i: usize, w: Webhook) {
     });
     let mut laatste: HashMap<String, Instant> = HashMap::new();
     loop {
-        let ev = match rx.recv().await {
-            Ok(e) => e,
-            Err(broadcast::error::RecvError::Lagged(k)) => {
-                events.webhooks.lock().unwrap()[i].dropped += k;
-                continue;
-            }
-            Err(_) => break,
-        };
+        let Some(ev) = rx.volgende().await else { break };
         if !(ev.visible(&w.groups) && (type_matches(&w.events, ev.kind) || ev.kind == "test")) {
             continue;
         }
@@ -345,28 +399,18 @@ async fn sse(State(app): State<Arc<App>>, Auth(u): Auth, headers: HeaderMap, Que
     let groups = groups_of(&u);
     let types = split(&q.types);
     let since = headers.get("last-event-id").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).or(q.since);
-    let rx = app.events.subscribe();
-    let eerst: VecDeque<Arc<Ev>> = since.map(|s| app.events.since(s)).unwrap_or_default().into();
+    let volger = app.events.volg("sse", since);
     let ok = move |e: &Ev| e.visible(&groups) && type_matches(&types, e.kind);
-    let stream = futures_util::stream::unfold((eerst, rx, 0u64), move |(mut eerst, mut rx, mut hoogste)| {
+    let stream = futures_util::stream::unfold(volger, move |mut volger| {
         let ok = ok.clone();
         async move {
             loop {
-                let ev = if let Some(e) = eerst.pop_front() {
-                    e
-                } else {
-                    match rx.recv().await {
-                        Ok(e) => e,
-                        Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                        Err(_) => return None,
-                    }
-                };
-                if ev.id <= hoogste || !ok(&ev) {
+                let ev = volger.volgende().await?;
+                if !ok(&ev) {
                     continue;
                 }
-                hoogste = ev.id;
                 let item = SseEvent::default().id(ev.id.to_string()).event(ev.kind).data(&*ev.json);
-                return Some((Ok::<_, std::convert::Infallible>(item), (eerst, rx, hoogste)));
+                return Some((Ok::<_, std::convert::Infallible>(item), volger));
             }
         }
     });
@@ -406,6 +450,23 @@ async fn test(State(app): State<Arc<App>>, Admin(a): Admin, body: String) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Een achterlopende volger leest bij uit de ringbuffer: niets dubbel, niets kwijt, op volgorde.
+    #[tokio::test]
+    async fn volger_leest_bij_na_achterstand() {
+        let events = Events::met_capaciteit("test", 4);
+        events.emit("chat", None, vec![ALL.into()], false, false, vec![], json!({}));
+        let mut v = events.volg("test", None);
+        let ids: Vec<u64> = (0..10).map(|_| events.emit("chat", None, vec![ALL.into()], false, false, vec![], json!({})).id).collect();
+        let mut kreeg = vec![];
+        for _ in 0..10 {
+            kreeg.push(v.volgende().await.unwrap().id);
+        }
+        assert_eq!(kreeg, ids, "alle 10, zonder het event van vóór het volgen");
+        // bijlezen met `since` (Last-Event-ID)
+        let mut v = events.volg("test", Some(ids[6]));
+        assert_eq!(v.volgende().await.unwrap().id, ids[7]);
+    }
 
     #[test]
     fn hmac_rfc4231() {
