@@ -14,7 +14,7 @@ pub use skirmtak_api::{ClientInfo, CotNotice, Notice};
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 use tokio::sync::{broadcast, mpsc};
 
 pub const ANON: &str = "__ANON__";
@@ -57,6 +57,9 @@ pub struct Hub {
     pub store: Option<Store>,
     db: Db,
     replay: bool,
+    /// Nieuwste positie per toestel-uid, nog niet in de database. Wordt elke seconde in één transactie
+    /// weggeschreven (`flush_posities`), zodat `publish` bij gewone posities geen schijf-I/O doet.
+    posities: Mutex<HashMap<String, Eud>>,
 }
 
 pub fn shares(a: &[String], b: &[String]) -> bool {
@@ -89,6 +92,7 @@ impl Hub {
             store,
             db,
             replay,
+            posities: Mutex::default(),
         })
     }
 
@@ -134,16 +138,37 @@ impl Hub {
         }
     }
 
+    /// Verbinding is gesloten (door de telefoon of het netwerk).
     pub fn unregister(&self, id: u64) {
-        let c = self.clients.write().unwrap().remove(&id);
-        if let Some(c) = c {
+        self.verwijder(&[id], "closed");
+    }
+
+    /// Clients uit de lijst halen en afmelden: `euds.connected`, `Notice::Disconnected`. Eén plek voor
+    /// sluiten, kick, intrekken en achterstand, zodat geen toestel als "verbonden" blijft hangen. De
+    /// wachtrij van de client sluit, waarna `stream.rs` de socket dichtdoet; zijn latere `unregister` vindt
+    /// dan niets meer en meldt dus niet dubbel af.
+    fn verwijder(&self, ids: &[u64], reden: &str) {
+        let weg: Vec<Client> = {
+            let mut cl = self.clients.write().unwrap();
+            ids.iter().filter_map(|id| cl.remove(id)).collect()
+        };
+        for c in weg {
+            if reden != "closed" {
+                tracing::info!(id = c.info.id, reden, "connection removed");
+            }
             if let Some(uid) = &c.info.uid {
                 // alleen als er geen andere verbinding met dezelfde uid is
                 if !self.clients.read().unwrap().values().any(|o| o.info.uid.as_ref() == Some(uid)) {
-                    self.db.set_eud_connected(uid, false);
+                    match self.posities.lock().unwrap().remove(uid) {
+                        Some(mut e) => {
+                            e.connected = false;
+                            self.db.upsert_eud(&e);
+                        }
+                        None => self.db.set_eud_connected(uid, false),
+                    }
                 }
             }
-            let _ = self.notices.send(Arc::new(Notice::Disconnected { id, uid: c.info.uid, callsign: c.info.callsign }));
+            let _ = self.notices.send(Arc::new(Notice::Disconnected { id: c.info.id, uid: c.info.uid, callsign: c.info.callsign }));
         }
     }
 
@@ -159,11 +184,9 @@ impl Hub {
 
     /// Verbinding verbreken (bijv. na intrekken van een certificaat): wachtrij sluiten.
     pub fn kick_user(&self, username: &str) -> usize {
-        let mut cl = self.clients.write().unwrap();
-        let ids: Vec<u64> = cl.values().filter(|c| c.info.username.as_deref() == Some(username)).map(|c| c.info.id).collect();
-        for id in &ids {
-            cl.remove(id);
-        }
+        let ids: Vec<u64> = self.clients.read().unwrap().values()
+            .filter(|c| c.info.username.as_deref() == Some(username)).map(|c| c.info.id).collect();
+        self.verwijder(&ids, "kicked");
         ids.len()
     }
 
@@ -174,7 +197,7 @@ impl Hub {
 
     /// Eén verbinding verbreken.
     pub fn kick(&self, id: u64) {
-        self.clients.write().unwrap().remove(&id);
+        self.verwijder(&[id], "kicked");
     }
 
     /// Rechtstreeks naar één verbinding (pong, replay).
@@ -277,9 +300,9 @@ impl Hub {
                 }
             }
         }
-        for id in dead {
-            tracing::warn!("client {id} is lagging, closing connection");
-            self.clients.write().unwrap().remove(&id);
+        if !dead.is_empty() {
+            tracing::warn!(clients = ?dead, "client queue full (lagging), closing connection");
+            self.verwijder(&dead, "lagging");
         }
 
         if let Some(s) = &self.store {
@@ -298,21 +321,23 @@ impl Hub {
 
     fn identify(&self, from: u64, env: &Envelope) {
         let e = &env.event;
-        let first = {
+        let team = e.group.as_ref().map(|g| g.0.clone());
+        let (first, gewijzigd) = {
             let mut cl = self.clients.write().unwrap();
             let Some(c) = cl.get_mut(&from) else { return };
             if c.info.transport == "federatie" {
                 return; // koppeling met een andere server, geen telefoon
             }
             let first = c.info.uid.is_none();
+            let gewijzigd = c.info.uid.as_deref() != Some(e.uid.as_str()) || c.info.callsign != e.callsign || c.info.team != team;
             c.info.uid = Some(e.uid.clone());
             c.info.callsign = e.callsign.clone();
-            c.info.team = e.group.as_ref().map(|g| g.0.clone());
-            first
+            c.info.team = team.clone();
+            (first, gewijzigd)
         };
         let t = e.takv.clone().unwrap_or_default();
         let s = |v: String| (!v.is_empty()).then_some(v);
-        self.db.upsert_eud(&Eud {
+        let mut eud = Eud {
             uid: e.uid.clone(),
             callsign: e.callsign.clone(),
             username: env.sender.clone(),
@@ -320,19 +345,48 @@ impl Hub {
             os: s(t.os),
             platform: s(t.platform),
             version: s(t.version),
-            team: e.group.as_ref().map(|g| g.0.clone()),
+            team,
             role: e.group.as_ref().map(|g| g.1.clone()),
             lat: Some(e.lat),
             lon: Some(e.lon),
             last_seen: Some(now()),
             connected: true,
-        });
+        };
+        let mut posities = self.posities.lock().unwrap();
+        if let Some(oud) = posities.remove(&e.uid) {
+            // apparaatgegevens staan niet in elke SA: de laatst bekende bewaren
+            eud.device = eud.device.or(oud.device);
+            eud.os = eud.os.or(oud.os);
+            eud.platform = eud.platform.or(oud.platform);
+            eud.version = eud.version.or(oud.version);
+            eud.username = eud.username.or(oud.username);
+        }
+        if gewijzigd {
+            // nieuwe verbinding of andere callsign/team: meteen vastleggen (zeldzaam)
+            drop(posities);
+            self.db.upsert_eud(&eud);
+        } else {
+            // gewone positie-update: laatste wint, `flush_posities` schrijft hem weg
+            posities.insert(e.uid.clone(), eud);
+        }
         if first {
             tracing::info!("{} is {} ({})", from, e.callsign.as_deref().unwrap_or("?"), e.uid);
             if self.replay {
                 self.replay_to(from, &env.groups, &e.uid);
             }
         }
+    }
+
+    /// Wachtende posities in één transactie naar `euds` (elke seconde vanuit `spawn_posities`, en bij afsluiten).
+    /// Blokkerend: aanroepen vanuit `spawn_blocking`.
+    pub fn flush_posities(&self) -> usize {
+        let rijen: Vec<Eud> = self.posities.lock().unwrap().drain().map(|(_, e)| e).collect();
+        if !rijen.is_empty() {
+            if let Err(error) = self.db.upsert_euds(&rijen) {
+                tracing::warn!(%error, rows = rijen.len(), "saving EUD positions");
+            }
+        }
+        rijen.len()
     }
 
     /// Laatste (niet verlopen) stand van anderen naar een nieuwe verbinding.
@@ -419,6 +473,25 @@ impl Store {
     pub fn queued(&self) -> usize {
         self.tx.max_capacity() - self.tx.capacity()
     }
+}
+
+/// Schrijft elke seconde de wachtende posities weg (zie `Hub::flush_posities`).
+pub fn spawn_posities(hub: Arc<Hub>, mut stop: tokio::sync::watch::Receiver<bool>) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut t = tokio::time::interval(std::time::Duration::from_secs(1));
+        t.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            let stoppen = tokio::select! {
+                _ = t.tick() => false,
+                _ = stop.changed() => true,
+            };
+            let h = hub.clone();
+            let _ = tokio::task::spawn_blocking(move || h.flush_posities()).await;
+            if stoppen {
+                break;
+            }
+        }
+    })
 }
 
 /// Schrijft CoT-berichten in groepjes naar de database.
@@ -558,6 +631,77 @@ mod tests {
         assert!(rb.try_recv().unwrap().contains("hoi"));
         assert!(ra.try_recv().is_err());
         assert!(rhq.try_recv().is_err(), "privé is privé, ook voor HQ");
+    }
+
+    fn sa_op(uid: &str, cs: &str, lat: f64) -> String {
+        sa(uid, cs).replace(r#"lat="52""#, &format!(r#"lat="{lat}""#))
+    }
+
+    fn afgemeld(rx: &mut broadcast::Receiver<Arc<Notice>>) -> Vec<u64> {
+        let mut v = vec![];
+        while let Ok(n) = rx.try_recv() {
+            if let Notice::Disconnected { id, .. } = &*n {
+                v.push(*id);
+            }
+        }
+        v
+    }
+
+    /// Kick, intrekken en achterstand melden het toestel af; de latere `unregister` meldt niet dubbel.
+    #[tokio::test]
+    async fn verwijderen_meldt_af() {
+        let db = Db::memory();
+        let hub = Hub::new(db.clone(), None, false);
+        let mut notices = hub.notices();
+        let (a, _ra) = hub.register(addr(), "tls", Some("alfa".into()), vec!["Blauw".into()]);
+        hub.publish(env(a, &["Blauw"], sa("A", "alfa")));
+        assert!(db.euds().iter().any(|e| e.uid == "A" && e.connected));
+        hub.kick(a);
+        hub.unregister(a);
+        assert_eq!(afgemeld(&mut notices), [a]);
+        assert!(db.euds().iter().any(|e| e.uid == "A" && !e.connected), "na kick niet meer verbonden");
+
+        let (b, _rb) = hub.register(addr(), "tls", Some("bravo".into()), vec!["Blauw".into()]);
+        let (c, _rc) = hub.register(addr(), "tls", Some("bravo".into()), vec!["Blauw".into()]);
+        assert_eq!(hub.kick_user("bravo"), 2);
+        let mut weg = afgemeld(&mut notices);
+        weg.sort();
+        assert_eq!(weg, [b, c]);
+
+        // achterlopende client: wachtrij vol -> verwijderd en afgemeld
+        let (traag, _rt) = hub.register(addr(), "tls", Some("traag".into()), vec!["Blauw".into()]);
+        let (d, _rd) = hub.register(addr(), "tls", Some("delta".into()), vec!["Blauw".into()]);
+        for i in 0..=CLIENT_QUEUE {
+            hub.publish(env(d, &["Blauw"], sa_op("D", "delta", 52.0 + i as f64 * 1e-6)));
+        }
+        assert!(hub.client(traag).is_none());
+        assert!(afgemeld(&mut notices).contains(&traag));
+    }
+
+    /// Gewone posities gaan niet meer synchroon naar de database, maar gebundeld via `flush_posities`.
+    #[tokio::test]
+    async fn posities_gebundeld() {
+        let db = Db::memory();
+        let hub = Hub::new(db.clone(), None, false);
+        let (a, _ra) = hub.register(addr(), "tls", Some("alfa".into()), vec!["Blauw".into()]);
+        let lat = |db: &Db| db.euds().into_iter().find(|e| e.uid == "A").and_then(|e| e.lat);
+        hub.publish(env(a, &["Blauw"], sa_op("A", "alfa", 52.0)));
+        assert_eq!(lat(&db), Some(52.0), "eerste SA meteen vastgelegd");
+        for i in 1..=100 {
+            hub.publish(env(a, &["Blauw"], sa_op("A", "alfa", 52.0 + i as f64 * 1e-4)));
+        }
+        assert_eq!(lat(&db), Some(52.0), "geen schrijfactie per positie");
+        assert_eq!(hub.flush_posities(), 1, "100 posities -> 1 rij");
+        assert!((lat(&db).unwrap() - 52.01).abs() < 1e-9);
+        // nieuwe callsign: meteen vastleggen
+        hub.publish(env(a, &["Blauw"], sa_op("A", "alfa-2", 52.5)));
+        assert_eq!(db.euds().into_iter().find(|e| e.uid == "A").unwrap().callsign.as_deref(), Some("alfa-2"));
+        // afmelden schrijft de laatste wachtende positie mee weg
+        hub.publish(env(a, &["Blauw"], sa_op("A", "alfa-2", 52.7)));
+        hub.unregister(a);
+        let e = db.euds().into_iter().find(|e| e.uid == "A").unwrap();
+        assert_eq!((e.lat, e.connected), (Some(52.7), false));
+        assert_eq!(hub.flush_posities(), 0);
     }
 
     #[tokio::test]

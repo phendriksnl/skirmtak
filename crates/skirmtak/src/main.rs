@@ -406,6 +406,7 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
                 app.cfg.listen.web, app.setup_code
             );
         }
+        let posities = hub::spawn_posities(app.hub.clone(), app.shutdown.subscribe());
         pmr::spawn(app.clone());
         video::spawn(app.clone());
         federatie::spawn(app.clone());
@@ -478,6 +479,8 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
             _ = app.restart.notified() => true,
         };
         let _ = app.shutdown.send(true);
+        // eerst laatste posities wegschrijven, dan pas de rest afbreken
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(3), posities).await;
         tasks.abort_all();
         Ok::<bool, anyhow::Error>(restart)
     })?;

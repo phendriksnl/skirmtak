@@ -412,7 +412,24 @@ impl Db {
     // ---------- apparaten (EUD's) ----------
 
     pub fn upsert_eud(&self, e: &Eud) {
-        let r = self.c().execute(
+        if let Err(err) = Self::upsert_eud_in(&self.c(), e) {
+            tracing::warn!("saving EUD: {err}");
+        }
+    }
+
+    /// Meerdere toestellen in één transactie (posities uit `Hub::flush_posities`).
+    pub fn upsert_euds(&self, rijen: &[Eud]) -> anyhow::Result<()> {
+        let mut c = self.c();
+        let tx = c.transaction()?;
+        for e in rijen {
+            Self::upsert_eud_in(&tx, e)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn upsert_eud_in(c: &Connection, e: &Eud) -> rusqlite::Result<usize> {
+        c.execute(
             "INSERT INTO euds(uid,callsign,username,device,os,platform,version,team,role,lat,lon,last_seen,connected)
              VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
              ON CONFLICT(uid) DO UPDATE SET callsign=excluded.callsign, username=COALESCE(excluded.username,username),
@@ -420,10 +437,7 @@ impl Db {
                version=COALESCE(excluded.version,version), team=excluded.team, role=excluded.role, lat=excluded.lat, lon=excluded.lon,
                last_seen=excluded.last_seen, connected=excluded.connected",
             params![e.uid, e.callsign, e.username, e.device, e.os, e.platform, e.version, e.team, e.role, e.lat, e.lon, e.last_seen, e.connected],
-        );
-        if let Err(err) = r {
-            tracing::warn!("saving EUD: {err}");
-        }
+        )
     }
 
     pub fn set_eud_connected(&self, uid: &str, connected: bool) {
