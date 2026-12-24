@@ -207,6 +207,9 @@ pub const T: &[(&str, &str)] = &[
     // bestanden
     ("Bestanden en data packages", "Files and data packages"),
     ("🗺 Kaartpakketten", "🗺 Map packages"),
+    ("3D-velden & terreinen", "3D fields & terrain"),
+    ("Alle 3D-velden ↗", "All 3D fields ↗"),
+    ("Interactieve 3D-viewers met PDOK-luchtfoto’s, AHN-hoogtekaarten, lagenpaneel, objectenlijst, vergelijkschuif en foto-pins.", "Interactive 3D viewers with PDOK aerial imagery, AHN elevation maps, layer panel, object list, comparison slider and photo pins."),
     (
         "Per veld één data package: offline luchtfoto (PDOK 8 cm), de geprinte veldkaart als overlay, objecten en spawns (KML) en de PDOK-kaartlagen.",
         "One data package per field: offline aerial photo (PDOK 8 cm), the printed field map as overlay, objects and spawns (KML) and the PDOK map layers.",

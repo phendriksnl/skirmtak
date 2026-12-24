@@ -2931,6 +2931,26 @@ impl App {
             ui.label(RichText::new(t("🗺 Kaartpakketten")).heading());
             ui.label(RichText::new(t("Per veld één data package: offline luchtfoto (PDOK 8 cm), de geprinte veldkaart als overlay, objecten en spawns (KML) en de PDOK-kaartlagen.")).weak());
             ui.add_space(4.0);
+            crate::stijl::kaartje(ui, Some(p.groen), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong(t("3D-velden & terreinen"));
+                    crate::stijl::badge(ui, "PlayCanvas · PDOK / AHN", crate::stijl::leesbaar_op(p.groen), p.groen);
+                });
+                ui.label(RichText::new(t("Interactieve 3D-viewers met PDOK-luchtfoto’s, AHN-hoogtekaarten, lagenpaneel, objectenlijst, vergelijkschuif en foto-pins.")).small().color(p.zacht));
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add(fastframe_ui::Button::primary(t("Alle 3D-velden ↗")).small()).clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab("/3d/"));
+                    }
+                    if ui.add(fastframe_ui::Button::new("Blood Bounds 3D ↗").small()).clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab("/bloodbounds/3d/"));
+                    }
+                    if ui.add(fastframe_ui::Button::new("Balls & Arrows 3D ↗").small()).clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab("/ballsandarrows/3d/"));
+                    }
+                });
+            });
+            ui.add_space(4.0);
             crate::stijl::kaartje(ui, Some(p.blauw), |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.strong("ATAK-Maps collectie (MIT)");
