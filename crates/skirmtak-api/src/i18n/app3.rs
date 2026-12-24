@@ -223,4 +223,16 @@ pub const T: &[(&str, &str)] = &[
     ("Automatisch roteren", "Rotate automatically"),
     ("Dia's bewerken", "Edit slides"),
     ("➕ Custom pagina", "➕ Custom page"),
+    // SurrealDB-functies (app/live.rs)
+    ("Op de kaart", "On the map"),
+    ("Geen verbonden spelers binnen 5 km.", "No connected players within 5 km."),
+    ("Toon en volg op de kaart", "Show and follow on the map"),
+    ("Teamgraaf", "Team graph"),
+    ("niet live", "not live"),
+    ("Groepen, hun leden en de toestellen die ze gebruiken. Groen = nu verbonden.", "Groups, their members and the devices they use. Green = connected now."),
+    ("Nog geen groepen.", "No groups yet."),
+    ("{} · {} leden · {}/{} toestellen verbonden", "{} · {} members · {}/{} devices connected"),
+    ("geen toestel", "no device"),
+    ("laatst gezien {}", "last seen {}"),
+    ("Teams met leden en hun toestellen, live bijgewerkt", "Teams with members and their devices, updated live"),
 ];

@@ -30,6 +30,17 @@ binary zonder aparte databaseserver. Proefinstantie: <https://surrealdb.beta.pew
 | **Live queries** | `LIVE SELECT` op een tabel, doorgegeven als Server-Sent Events | `GET /api/live/{tabel}` (o.a. `euds`, `sos_taken`, `checklists`, `skirms`, `speler_status`) |
 | **Geo** | `euds.pos` en `cot.pos` zijn GeoJSON-punten; `geo::distance` | `GET /api/geo/euds?lat=52.529&lon=5.5287&straal=300` |
 | **Graaf** | `users -> lid_van -> groepen` en `users -> bezit -> euds`, bijgehouden bij elke wijziging | `GET /api/graaf`, `GET /api/graaf/{groep}` |
+| **Wijzigingssignalen** | Live queries samengevoegd tot seintjes per 400 ms, zonder inhoud; voor elke ingelogde gebruiker | WebSocket `GET /api/live/wijzigingen?tabellen=sos_taken,checklists` |
+| **SOS dichtbij** | SOS-taak bewaart toestel en positie; geo-query op verbonden spelers binnen 5 km | `GET /api/sos/{id}/dichtbij` (spelleiding) |
+
+In de webapp (`crates/skirmtak-ui/src/app/live.rs`):
+
+- **Live verversen:** de webapp houdt één WebSocket op `/api/live/wijzigingen` open en haalt na een seintje alleen
+  dat onderdeel opnieuw op (via de gewone API, dus met de gewone rechten). SOS-taken verschijnen direct; pollen is
+  nog een vangnet (30 s in plaats van 5 s).
+- **SOS-paneel:** per taak een knop *Op de kaart* en de dichtstbijzijnde spelers met afstand; klikken volgt die speler.
+- **Teamgraaf** (Spelers → *Teamgraaf*): groepen met leden en hun toestellen, groen = verbonden; klik op een toestel
+  toont het op de kaart.
 | **Recordlinks** | stemmen en rijders verwijzen met `skirm: skirms:12`; een skirm komt met stemmen en rijders in één query | intern (`team.rs`) |
 
 Alles vraagt een beheerders- of kijkersaccount. In de browser werkt de sessiecookie ook voor `EventSource`:

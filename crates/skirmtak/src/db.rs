@@ -618,6 +618,18 @@ impl Db {
         Ok(u.waarde(0))
     }
 
+    /// Graaf: alle groepen met leden en hun apparaten (voor de webapp).
+    pub fn graaf_alles(&self) -> anyhow::Result<Vec<skirmtak_api::GraafGroep>> {
+        self.rijen(
+            "SELECT naam,
+                (SELECT username, role, active,
+                    (SELECT uid, callsign, lat, lon, last_seen, connected FROM ->bezit->euds ORDER BY uid) AS apparaten
+                 FROM <-lid_van<-users ORDER BY username) AS leden
+             FROM groepen ORDER BY naam",
+            json!({}),
+        )
+    }
+
     /// Graaf: alle groepen met het aantal leden en verbonden apparaten.
     pub fn graaf_overzicht(&self) -> anyhow::Result<Vec<Value>> {
         self.rijen(
@@ -1465,6 +1477,8 @@ mod tests {
         assert_eq!(dichtbij[0]["uid"], "ANDROID-1");
         let g = db.graaf_groep("Blauw").unwrap();
         assert_eq!(g["leden"][0]["apparaten"][0]["uid"], "ANDROID-1", "{g}");
+        let alles = db.graaf_alles().unwrap();
+        assert_eq!(alles[0].leden[0].apparaten[0].uid, "ANDROID-1");
         let o = db.graaf_overzicht().unwrap();
         assert_eq!(o[0]["verbonden"], 1, "{o:?}");
         db.reset_connected();

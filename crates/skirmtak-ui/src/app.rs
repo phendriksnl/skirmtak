@@ -16,6 +16,7 @@ use walkers::{HttpTiles, Map, MapMemory, Position};
 mod api_docs;
 mod docs;
 mod flows;
+mod live;
 mod overzicht;
 mod profiel;
 mod query_builder;
@@ -190,6 +191,10 @@ impl Default for Voorkeur {
 
 pub enum Msg {
     Sos(u64, Res<Vec<SosTaak>>),
+    /// Spelers in de buurt van SOS `id` (geo-query).
+    Dichtbij(i64, Res<Vec<InDeBuurt>>),
+    /// Teamgraaf: groepen, leden, toestellen.
+    Graaf(Res<Vec<GraafGroep>>),
     SosActie(u64, Res<serde_json::Value>),
     Lifestates(Res<Vec<SpelerStatusRij>>),
     Checklists(Res<Vec<ChecklistItem>>),
@@ -433,6 +438,8 @@ pub struct App {
     script_out: String,
     /// Drag-and-drop team-/kantenbord in Spelers.
     team_bord_open: bool,
+    /// Live verversen, SOS-dichtstbij en teamgraaf (app/live.rs).
+    live_ui: live::LiveUi,
     /// Open viewers voor Kaartpakketten en Data Packages / bestanden.
     kit_viewer: Option<KaartKit>,
     kit_viewer_objs: Vec<kaart::VeldObject>,
@@ -673,6 +680,7 @@ impl App {
             script_code: "set_var(\"status\", \"Spel actief\");\nlog(\"status = \" + get_var(\"status\"));".into(),
             script_out: String::new(),
             team_bord_open: false,
+            live_ui: Default::default(),
             kit_viewer: None,
             kit_viewer_objs: vec![],
             bestand_viewer: None,
@@ -910,6 +918,14 @@ impl App {
                         if let Ok(v) = r { self.sos = v; }
                     }
                 }
+                Msg::Dichtbij(id, Ok(v)) => {
+                    if let Some(e) = self.live_ui.dichtbij.get_mut(&id) {
+                        e.1 = v;
+                    }
+                }
+                Msg::Dichtbij(_, Err(_)) => {}
+                Msg::Graaf(Ok(v)) => self.live_ui.graaf = v,
+                Msg::Graaf(Err(_)) => {}
                 Msg::Lifestates(Ok(rows)) => {
                     self.lifestates = rows.into_iter().map(|r| (r.username, r.status)).collect();
                 }
@@ -1321,6 +1337,8 @@ impl App {
                 self.verbind_live(ctx);
             }
         }
+        // seintjes van live queries op de server (app/live.rs)
+        self.live_signalen(ctx);
         // PMR-audio
         let mut stop = false;
         if let Some((_, r)) = &self.luister {
@@ -1355,6 +1373,7 @@ impl App {
         self.net.token = None;
         self.v.token = None;
         self.live = Live::Uit;
+        self.live_ui = Default::default();
         self.beginstand = None;
         self.chat.clear();
         self.sporen.clear();
@@ -1980,6 +1999,9 @@ impl App {
                 if bar.button(fastframe_ui::Button::new(format!("{} Team-bord", egui_phosphor::regular::COLUMNS)).small().selected(self.team_bord_open)).on_hover_text(t("Sleep spelers tussen Blauw, Rood, Marshal en EHBO")).clicked() {
                     self.team_bord_open = !self.team_bord_open;
                 }
+                if bar.button(fastframe_ui::Button::new(format!("{} {}", egui_phosphor::regular::GRAPH, t("Teamgraaf"))).small().selected(self.live_ui.graaf_open)).on_hover_text(t("Teams met leden en hun toestellen, live bijgewerkt")).clicked() {
+                    self.live_ui.graaf_open = !self.live_ui.graaf_open;
+                }
                 bar.separator();
                 let trigger = bar.button(fastframe_ui::Button::new(format!("{} {}", egui_phosphor::regular::SHARE_NETWORK, t("Delen & pakket"))).small().chevron());
                 fastframe_ui::Menu::new()
@@ -2049,6 +2071,10 @@ impl App {
                 }
             });
             ui.add_space(4.0);
+        }
+        if self.live_ui.graaf_open {
+            self.teamgraaf_paneel(ui);
+            ui.separator();
         }
         if self.team_bord_open {
             let mut verplaats: Option<(String, String)> = None;
@@ -4793,7 +4819,8 @@ impl eframe::App for App {
                 self.sos_wacht = true;
                 self.sos_nr += 1;
                 let nr = self.sos_nr;
-                self.sos_volgende = nu + 5.0;
+                // met seintjes van de server is pollen alleen een vangnet
+                self.sos_volgende = nu + if self.live_ui.verbonden() { 30.0 } else { 5.0 };
                 self.net.get("/api/sos", move |r| Msg::Sos(nr, r));
             }
             if !self.sos.is_empty() || self.sos_fout || self.sos_bezig {
@@ -4829,7 +4856,8 @@ impl eframe::App for App {
                                         ui.add_space(4.0);
                                         egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
                                             let leiding = self.me().cloned();
-                                            for taak in &self.sos {
+                                            let taken = self.sos.clone();
+                                            for taak in &taken {
                                                 ui.strong(format!("#{} · {} · {}", taak.id, taak.naam, taak.soort));
                                                 ui.small(&taak.sinds);
                                                 ui.horizontal_wrapped(|ui| {
@@ -4850,6 +4878,7 @@ impl eframe::App for App {
                                                         self.net.post(&format!("/api/sos/{}/{actie}", taak.id), serde_json::json!({}), move |r| Msg::SosActie(nr, r));
                                                     }
                                                 });
+                                                self.sos_dichtbij_ui(ui, taak);
                                                 ui.separator();
                                             }
                                         });

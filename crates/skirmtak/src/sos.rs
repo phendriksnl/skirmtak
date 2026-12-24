@@ -12,7 +12,8 @@ use axum::{
     Json,
 };
 use serde_json::json;
-use skirmtak_api::{CotNotice, SosTaak, User};
+use crate::db::punt;
+use skirmtak_api::{CotNotice, InDeBuurt, SosTaak, User};
 use std::sync::Arc;
 
 fn zichtbaar(u: &User, groepen: &str) -> bool {
@@ -63,16 +64,20 @@ impl Db {
             }
             if *cancel || (!v.annulering && !v.klaar && tijd < v.vervalt && v.soort == *soort) {
                 return tx.doe(
-                    "UPDATE type::record('sos_taken', $id) SET laatste = $t, vervalt = $s, annulering = $c",
-                    json!({ "id": v.id, "t": tijd, "s": stale, "c": cancel }),
+                    "UPDATE type::record('sos_taken', $id) SET laatste = $t, vervalt = $s, annulering = $c, lat = $lat, lon = $lon, pos = $pos",
+                    json!({ "id": v.id, "t": tijd, "s": stale, "c": cancel, "lat": n.lat, "lon": n.lon, "pos": punt(Some(n.lat), Some(n.lon)) }),
                 );
             }
         }
         tx.doe(
             "LET $n = fn::volgend('sos_taken');
              CREATE type::record('sos_taken', $n) CONTENT { bron: $bron, groepen: $groepen, naam: $naam, soort: $soort, sinds: $sinds,
-                 laatste: $t, vervalt: $s, annulering: $c, bevestigd: NULL, bevestigd_op: NULL, afgerond: NULL, afgerond_op: NULL };",
-            json!({ "bron": bron, "groepen": groepen, "naam": naam, "soort": soort, "sinds": n.time, "t": tijd, "s": stale, "c": cancel }),
+                 laatste: $t, vervalt: $s, annulering: $c, bevestigd: NULL, bevestigd_op: NULL, afgerond: NULL, afgerond_op: NULL,
+                 uid: $uid, lat: $lat, lon: $lon, pos: $pos };",
+            json!({
+                "bron": bron, "groepen": groepen, "naam": naam, "soort": soort, "sinds": n.time, "t": tijd, "s": stale, "c": cancel,
+                "uid": n.uid, "lat": n.lat, "lon": n.lon, "pos": punt(Some(n.lat), Some(n.lon)),
+            }),
         )
     }
 
@@ -84,7 +89,7 @@ impl Db {
             groepen: String,
         }
         let rijen: Vec<Rij> = self.rijen(
-            "SELECT record::id(id) AS id, naam, soort, sinds, bevestigd, groepen FROM sos_taken
+            "SELECT record::id(id) AS id, naam, soort, sinds, bevestigd, groepen, uid, lat, lon FROM sos_taken
              WHERE annulering = false AND (afgerond = NONE OR afgerond = NULL) ORDER BY id",
             json!({}),
         )?;
@@ -127,6 +132,34 @@ impl Db {
             tx.doe(sql, json!({ "wie": actor, "id": id, "nu": chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string() }))?;
             Ok(true)
         }
+    }
+}
+
+impl Db {
+    /// Geo: verbonden spelers in de buurt van een (zichtbare, open) SOS, zonder het toestel zelf; hoogstens 6.
+    fn sos_dichtbij(&self, u: &User, id: i64) -> anyhow::Result<Option<Vec<InDeBuurt>>> {
+        let Some(taak) = self.open_sos(u)?.into_iter().find(|t| t.id == id) else { return Ok(None) };
+        let (Some(lat), Some(lon)) = (taak.lat, taak.lon) else { return Ok(Some(vec![])) };
+        let mut uit = self.sql(
+            "LET $p = { type: 'Point', coordinates: [<float>$lon, <float>$lat] };
+             SELECT uid, callsign, username, role, lat, lon, math::round(geo::distance(pos, $p)) AS afstand_m FROM euds
+             WHERE connected = true AND uid != $uid AND pos != NONE AND pos != NULL AND geo::distance(pos, $p) <= 5000
+             ORDER BY afstand_m LIMIT 6",
+            json!({ "lat": lat, "lon": lon, "uid": taak.uid }),
+        )?;
+        Ok(Some(uit.alle(1)?))
+    }
+}
+
+/// `GET /api/sos/{id}/dichtbij`: wie is het dichtst bij deze SOS (voor de spelleiding)?
+pub async fn dichtbij(State(app): State<Arc<App>>, Auth(u): Auth, Path(id): Path<i64>) -> Response {
+    if !u.sos_leiding() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match app.db.sos_dichtbij(&u, id) {
+        Ok(Some(v)) => Json(v).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
     }
 }
 
@@ -215,6 +248,29 @@ mod tests {
         db.sos_ontvang(&cancel).unwrap();
         db.sos_ontvang(&n).unwrap();
         assert!(db.open_sos(&a).unwrap().is_empty());
+    }
+
+    #[test]
+    fn dichtstbijzijnde_spelers() {
+        let db = Db::memory();
+        let n = stuur(&db); // SOS van uid "test-9-1-1" op 52, 5
+        let a = marshal("a", "veld");
+        let id = db.open_sos(&a).unwrap()[0].id;
+        assert_eq!(db.open_sos(&a).unwrap()[0].lat, Some(52.0));
+        let eud = |uid: &str, lat: f64, verbonden: bool| skirmtak_api::Eud {
+            uid: uid.into(), callsign: Some(uid.into()), username: None, device: None, os: None, platform: None, version: None,
+            team: None, role: None, lat: Some(lat), lon: Some(5.0), last_seen: None, connected: verbonden,
+        };
+        db.upsert_eud(&eud(&n.uid, 52.0, true));
+        db.upsert_eud(&eud("ver", 52.01, true));
+        db.upsert_eud(&eud("dichtbij", 52.001, true));
+        db.upsert_eud(&eud("weg", 52.0005, false));
+        db.upsert_eud(&eud("te-ver", 53.0, true));
+        let v = db.sos_dichtbij(&a, id).unwrap().unwrap();
+        let uids: Vec<_> = v.iter().map(|b| b.uid.as_str()).collect();
+        assert_eq!(uids, ["dichtbij", "ver"], "{v:?}");
+        assert!((v[0].afstand_m - 111.0).abs() < 2.0, "{}", v[0].afstand_m);
+        assert!(db.sos_dichtbij(&marshal("c", "ander"), id).unwrap().is_none(), "andere groep");
     }
 
     #[test]

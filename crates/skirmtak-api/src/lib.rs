@@ -12,6 +12,54 @@ pub struct SosTaak {
     pub soort: String,
     pub sinds: String,
     pub bevestigd: Option<String>,
+    /// Toestel dat de SOS uitzendt en de laatst bekende positie (sinds de SurrealDB-versie).
+    #[serde(default)]
+    pub uid: Option<String>,
+    #[serde(default)]
+    pub lat: Option<f64>,
+    #[serde(default)]
+    pub lon: Option<f64>,
+}
+
+/// Speler in de buurt van een SOS (geo-query), dichtstbijzijnde eerst.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct InDeBuurt {
+    pub uid: String,
+    pub callsign: Option<String>,
+    pub username: Option<String>,
+    pub role: Option<String>,
+    pub lat: f64,
+    pub lon: f64,
+    pub afstand_m: f64,
+}
+
+/// Groep (team) met leden en hun toestellen, uit de graaf `groepen <- lid_van <- users -> bezit -> euds`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GraafGroep {
+    pub naam: String,
+    pub leden: Vec<GraafLid>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GraafLid {
+    pub username: String,
+    pub role: Option<String>,
+    pub active: Option<bool>,
+    pub apparaten: Vec<GraafApparaat>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GraafApparaat {
+    pub uid: String,
+    pub callsign: Option<String>,
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+    pub last_seen: Option<String>,
+    pub connected: bool,
 }
 
 impl User {

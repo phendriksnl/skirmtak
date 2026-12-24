@@ -198,6 +198,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/marker", post(marker))
         .route("/api/emergency", post(emergency))
         .route("/api/sos", get(crate::sos::lijst))
+        .route("/api/sos/{id}/dichtbij", get(crate::sos::dichtbij))
         .route("/api/sos/{id}/{actie}", post(crate::sos::wijzig))
         .route("/api/delete", post(delete_item))
         .route("/api/track/{uid}", get(track))
