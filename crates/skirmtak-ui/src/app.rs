@@ -148,7 +148,7 @@ struct Voorkeur {
     taal: String,
     /// Linkernavigatie ingeklapt tot alleen iconen.
     nav_compact: bool,
-    /// "" / "donker", "licht" of "systeem".
+    /// "" / "donker", "licht", "zachtgrijs" of "systeem".
     thema: String,
     /// FastFrame look: "" / "fastframe", "signal", "shadcn", "studio".
     look: String,
@@ -547,12 +547,7 @@ impl App {
         }
         crate::i18n::zet_engels(v.taal == "en");
         crate::stijl::pas_toe(&cc.egui_ctx);
-        match v.thema.as_str() {
-            "licht" => cc.egui_ctx.set_theme(egui::ThemePreference::Light),
-            "systeem" => cc.egui_ctx.set_theme(egui::ThemePreference::System),
-            _ => cc.egui_ctx.set_theme(egui::ThemePreference::Dark),
-        }
-        crate::stijl::pas_look_en_thema(&cc.egui_ctx, &v.look, &v.kleurthema);
+        crate::stijl::pas_look_en_thema(&cc.egui_ctx, &v.look, &v.kleurthema, &v.thema);
         crate::stijl::zet_kleur_iconen(&cc.egui_ctx, v.kleur_iconen);
         let (tx, rx) = channel();
         let mut net = Net::new(basis, tx, cc.egui_ctx.clone());
@@ -1398,6 +1393,24 @@ impl App {
                             ui.heading(RichText::new(naam).size(28.0).strong().color(p.tekst));
                         }
                         ui.label(RichText::new(t("TAK-server")).small().color(p.zacht));
+                        ui.add_space(8.0);
+                        let modus = &mut self.v.thema;
+                        let naam = match modus.as_str() {
+                            "licht" => "Licht",
+                            "zachtgrijs" => "Zachtgrijs",
+                            "systeem" => "Systeem",
+                            _ => "Donker",
+                        };
+                        egui::ComboBox::from_id_salt("login-modus")
+                            .selected_text(format!("{}: {}", t("Modus"), t(naam)))
+                            .show_ui(ui, |ui| {
+                                for (id, label) in [("donker", "Donker"), ("licht", "Licht"), ("zachtgrijs", "Zachtgrijs"), ("systeem", "Systeem")] {
+                                    if ui.selectable_label(naam == label, t(label)).clicked() {
+                                        *modus = id.into();
+                                        crate::stijl::pas_look_en_thema(ui.ctx(), &self.v.look, &self.v.kleurthema, modus);
+                                    }
+                                }
+                            });
                         ui.add_space(18.0);
                         ui.add(egui::TextEdit::singleline(&mut self.login.0).hint_text(t("gebruikersnaam")).desired_width(f32::INFINITY));
                         ui.add_space(6.0);
@@ -1410,13 +1423,13 @@ impl App {
                         }
                         ui.add_space(6.0);
                         ui.vertical_centered(|ui| {
-                            if ui.add(egui::Button::new(RichText::new(t("Nog geen account? Vraag er een aan")).small().color(p.zacht)).frame(false)).clicked() {
+                            if ui.add(egui::Button::new(RichText::new(t("Nog geen account? Vraag er een aan")).color(p.zacht)).frame(false)).clicked() {
                                 ui.ctx().open_url(egui::OpenUrl::new_tab(format!("{}/aanvraag", self.net.basis)));
                             }
                         });
                         if let Some(h) = self.status.as_ref().map(|s| s.login_hint.clone()).filter(|h| !h.is_empty()) {
                             ui.add_space(10.0);
-                            ui.label(RichText::new(h).small().color(p.groen));
+                            ui.label(RichText::new(h).color(if p.donker { p.groen } else { p.tekst }));
                         }
                         if self.setup.as_ref().is_some_and(|s| s.needed) {
                             ui.add_space(8.0);
@@ -2929,14 +2942,14 @@ impl App {
         let mut weg = None;
         egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             ui.label(RichText::new(t("🗺 Kaartpakketten")).heading());
-            ui.label(RichText::new(t("Per veld één data package: offline luchtfoto (PDOK 8 cm), de geprinte veldkaart als overlay, objecten en spawns (KML) en de PDOK-kaartlagen.")).weak());
+            ui.label(RichText::new(t("Per veld een offline luchtfoto en kaartlagen. Objecten, spawns en de geprinte veldkaart zijn alleen inbegrepen als ze beschikbaar zijn.")).weak());
             ui.add_space(4.0);
             crate::stijl::kaartje(ui, Some(p.groen), |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.strong(t("3D-velden & terreinen"));
                     crate::stijl::badge(ui, "PlayCanvas · PDOK / AHN", crate::stijl::leesbaar_op(p.groen), p.groen);
                 });
-                ui.label(RichText::new(t("Interactieve 3D-viewers met PDOK-luchtfoto’s, AHN-hoogtekaarten, lagenpaneel, objectenlijst, vergelijkschuif en foto-pins.")).small().color(p.zacht));
+                ui.label(RichText::new(t("De 3D-velden vragen een apart wachtwoord. Blood Bounds: de Safe Zone volgt de gescande schuur. Andere punten op de schets kunnen 10–15 m afwijken.")).color(p.tekst));
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
                     if ui.add(fastframe_ui::Button::primary(t("Alle 3D-velden ↗")).small()).clicked() {
@@ -5097,17 +5110,14 @@ impl eframe::App for App {
                                     for (val, icoon, tip) in [
                                         ("donker", egui_phosphor::regular::MOON, "Donker thema"),
                                         ("licht", egui_phosphor::regular::SUN, "Licht thema"),
+                                        ("zachtgrijs", egui_phosphor::regular::CIRCLE, "Zachtgrijs"),
                                         ("systeem", egui_phosphor::regular::CIRCLE_HALF, "Volg systeemthema"),
                                     ] {
                                         let actief = *th == val || (val == "donker" && th.is_empty());
                                         let b = egui::Button::new(icoon).fill(if actief { p.accent_bg } else { Color32::TRANSPARENT }).min_size(egui::vec2(28.0, 24.0));
                                         if ui.add(b).on_hover_text(t(tip)).clicked() {
                                             *th = val.into();
-                                            ctx.set_theme(match val {
-                                                "licht" => egui::ThemePreference::Light,
-                                                "systeem" => egui::ThemePreference::System,
-                                                _ => egui::ThemePreference::Dark,
-                                            });
+                                            crate::stijl::pas_look_en_thema(&ctx, &self.v.look, &self.v.kleurthema, th);
                                         }
                                     }
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -5145,7 +5155,7 @@ impl eframe::App for App {
                         Some(ch) => format!("PMR CH{ch}"),
                         None => "PMR stil".into(),
                     };
-                    let th_lbl = if self.v.kleurthema.is_empty() { "SkirmTAK" } else { self.v.kleurthema.as_str() };
+                    let th_lbl = if self.v.thema == "zachtgrijs" { t("Zachtgrijs") } else if self.v.kleurthema.is_empty() { "SkirmTAK" } else { self.v.kleurthema.as_str() };
                     fastframe_ui::StatusBar::new().id_salt("app-status").show(ui, |bar| {
                         bar.left(|ui| {
                             crate::stijl::stip(ui, if live { p.groen } else { p.geel }, 3.5);
@@ -5260,7 +5270,7 @@ impl eframe::App for App {
             if cmd_toggle_dark {
                 let next = if ctx.global_style().visuals.dark_mode { "licht" } else { "donker" };
                 self.v.thema = next.into();
-                ctx.set_theme(if next == "licht" { egui::ThemePreference::Light } else { egui::ThemePreference::Dark });
+                crate::stijl::pas_look_en_thema(&ctx, &self.v.look, &self.v.kleurthema, next);
             }
         }
         // Kaartpakket-viewer modal

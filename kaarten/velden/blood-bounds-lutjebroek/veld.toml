@@ -6,7 +6,8 @@ id = "bloodbounds"
 bbox = [5.2035, 52.6929, 5.2070, 52.6946]
 min_zoom = 14
 max_zoom = 20
-info = """Bosveld van ~7.000 m² met legertrucks, loopgraven, heuvels en zeecontainers; overdekte safe zone.
+info = """Safe Zone: midden van de schuur volgens de 3D-scan. Overige punten en schets: circa 10–15 m afwijking mogelijk.
+Bosveld van ~7.000 m² met legertrucks, loopgraven, heuvels en zeecontainers; overdekte safe zone.
 Joule: max. 1,2 J voor alles (0,30 g). Pang binnen 5 m, geen rookgranaten of schilden, hit altijd nemen.
 Naar de safe zone: magazijn eruit, 2-3x leegschieten in veilige richting, op safe."""
 
@@ -18,4 +19,4 @@ bron = "Schematische veldkaart van Blood Bounds (via airsoftmap.nl/fieldmaps/550
 
 [objecten]
 bestand = "objecten.geojson"
-bron = "Posities afgeleid uit de schematische veldkaart (±10-15 m)."
+bron = "Safe Zone: schuur uit de 3D-scan. Overige posities: schematische veldkaart (±10–15 m)."

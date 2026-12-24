@@ -14,6 +14,7 @@ pub const T: &[(&str, &str)] = &[
     ("Modus", "Mode"),
     ("Donker", "Dark"),
     ("Licht", "Light"),
+    ("Zachtgrijs", "Soft grey"),
     ("Systeem", "System"),
     ("Look", "Look"),
     ("Kleurthema", "Color theme"),

@@ -95,6 +95,10 @@ impl Palet {
 
 /// Standaard SkirmTAK-thema: donker leisteen met amber accent (`#f2a541`), plus heldere lichte variant.
 pub fn skirmtak_theme() -> Theme {
+    huisstijl(false)
+}
+
+fn huisstijl(grijs: bool) -> Theme {
     let dark = Colors::from_base(
         "SkirmTAK",
         true,
@@ -116,27 +120,35 @@ pub fn skirmtak_theme() -> Theme {
             scrim: Color32::from_black_alpha(150),
         },
     );
-    let light = Colors::from_base(
-        "SkirmTAK",
-        false,
-        &BaseColors {
-            window: Color32::from_rgb(0xf3, 0xf5, 0xf7),
-            panel: Color32::from_rgb(0xf8, 0xfa, 0xfc),
-            surface: Color32::from_rgb(0xea, 0xee, 0xf2),
-            surface_hover: Color32::from_rgb(0xdf, 0xe5, 0xeb),
-            surface_active: Color32::from_rgb(0xd4, 0xdc, 0xe4),
-            outline: Color32::from_rgb(0xd0, 0xd7, 0xde),
-            text: Color32::from_rgb(0x1d, 0x26, 0x2c),
-            secondary: Color32::from_rgb(0x5b, 0x67, 0x70),
-            accent: Color32::from_rgb(0xc9, 0x7a, 0x12),
-            accent_hover: Color32::from_rgb(0xb0, 0x69, 0x0c),
-            on_accent: Color32::WHITE,
-            danger: Color32::from_rgb(0xc9, 0x3c, 0x37),
-            warning: Color32::from_rgb(0x9a, 0x67, 0x00),
-            popover: Color32::WHITE,
-            scrim: Color32::from_black_alpha(80),
-        },
-    );
+    let mut basis = BaseColors {
+        window: Color32::from_rgb(0xf3, 0xf5, 0xf7),
+        panel: Color32::from_rgb(0xf8, 0xfa, 0xfc),
+        surface: Color32::from_rgb(0xea, 0xee, 0xf2),
+        surface_hover: Color32::from_rgb(0xdf, 0xe5, 0xeb),
+        surface_active: Color32::from_rgb(0xd4, 0xdc, 0xe4),
+        outline: Color32::from_rgb(0xa0, 0xab, 0xb5),
+        text: Color32::from_rgb(0x1d, 0x26, 0x2c),
+        secondary: Color32::from_rgb(0x45, 0x52, 0x5c),
+        accent: Color32::from_rgb(0x94, 0x50, 0x04),
+        accent_hover: Color32::from_rgb(0x79, 0x40, 0x03),
+        on_accent: Color32::WHITE,
+        danger: Color32::from_rgb(0xac, 0x2f, 0x29),
+        warning: Color32::from_rgb(0x80, 0x50, 0x00),
+        popover: Color32::WHITE,
+        scrim: Color32::from_black_alpha(80),
+    };
+    if grijs {
+        basis.window = Color32::from_rgb(211, 216, 221);
+        basis.panel = Color32::from_rgb(226, 230, 234);
+        basis.surface = Color32::from_rgb(203, 210, 217);
+        basis.surface_hover = Color32::from_rgb(190, 201, 210);
+        basis.surface_active = Color32::from_rgb(177, 190, 202);
+        basis.outline = Color32::from_rgb(123, 136, 148);
+        basis.popover = basis.panel;
+        basis.accent = Color32::from_rgb(24, 76, 105);
+        basis.accent_hover = Color32::from_rgb(14, 57, 82);
+    }
+    let light = Colors::from_base("SkirmTAK", false, &basis);
     Theme::new("SkirmTAK", light, dark)
 }
 
@@ -182,19 +194,24 @@ pub fn pas_toe(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
     egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
     ctx.set_fonts(fonts);
-    pas_look_en_thema(ctx, "fastframe", "SkirmTAK");
+    pas_look_en_thema(ctx, "fastframe", "SkirmTAK", "");
 }
 
 /// Pas look en kleurthema live toe op zowel alle FastFrame-componenten als egui-widgets.
-pub fn pas_look_en_thema(ctx: &egui::Context, look_id: &str, theme_name: &str) {
-    let theme = vind_theme(theme_name);
+pub fn pas_look_en_thema(ctx: &egui::Context, look_id: &str, theme_name: &str, modus: &str) {
+    ctx.set_theme(match modus {
+        "licht" | "zachtgrijs" => egui::ThemePreference::Light,
+        "systeem" => egui::ThemePreference::System,
+        _ => egui::ThemePreference::Dark,
+    });
+    let theme = if modus == "zachtgrijs" { huisstijl(true) } else { vind_theme(theme_name) };
     let look = vind_look(look_id).with_theme(theme).egui_visuals(true);
+    let licht = Palet::uit_tokens(&look.tokens(false));
+    let donker = Palet::uit_tokens(&look.tokens(true));
     fastframe_ui::set_look(ctx, look);
-
-    let tokens = fastframe_ui::tokens(ctx);
-    let p = Palet::uit_tokens(&tokens);
     ctx.all_styles_mut(|style| {
         let v = &mut style.visuals;
+        let p = if v.dark_mode { donker } else { licht };
         v.panel_fill = p.achtergrond;
         v.window_fill = p.vlak;
         v.faint_bg_color = p.vlak2;
@@ -259,17 +276,13 @@ pub fn thema_kiezer(
         for (val, icoon, lbl) in [
             ("donker", egui_phosphor::regular::MOON, "Donker"),
             ("licht", egui_phosphor::regular::SUN, "Licht"),
+            ("zachtgrijs", egui_phosphor::regular::CIRCLE, "Zachtgrijs"),
             ("systeem", egui_phosphor::regular::CIRCLE_HALF, "Systeem"),
         ] {
             let actief = thema_mode.as_str() == val || (val == "donker" && thema_mode.is_empty());
             let btn = fastframe_ui::Button::new(format!("{icoon} {}", crate::i18n::t(lbl))).small().selected(actief);
             if ui.add(btn).clicked() {
                 *thema_mode = val.into();
-                ui.ctx().set_theme(match val {
-                    "licht" => egui::ThemePreference::Light,
-                    "systeem" => egui::ThemePreference::System,
-                    _ => egui::ThemePreference::Dark,
-                });
                 gewijzigd = true;
             }
         }
@@ -291,6 +304,9 @@ pub fn thema_kiezer(
     ui.add_space(4.0);
     let huidig_thema = if kleurthema.is_empty() { "SkirmTAK".to_string() } else { kleurthema.clone() };
     ui.horizontal(|ui| {
+        if thema_mode == "zachtgrijs" {
+            return;
+        }
         ui.label(RichText::new(crate::i18n::t("Kleurthema")).small().strong().color(p.zacht));
         thema_swatch(ui, &huidig_thema, dark);
         egui::ComboBox::from_id_salt("ff-kleurthema-kiezer")
@@ -328,7 +344,7 @@ pub fn thema_kiezer(
     if gewijzigd {
         let l = if look_id.is_empty() { "fastframe" } else { look_id.as_str() };
         let th = if kleurthema.is_empty() { "SkirmTAK" } else { kleurthema.as_str() };
-        pas_look_en_thema(ui.ctx(), l, th);
+        pas_look_en_thema(ui.ctx(), l, th, thema_mode);
     }
     gewijzigd
 }
