@@ -689,14 +689,14 @@ fn koppel_html(app: &App, k: &Koppeling, en: bool, exp: i64) -> String {
 <p>{voor}</p>
 
 <div class=kaart><h2>🤖 Android – ATAK</h2>
-<p><a class=knop href="atak.zip">{atak_pakket}</a></p>
+<p><a class=knop href="/koppel/{code}/atak.zip">{atak_pakket}</a></p>
 <ol><li>{atak_1}</li>
 <li>{atak_2}</li></ol>
 <p class=zwak>{atak_zelf}</p>
 <div class=rij>{atak_svg}</div>{qr_waarschuwing}</div>
 
 <div class=kaart><h2>🍏 iPhone/iPad – iTAK</h2>
-<p><a class=knop href="itak.zip">{itak_pakket}</a></p>
+<p><a class=knop href="/koppel/{code}/itak.zip">{itak_pakket}</a></p>
 <ol><li>{itak_1}</li>
 <li>{itak_2}</li>
 <li>{itak_3}</li></ol>
