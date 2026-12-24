@@ -3,7 +3,7 @@
 //! Wat OpenTAKServer met Flask + RabbitMQ + PostgreSQL + nginx + losse processen doet, en FreeTAKServer
 //! met zijn componenten, zit hier in één proces: CoT-routering (TCP/TLS), eigen CA met inschrijving én
 //! intrekken, Marti-API (data packages, contacten, groepen), webapp (WebAssembly) met beheer en
-//! commandopost, en een REST-API in FTS-stijl. Opslag in één SQLite-bestand.
+//! commandopost, en een REST-API in FTS-stijl. Opslag in een ingebakken SurrealDB (SurrealKV-map).
 
 mod ca;
 mod config;
@@ -18,6 +18,8 @@ mod flows;
 mod hub;
 mod ideeen;
 mod ingest;
+mod importeer;
+mod live;
 mod iroh_net;
 mod marti;
 mod mesh;
@@ -126,6 +128,17 @@ enum Cmd {
     /// Map packages (ATAK data packages per field).
     #[command(subcommand, visible_alias = "map")]
     Kaart(KaartCmd),
+    /// One-time move from an older SQLite database (skirmtak.db) to SurrealDB. Stop the server first.
+    ImportSqlite {
+        /// Path to the old skirmtak.db
+        pad: PathBuf,
+        /// Import even if the SurrealDB database already has users (same records are overwritten)
+        #[arg(long)]
+        overschrijf: bool,
+        /// Only the CoT history of the last N days (everything else is always imported)
+        #[arg(long)]
+        cot_dagen: Option<u32>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -228,6 +241,13 @@ fn main() -> anyhow::Result<()> {
     let r = match cli.cmd {
         None | Some(Cmd::Serve) => serve(cfg, cli.config, db),
         Some(Cmd::Init { .. }) => unreachable!(),
+        Some(Cmd::ImportSqlite { pad, overschrijf, cot_dagen }) => {
+            for (tabel, n) in importeer::sqlite(&db, &pad, overschrijf, cot_dagen)? {
+                println!("{tabel:<24} {n}");
+            }
+            println!("import klaar: {}", cfg.db_path().with_extension("surreal").display());
+            Ok(())
+        }
         Some(Cmd::User(u)) => {
             match u {
                 UserCmd::Add { username, role, groups, password } => {
@@ -348,10 +368,6 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
             let zend = (cfg.pmr.enabled && !cfg.pmr.tx.trim().is_empty() && cfg.pmr.channels.len() == 1).then(|| cfg.pmr.channels[0]);
             mumble::Mumble::met_zender(cfg.mumble.clone(), db.clone(), &pmr_kanalen, zend, cfg.en())
         });
-    db.met(|c| c.execute_batch(team::SCHEMA))?;
-    db.met(|c| c.execute_batch(prik::SCHEMA))?;
-    db.met(|c| c.execute_batch(profiel::SCHEMA))?;
-    db.met(|c| c.execute_batch(blok::SCHEMA))?;
     let blok = blok::Blokkades::laad(&db);
     Ok(Arc::new(App {
         cfg,

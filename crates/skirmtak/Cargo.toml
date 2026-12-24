@@ -24,6 +24,9 @@ hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio", "server", "server-auto", "service"] }
 tower = { version = "0.5", features = ["util"] }
 roxmltree = "0.20"
+# Opslag: SurrealDB ingebakken (SurrealKV op schijf, Mem voor tests). Let op: BSL 1.1, zie SURREALDB.md.
+surrealdb = { version = "4.1", default-features = false, features = ["kv-surrealkv", "kv-mem"] }
+# Alleen nog voor het MBTiles-bestandsformaat (kaartpakketten voor ATAK) en `skirmtak import-sqlite`.
 rusqlite = { version = "0.32", features = ["bundled"] }
 argon2 = "0.5"
 rand = "0.8"

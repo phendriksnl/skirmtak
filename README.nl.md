@@ -1,5 +1,8 @@
 [English](README.md) · **Nederlands**
 
+> **Branch `surrealdb`:** deze variant gebruikt een ingebakken SurrealDB (BSL 1.1) in plaats van SQLite, met live queries,
+> geo-queries en een graaf. Zie [SURREALDB.md](SURREALDB.md). `main` blijft op SQLite (alleen MIT/Apache).
+
 # SkirmTAK
 
 **Een complete TAK-server in één Rust-binary, gebouwd met airsoftteams in gedachten.**

@@ -605,7 +605,6 @@ fn accounts_bericht(app: &App) -> anyhow::Result<String> {
 /// Veldkant: accounts en certificaten van de centrale server overnemen. Accounts die centraal verdwenen zijn, gaan
 /// hier ook weg (eigen accounts van de veldserver blijven staan). `true` = de CA is nieuw (herstart nodig).
 fn accounts_overnemen(app: &App, gebruikers: &[SyncGebruiker], certs: &[skirmtak_api::CertRow], ca_pem: &str) -> anyhow::Result<bool> {
-    use rusqlite::OptionalExtension;
     let p = app.ca.centraal_ca_path();
     let nieuw_ca = std::fs::read_to_string(&p).map(|o| o != ca_pem).unwrap_or(true);
     if nieuw_ca {
@@ -621,9 +620,7 @@ fn accounts_overnemen(app: &App, gebruikers: &[SyncGebruiker], certs: &[skirmtak
     }
     let vorige: Vec<String> = app
         .db
-        .met(|c| c.query_row("SELECT v FROM team_meta WHERE k = 'fed_gebruikers'", [], |r| r.get::<_, String>(0)).optional())
-        .ok()
-        .flatten()
+        .meta("fed_gebruikers")
         .and_then(|v| serde_json::from_str(&v).ok())
         .unwrap_or_default();
     for weg in vorige.iter().filter(|u| !namen.contains(u)) {
@@ -631,7 +628,7 @@ fn accounts_overnemen(app: &App, gebruikers: &[SyncGebruiker], certs: &[skirmtak
         let _ = app.db.delete_user(weg);
     }
     let lijst = serde_json::to_string(&namen)?;
-    app.db.met(|c| c.execute("INSERT INTO team_meta (k, v) VALUES ('fed_gebruikers', ?1) ON CONFLICT(k) DO UPDATE SET v = ?1", [&lijst]))?;
+    app.db.zet_meta("fed_gebruikers", &lijst)?;
     for c in certs {
         app.db.sync_cert(c)?;
     }

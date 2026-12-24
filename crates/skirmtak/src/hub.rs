@@ -471,7 +471,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "lokale meting: cargo test -p skirmtak hub_nulmeting -- --ignored --nocapture"]
     async fn hub_nulmeting() {
-        // Alleen de interne route: synthetische posities, SQLite in geheugen,
+        // Alleen de interne route: synthetische posities, SurrealDB in geheugen,
         // geen netwerk, geen historie en geen replay bij registratie.
         for n in [30usize, 150, 300] {
             let hub = Hub::new(Db::memory(), None, false);
@@ -516,14 +516,15 @@ mod tests {
         store.submit(&a);
         assert_eq!(store.queued(), 1);
         assert_eq!(store.counters()[1], ("dropped", 1));
-        db.met(|c| c.execute_batch("CREATE TRIGGER stop_b BEFORE INSERT ON cot WHEN NEW.uid='B' BEGIN SELECT RAISE(ABORT,'test'); END;")).unwrap();
+        // schrijffout nabootsen: een event dat het record met uid B weigert (de hele batch valt dan terug)
+        db.doe("DEFINE EVENT stop_b ON cot WHEN $after.uid = 'B' THEN { THROW 'test' }", serde_json::json!({})).unwrap();
         let store = spawn_store(db.clone());
         store.submit(&a);
         store.submit(&env(1, &[ANON], sa("B", "bravo")));
         tokio::time::timeout(std::time::Duration::from_secs(3), async {
             while store.counts.failed.load(Ordering::Relaxed) < 2 { tokio::task::yield_now().await; }
         }).await.unwrap();
-        assert_eq!(db.met(|c| c.query_row("SELECT count(*) FROM cot", [], |r| r.get::<_, i64>(0))).unwrap(), 0);
+        assert_eq!(db.aantal("cot"), 0);
     }
 
     #[tokio::test]

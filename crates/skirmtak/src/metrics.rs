@@ -38,7 +38,7 @@ pub fn tekst(app: &App) -> String {
     let start = chrono::DateTime::parse_from_rfc3339(&app.started).map(|d| d.timestamp()).unwrap_or(0);
     m("skirmtak_start_time_seconds", "gauge", "Starttijd (unix)", vec![(String::new(), start as f64)]);
     m("skirmtak_users", "gauge", "Gebruikers", vec![(String::new(), app.db.users().len() as f64)]);
-    let cot: i64 = app.db.met(|c| c.query_row("SELECT count(*) FROM cot", [], |r| r.get(0))).unwrap_or(0);
+    let cot: i64 = app.db.aantal("cot");
     m("skirmtak_cot_stored", "gauge", "Opgeslagen CoT-berichten (geschiedenis)", vec![(String::new(), cot as f64)]);
     if let Some(store) = &app.hub.store {
         m("skirmtak_history_queued", "gauge", "CoT-berichten in de wachtrij, exclusief schrijfbatch", vec![(String::new(), store.queued() as f64)]);

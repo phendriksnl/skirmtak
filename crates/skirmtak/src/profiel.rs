@@ -16,60 +16,70 @@ use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use skirmtak_api::i18n::{vertaal, vertaalf};
 use skirmtak_api::Profiel;
-use rusqlite::{params, OptionalExtension};
+use serde_json::json;
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::sync::Arc;
 
-pub const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS profielen (
-    username TEXT NOT NULL, uid TEXT NOT NULL,
-    callsign TEXT NOT NULL DEFAULT '', team TEXT NOT NULL DEFAULT '', rol TEXT NOT NULL DEFAULT '',
-    opties TEXT NOT NULL DEFAULT '{}',
-    gewijzigd TEXT NOT NULL,
-    PRIMARY KEY (username, uid));";
 
 pub const ROLLEN: [&str; 8] = ["Team Member", "Team Lead", "HQ", "Sniper", "Medic", "Forward Observer", "RTO", "K9"];
 
-fn rij(r: &rusqlite::Row) -> rusqlite::Result<Profiel> {
-    Ok(Profiel {
-        username: r.get(0)?,
-        uid: r.get(1)?,
-        callsign: r.get(2)?,
-        team: r.get(3)?,
-        rol: r.get(4)?,
-        opties: serde_json::from_str(&r.get::<_, String>(5)?).unwrap_or_default(),
-        gewijzigd: r.get(6)?,
-    })
+/// Profielen staan in `profielen:[username, uid]` (samengestelde sleutel); `opties` is een object
+/// (na een import uit SQLite kan het nog JSON-tekst zijn).
+#[derive(serde::Deserialize)]
+struct Rij {
+    username: String,
+    uid: String,
+    #[serde(default)]
+    callsign: String,
+    #[serde(default)]
+    team: String,
+    #[serde(default)]
+    rol: String,
+    #[serde(default)]
+    opties: serde_json::Value,
+    #[serde(default)]
+    gewijzigd: String,
 }
+
+impl From<Rij> for Profiel {
+    fn from(r: Rij) -> Profiel {
+        let opties = match r.opties {
+            serde_json::Value::String(s) => serde_json::from_str(&s).unwrap_or_default(),
+            v => serde_json::from_value(v).unwrap_or_default(),
+        };
+        Profiel { username: r.username, uid: r.uid, callsign: r.callsign, team: r.team, rol: r.rol, opties, gewijzigd: r.gewijzigd }
+    }
+}
+
+const VELDEN: &str = "username, uid, callsign, team, rol, opties, gewijzigd";
 
 pub fn lijst(app: &App) -> Vec<Profiel> {
     app.db
-        .met(|c| {
-            let mut st = c.prepare("SELECT username,uid,callsign,team,rol,opties,gewijzigd FROM profielen ORDER BY username='*' DESC, username, uid")?;
-            let v = st.query_map([], rij)?.filter_map(Result::ok).collect();
-            Ok(v)
-        })
+        .rijen::<Rij>(&format!("SELECT {VELDEN}, username != '*' AS niet_alle FROM profielen ORDER BY niet_alle, username, uid"), json!({}))
         .unwrap_or_default()
+        .into_iter()
+        .map(Profiel::from)
+        .collect()
 }
 
 fn een(app: &App, user: &str, uid: &str) -> Option<Profiel> {
     app.db
-        .met(|c| c.query_row("SELECT username,uid,callsign,team,rol,opties,gewijzigd FROM profielen WHERE username=?1 AND uid=?2", params![user, uid], rij).optional())
+        .rij::<Rij>(&format!("SELECT {VELDEN} FROM type::record('profielen', [$u, $d])"), json!({ "u": user, "d": uid }))
         .ok()
         .flatten()
+        .map(Profiel::from)
 }
 
 pub fn opslaan(app: &App, p: &Profiel) -> anyhow::Result<()> {
-    let opties = serde_json::to_string(&p.opties)?;
-    let nu = crate::cot::ts(0);
-    app.db.met(|c| {
-        c.execute(
-            "INSERT INTO profielen (username,uid,callsign,team,rol,opties,gewijzigd) VALUES (?1,?2,?3,?4,?5,?6,?7)
-             ON CONFLICT(username,uid) DO UPDATE SET callsign=?3, team=?4, rol=?5, opties=?6, gewijzigd=?7",
-            params![p.username, p.uid, p.callsign.trim(), p.team.trim(), p.rol.trim(), opties, nu],
-        )
-    })?;
-    Ok(())
+    app.db.doe(
+        "UPSERT type::record('profielen', [$u, $d]) CONTENT { username: $u, uid: $d, callsign: $callsign, team: $team, rol: $rol,
+           opties: $opties, gewijzigd: $nu }",
+        json!({
+            "u": p.username, "d": p.uid, "callsign": p.callsign.trim(), "team": p.team.trim(), "rol": p.rol.trim(),
+            "opties": p.opties, "nu": crate::cot::ts(0),
+        }),
+    )
 }
 
 /// Samengestelde ATAK-instellingen voor deze speler/telefoon en wanneer er voor het laatst iets veranderde.
@@ -192,7 +202,7 @@ async fn api_weg(State(app): State<Arc<App>>, Admin(a): Admin, Path((user, uid))
     if a.is_viewer() {
         return err(StatusCode::FORBIDDEN, "kijkmodus");
     }
-    let _ = app.db.met(|c| c.execute("DELETE FROM profielen WHERE username=?1 AND uid=?2", params![user, uid]));
+    let _ = app.db.doe("DELETE type::record('profielen', [$u, $d])", json!({ "u": user, "d": uid }));
     ok()
 }
 

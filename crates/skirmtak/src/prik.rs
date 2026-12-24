@@ -15,10 +15,8 @@ use axum::{Json, Router};
 use skirmtak_api::i18n::{vertaal, vertaalf};
 use skirmtak_api::{RijderVraag, Skirm, StemVraag, TeamOverzicht};
 use rand::Rng;
-use rusqlite::OptionalExtension;
 use std::sync::Arc;
 
-pub const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS team_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);";
 
 fn nieuwe_code() -> String {
     const T: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
@@ -28,13 +26,13 @@ fn nieuwe_code() -> String {
 
 /// De geheime code van de deellink (wordt de eerste keer gemaakt).
 pub fn code(app: &App) -> String {
-    let c = app.db.met(|c| c.query_row("SELECT v FROM team_meta WHERE k = 'deellink'", [], |r| r.get::<_, String>(0)).optional()).ok().flatten();
+    let c = app.db.meta("deellink");
     c.unwrap_or_else(|| vernieuw(app))
 }
 
 pub fn vernieuw(app: &App) -> String {
     let c = nieuwe_code();
-    let _ = app.db.met(|db| db.execute("INSERT INTO team_meta (k, v) VALUES ('deellink', ?1) ON CONFLICT(k) DO UPDATE SET v = ?1", [&c]));
+    let _ = app.db.zet_meta("deellink", &c);
     c
 }
 
@@ -45,13 +43,13 @@ fn geldig(app: &App, c: &str) -> bool {
 /// Deellink; het webadres wordt onthouden voor berichten zonder verzoek (herinnering).
 pub fn url(app: &App, headers: &HeaderMap) -> String {
     let basis = crate::web::web_basis(app, headers);
-    let _ = app.db.met(|c| c.execute("INSERT INTO team_meta (k, v) VALUES ('basis', ?1) ON CONFLICT(k) DO UPDATE SET v = ?1", [&basis]));
+    let _ = app.db.zet_meta("basis", &basis);
     format!("{basis}/prik/{}", code(app))
 }
 
 /// Deellink met het laatst bekende webadres (of de hostnaam).
 pub fn url_onthouden(app: &App) -> String {
-    let basis = app.db.met(|c| c.query_row("SELECT v FROM team_meta WHERE k = 'basis'", [], |r| r.get::<_, String>(0)).optional()).ok().flatten();
+    let basis = app.db.meta("basis");
     format!("{}/prik/{}", basis.unwrap_or_else(|| format!("https://{}", app.cfg.hostname)), code(app))
 }
 

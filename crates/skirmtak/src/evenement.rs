@@ -195,7 +195,7 @@ async fn verbinden(State(app): State<Arc<App>>, crate::web::Auth(u): crate::web:
                 ..Default::default()
             };
             if let Err(e) = app.db.evenement_save(&k.host, &regel) {
-                tracing::warn!("evenement: opslaan in SQLite mislukt: {e}");
+                tracing::warn!("evenement: opslaan in de database mislukt: {e}");
             }
             app.evenement.zet(k.host.clone(), regel);
             tracing::info!("evenement: koppeling met veldserver '{}' opgeslagen (kant '{}')", k.host, k.kant);
@@ -339,7 +339,7 @@ mod tests {
 
     #[test]
     fn drie_servers_90s_uitval_en_herstel() {
-        // SQLite-herstel van koppelregels (simuleert serverherstart)
+        // herstel van koppelregels uit de database (simuleert serverherstart)
         let dir = tempfile::tempdir().unwrap();
         let db_pad = dir.path().join("ev.db");
         let blauw = KoppelRegel { kant: "Blauw".into(), deel_posities_met_leiding: true, deel_posities_met_kant: true, deel_chat_met_kant: true, is_leiding: false };

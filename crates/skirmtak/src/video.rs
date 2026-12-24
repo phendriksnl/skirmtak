@@ -16,7 +16,6 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use skirmtak_api::i18n::vertaal;
 use skirmtak_api::{VideoOverzicht, VideoStream};
-use rusqlite::OptionalExtension;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
@@ -33,7 +32,7 @@ pub fn routes() -> Router<Arc<App>> {
 
 /// Kijktoken (in `team_meta`); wordt aangemaakt als het er nog niet is.
 pub fn token(app: &App) -> String {
-    let t = app.db.met(|c| c.query_row("SELECT v FROM team_meta WHERE k = 'videotoken'", [], |r| r.get::<_, String>(0)).optional()).ok().flatten();
+    let t = app.db.meta("videotoken");
     if let Some(t) = t {
         return t;
     }
@@ -44,7 +43,7 @@ fn zet_token(app: &App) -> String {
     use rand::Rng;
     const TEKENS: &[u8] = b"abcdefghijkmnpqrstuvwxyz23456789";
     let t: String = (0..20).map(|_| TEKENS[rand::thread_rng().gen_range(0..TEKENS.len())] as char).collect();
-    let _ = app.db.met(|c| c.execute("INSERT INTO team_meta (k, v) VALUES ('videotoken', ?1) ON CONFLICT(k) DO UPDATE SET v = ?1", [&t]));
+    let _ = app.db.zet_meta("videotoken", &t);
     t
 }
 

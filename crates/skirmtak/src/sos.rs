@@ -11,7 +11,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
-use rusqlite::{params, OptionalExtension};
+use serde_json::json;
 use skirmtak_api::{CotNotice, SosTaak, User};
 use std::sync::Arc;
 
@@ -41,54 +41,69 @@ impl Db {
         let bron = serde_json::to_string(&(&n.uid, &groepen))?;
         let groepen = serde_json::to_string(&groepen)?;
         let naam = n.callsign.as_deref().unwrap_or(&n.uid);
-        self.met(|db| {
-            let tx = db.unchecked_transaction()?;
-            let vorige = tx.query_row("SELECT id,laatste,vervalt,annulering,soort,afgerond IS NOT NULL FROM sos_taken WHERE bron=? ORDER BY id DESC LIMIT 1",
-                [&bron], |r| Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,i64>(2)?,r.get::<_,bool>(3)?,r.get::<_,String>(4)?,r.get::<_,bool>(5)?))).optional()?;
-            if let Some((id,last,end,weg,kind,klaar)) = vorige {
-                // Op gelijke tijd wint annulering, ook na herstart.
-                if tijd < last || (tijd == last && (weg || !cancel)) { return Ok(()) }
-                if *cancel || (!weg && !klaar && tijd < end && kind == *soort) {
-                    tx.execute("UPDATE sos_taken SET laatste=?,vervalt=?,annulering=? WHERE id=?",params![tijd,stale,cancel,id])?;
-                    return tx.commit()
-                }
+        #[derive(serde::Deserialize)]
+        struct Vorige {
+            id: i64,
+            laatste: i64,
+            vervalt: i64,
+            annulering: bool,
+            soort: String,
+            klaar: bool,
+        }
+        let tx = self.vast();
+        let vorige: Option<Vorige> = tx.rij(
+            "SELECT record::id(id) AS id, laatste, vervalt, annulering, soort, afgerond != NONE AND afgerond != NULL AS klaar
+             FROM sos_taken WHERE bron = $bron ORDER BY id DESC LIMIT 1",
+            json!({ "bron": bron }),
+        )?;
+        if let Some(v) = vorige {
+            // Op gelijke tijd wint annulering, ook na herstart.
+            if tijd < v.laatste || (tijd == v.laatste && (v.annulering || !cancel)) {
+                return Ok(());
             }
-            tx.execute("INSERT INTO sos_taken(bron,groepen,naam,soort,sinds,laatste,vervalt,annulering) VALUES(?,?,?,?,?,?,?,?)",
-                params![bron,groepen,naam,soort,n.time,tijd,stale,cancel])?;
-            tx.commit()
-        })
+            if *cancel || (!v.annulering && !v.klaar && tijd < v.vervalt && v.soort == *soort) {
+                return tx.doe(
+                    "UPDATE type::record('sos_taken', $id) SET laatste = $t, vervalt = $s, annulering = $c",
+                    json!({ "id": v.id, "t": tijd, "s": stale, "c": cancel }),
+                );
+            }
+        }
+        tx.doe(
+            "LET $n = fn::volgend('sos_taken');
+             CREATE type::record('sos_taken', $n) CONTENT { bron: $bron, groepen: $groepen, naam: $naam, soort: $soort, sinds: $sinds,
+                 laatste: $t, vervalt: $s, annulering: $c, bevestigd: NULL, bevestigd_op: NULL, afgerond: NULL, afgerond_op: NULL };",
+            json!({ "bron": bron, "groepen": groepen, "naam": naam, "soort": soort, "sinds": n.time, "t": tijd, "s": stale, "c": cancel }),
+        )
     }
 
     fn open_sos(&self, u: &User) -> anyhow::Result<Vec<SosTaak>> {
-        self.met(|db| {
-            let mut q=db.prepare("SELECT id,naam,soort,sinds,bevestigd,groepen FROM sos_taken WHERE annulering=0 AND afgerond IS NULL ORDER BY id")?;
-            let mut rows=q.query([])?;
-            let mut out=vec![];
-            while let Some(r)=rows.next()? {
-                if zichtbaar(u,&r.get::<_,String>(5)?) {
-                    out.push(SosTaak{id:r.get(0)?,naam:r.get(1)?,soort:r.get(2)?,sinds:r.get(3)?,bevestigd:r.get(4)?});
-                }
-            }
-            Ok(out)
-        })
+        #[derive(serde::Deserialize)]
+        struct Rij {
+            #[serde(flatten)]
+            taak: SosTaak,
+            groepen: String,
+        }
+        let rijen: Vec<Rij> = self.rijen(
+            "SELECT record::id(id) AS id, naam, soort, sinds, bevestigd, groepen FROM sos_taken
+             WHERE annulering = false AND (afgerond = NONE OR afgerond = NULL) ORDER BY id",
+            json!({}),
+        )?;
+        Ok(rijen.into_iter().filter(|r| zichtbaar(u, &r.groepen)).map(|r| r.taak).collect())
     }
 
     fn sos_actie(&self, u: &User, id: i64, actie: &str) -> anyhow::Result<bool> {
-        self.met(|db| {
-            let tx = db.unchecked_transaction()?;
-            let Some((groepen, wie, klaar)) = tx
-                .query_row(
-                    "SELECT groepen,bevestigd,afgerond FROM sos_taken WHERE id=? AND annulering=0",
-                    [id],
-                    |r| {
-                        Ok((
-                            r.get::<_, String>(0)?,
-                            r.get::<_, Option<String>>(1)?,
-                            r.get::<_, Option<String>>(2)?,
-                        ))
-                    },
-                )
-                .optional()?
+        #[derive(serde::Deserialize)]
+        struct Rij {
+            groepen: String,
+            bevestigd: Option<String>,
+            afgerond: Option<String>,
+        }
+        {
+            let tx = self.vast();
+            let Some(Rij { groepen, bevestigd: wie, afgerond: klaar }) = tx.rij(
+                "SELECT groepen, bevestigd, afgerond FROM type::record('sos_taken', $id) WHERE annulering = false",
+                json!({ "id": id }),
+            )?
             else {
                 return Ok(false);
             };
@@ -101,18 +116,17 @@ impl Db {
                     return Ok(wie.as_ref() == Some(actor) && klaar.is_none())
                 }
                 "bevestig" => {
-                    "UPDATE sos_taken SET bevestigd=?,bevestigd_op=CURRENT_TIMESTAMP WHERE id=?"
+                    "UPDATE type::record('sos_taken', $id) SET bevestigd = $wie, bevestigd_op = $nu"
                 }
                 "afronden" if klaar.is_some() => return Ok(klaar.as_ref() == Some(actor)),
                 "afronden" if wie.is_some() && (wie.as_ref() == Some(actor) || u.is_admin()) => {
-                    "UPDATE sos_taken SET afgerond=?,afgerond_op=CURRENT_TIMESTAMP WHERE id=?"
+                    "UPDATE type::record('sos_taken', $id) SET afgerond = $wie, afgerond_op = $nu"
                 }
                 _ => return Ok(false),
             };
-            tx.execute(sql, params![actor, id])?;
-            tx.commit()?;
+            tx.doe(sql, json!({ "wie": actor, "id": id, "nu": chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string() }))?;
             Ok(true)
-        })
+        }
     }
 }
 

@@ -16,48 +16,12 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike, Utc, Weekday};
 use skirmtak_api::i18n::{vertaal, vertaalf};
-use skirmtak_api::{ChatRequest, Rijder, Skirm, SkirmBron, SkirmNieuw, SkirmStatusVraag, SkirmStem, StemVraag, RijderVraag, Target, TeamOverzicht, AANMELDING, BESCHIKBAAR};
-use rusqlite::{params, OptionalExtension};
+use skirmtak_api::{ChatRequest, Skirm, SkirmBron, SkirmNieuw, SkirmStatusVraag, StemVraag, RijderVraag, Target, TeamOverzicht, AANMELDING, BESCHIKBAAR};
+use serde_json::json;
 use std::sync::{Arc, Mutex};
 
-pub const SCHEMA: &str = r#"
-CREATE TABLE IF NOT EXISTS skirms (
-    id          INTEGER PRIMARY KEY,
-    bron        TEXT NOT NULL,                  -- handmatig | skirmincontrol | onecheckin | woocommerce | regel
-    bron_id     TEXT UNIQUE,                    -- sleutel bij de bron (bijwerken zonder dubbelingen)
-    veld        TEXT,                           -- slug van het kaartpakket
-    locatie     TEXT NOT NULL DEFAULT '',
-    titel       TEXT NOT NULL,
-    start       TEXT NOT NULL,                  -- lokale tijd: YYYY-MM-DD of YYYY-MM-DDTHH:MM
-    eind        TEXT,
-    prijs       REAL,
-    plekken     TEXT,
-    url         TEXT,
-    status      TEXT NOT NULL DEFAULT 'agenda', -- agenda | kandidaat | bevestigd | afgelast | verborgen
-    notitie     TEXT NOT NULL DEFAULT '',
-    voorgesteld_door TEXT,
-    herinnerd   INTEGER NOT NULL DEFAULT 0,
-    bijgewerkt  TEXT
-);
-CREATE INDEX IF NOT EXISTS skirms_start ON skirms(start);
-CREATE TABLE IF NOT EXISTS skirm_stemmen (
-    skirm        INTEGER NOT NULL REFERENCES skirms(id) ON DELETE CASCADE,
-    username     TEXT NOT NULL,
-    beschikbaar  TEXT,
-    aanmelding   TEXT,
-    ingeschreven INTEGER NOT NULL DEFAULT 0,
-    rijdt_mee    TEXT,
-    opmerking    TEXT NOT NULL DEFAULT '',
-    PRIMARY KEY (skirm, username)
-);
-CREATE TABLE IF NOT EXISTS skirm_rijders (
-    skirm     INTEGER NOT NULL REFERENCES skirms(id) ON DELETE CASCADE,
-    username  TEXT NOT NULL,
-    plekken   INTEGER NOT NULL,
-    vertrek   TEXT NOT NULL DEFAULT '',
-    PRIMARY KEY (skirm, username)
-);
-"#;
+// Opslag in SurrealDB: `skirms:<n>`, stemmen in `skirm_stemmen:[<n>, username]` en rijders in
+// `skirm_rijders:[<n>, username]`; beide met een recordlink `skirm` naar de skirm (geen joins nodig).
 
 // ---------------- tijd (Europe/Amsterdam, zonder tz-database) ----------------
 
@@ -347,87 +311,69 @@ pub fn ophalen(app: &App) {
 
 fn bewaar(app: &App, b: &Bron, lijst: &[Gevonden]) -> anyhow::Result<()> {
     let nu = Utc::now().to_rfc3339();
-    app.db.met(|c| {
-        for g in lijst {
+    let rijen: Vec<serde_json::Value> = lijst
+        .iter()
+        .map(|g| {
             let (start, eind) = match (b.tijd, g.start.len()) {
                 (Some((s, e)), 10) => (format!("{}T{s}", g.start), Some(format!("{}T{e}", g.start))),
                 _ => (g.start.clone(), g.eind.clone()),
             };
             let url = g.url.clone().unwrap_or_else(|| b.inschrijven.to_string());
-            c.execute(
-                "INSERT INTO skirms (bron, bron_id, veld, locatie, titel, start, eind, prijs, plekken, url, bijgewerkt)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-                 ON CONFLICT(bron_id) DO UPDATE SET titel = ?5, start = ?6, eind = ?7, prijs = ?8, plekken = ?9, url = ?10, bijgewerkt = ?11",
-                params![g.bron_id.split(':').next().unwrap_or("bron"), g.bron_id, b.veld, b.locatie, g.titel, start, eind, g.prijs, g.plekken, url, nu],
-            )?;
-        }
-        Ok(())
-    })
+            json!({
+                "bron": g.bron_id.split(':').next().unwrap_or("bron"), "bron_id": g.bron_id, "veld": b.veld, "locatie": b.locatie,
+                "titel": g.titel, "start": start, "eind": eind, "prijs": g.prijs, "plekken": g.plekken, "url": url, "bijgewerkt": nu,
+                // alleen voor nieuwe skirms
+                "status": "agenda", "notitie": "", "voorgesteld_door": null, "herinnerd": false,
+            })
+        })
+        .collect();
+    // bijwerken op bron_id: status, stemmen en notities blijven staan
+    app.db.doe(
+        "BEGIN;
+         FOR $g IN $rijen {
+             LET $er = (SELECT VALUE id FROM skirms WHERE bron_id = $g.bron_id LIMIT 1)[0];
+             IF $er != NONE {
+                 UPDATE $er SET titel = $g.titel, start = $g.start, eind = $g.eind, prijs = $g.prijs, plekken = $g.plekken,
+                     url = $g.url, bijgewerkt = $g.bijgewerkt;
+             } ELSE {
+                 CREATE type::record('skirms', fn::volgend('skirms')) CONTENT $g;
+             };
+         };
+         COMMIT;",
+        json!({ "rijen": rijen }),
+    )
 }
 
 // ---------------- opslag ----------------
 
-fn rij(r: &rusqlite::Row) -> rusqlite::Result<Skirm> {
-    Ok(Skirm {
-        id: r.get(0)?,
-        bron: r.get(1)?,
-        veld: r.get(2)?,
-        locatie: r.get(3)?,
-        titel: r.get(4)?,
-        start: r.get(5)?,
-        eind: r.get(6)?,
-        prijs: r.get(7)?,
-        plekken: r.get(8)?,
-        url: r.get(9)?,
-        status: r.get(10)?,
-        notitie: r.get(11)?,
-        voorgesteld_door: r.get(12)?,
-        ..Default::default()
-    })
-}
-const VELDEN: &str = "id, bron, veld, locatie, titel, start, eind, prijs, plekken, url, status, notitie, voorgesteld_door";
+/// Skirm met stemmen en rijders in één query (subselects via de recordlink `skirm`).
+const VELDEN: &str = "record::id(id) AS id, bron, veld, locatie, titel, start, eind, prijs, plekken, url, status, notitie, voorgesteld_door,
+    (SELECT username, beschikbaar, aanmelding, ingeschreven, rijdt_mee, opmerking FROM skirm_stemmen WHERE skirm = $parent.id ORDER BY username) AS stemmen,
+    (SELECT username, plekken, vertrek FROM skirm_rijders WHERE skirm = $parent.id ORDER BY username) AS rijders";
 
-fn vul_aan(app: &App, c: &rusqlite::Connection, s: &mut Skirm) -> rusqlite::Result<()> {
-    let mut q = c.prepare_cached("SELECT username, beschikbaar, aanmelding, ingeschreven, rijdt_mee, opmerking FROM skirm_stemmen WHERE skirm = ?1 ORDER BY username")?;
-    s.stemmen = q
-        .query_map([s.id], |r| {
-            Ok(SkirmStem { username: r.get(0)?, beschikbaar: r.get(1)?, aanmelding: r.get(2)?, ingeschreven: r.get::<_, i64>(3)? != 0, rijdt_mee: r.get(4)?, opmerking: r.get(5)? })
-        })?
-        .collect::<Result<_, _>>()?;
-    let mut q = c.prepare_cached("SELECT username, plekken, vertrek FROM skirm_rijders WHERE skirm = ?1 ORDER BY username")?;
-    s.rijders = q.query_map([s.id], |r| Ok(Rijder { username: r.get(0)?, plekken: r.get(1)?, vertrek: r.get(2)? }))?.collect::<Result<_, _>>()?;
+fn vul_aan(app: &App, s: &mut Skirm) {
     s.score = s.stemmen.iter().filter_map(|st| BESCHIKBAAR.iter().find(|b| Some(b.0) == st.beschikbaar.as_deref()).map(|b| b.2)).sum();
     if let Some(k) = s.veld.as_deref().and_then(|v| app.kaarten.kit(v)) {
         s.lat = Some((k.bbox[1] + k.bbox[3]) / 2.0);
         s.lon = Some((k.bbox[0] + k.bbox[2]) / 2.0);
     }
-    Ok(())
 }
 
 pub fn skirm(app: &App, id: i64) -> Option<Skirm> {
-    app.db
-        .met(|c| {
-            let Some(mut s) = c.query_row(&format!("SELECT {VELDEN} FROM skirms WHERE id = ?1"), [id], rij).optional()? else { return Ok(None) };
-            vul_aan(app, c, &mut s)?;
-            Ok(Some(s))
-        })
-        .ok()
-        .flatten()
+    let mut s: Skirm = app.db.rij(&format!("SELECT {VELDEN} FROM type::record('skirms', $id)"), json!({ "id": id })).ok().flatten()?;
+    vul_aan(app, &mut s);
+    Some(s)
 }
 
 pub fn overzicht(app: &App) -> TeamOverzicht {
     let gisteren = (nu_lokaal().date() - Duration::days(1)).format("%Y-%m-%d").to_string();
-    let skirms = app
+    let mut skirms: Vec<Skirm> = app
         .db
-        .met(|c| {
-            let mut q = c.prepare(&format!("SELECT {VELDEN} FROM skirms WHERE start >= ?1 AND status != 'verborgen' ORDER BY start, id"))?;
-            let mut v: Vec<Skirm> = q.query_map([&gisteren], rij)?.collect::<Result<_, _>>()?;
-            for s in v.iter_mut() {
-                vul_aan(app, c, s)?;
-            }
-            Ok(v)
-        })
+        .rijen(&format!("SELECT {VELDEN} FROM skirms WHERE start >= $g AND status != 'verborgen' ORDER BY start, id"), json!({ "g": gisteren }))
         .unwrap_or_default();
+    for s in skirms.iter_mut() {
+        vul_aan(app, s);
+    }
     let leden = app.db.users().into_iter().filter(|u| u.active && !u.is_viewer()).map(|u| u.username).collect();
     let (opgehaald, bronnen) = OPGEHAALD.lock().unwrap().clone().map(|(t, b)| (Some(t), b)).unwrap_or_default();
     TeamOverzicht { skirms, leden, opgehaald, bronnen, deellink: None }
@@ -487,15 +433,14 @@ fn herinneringen(app: &App, nu: NaiveDateTime) {
     let morgen = (nu.date() + Duration::days(1)).format("%Y-%m-%d").to_string();
     let ids: Vec<i64> = app
         .db
-        .met(|c| {
-            let mut q = c.prepare("SELECT id FROM skirms WHERE status = 'bevestigd' AND herinnerd = 0 AND substr(start, 1, 10) = ?1")?;
-            let v = q.query_map([&morgen], |r| r.get(0))?.collect::<Result<_, _>>()?;
-            Ok(v)
-        })
+        .rijen(
+            "SELECT VALUE record::id(id) FROM skirms WHERE status = 'bevestigd' AND herinnerd = false AND string::slice(start, 0, 10) = $m",
+            json!({ "m": morgen }),
+        )
         .unwrap_or_default();
     for id in ids {
         let Some(s) = skirm(app, id) else { continue };
-        let _ = app.db.met(|c| c.execute("UPDATE skirms SET herinnerd = 1 WHERE id = ?1", [id]));
+        let _ = app.db.doe("UPDATE type::record('skirms', $id) SET herinnerd = true", json!({ "id": id }));
         let en = app.cfg.en();
         let mut t = vertaalf(en, "⏰ Morgen: {} bij {} ({}). Gaan: {}.", &[&s.titel, &s.locatie, &wanneer(en, &s), &wie_gaan(&s).join(", ")]);
         for r in &s.rijders {
@@ -597,14 +542,15 @@ async fn api_nieuw(State(app): State<Arc<App>>, Auth(u): Auth, Json(n): Json<Ski
     if n.titel.trim().is_empty() || !geldige_start(&n.start) || n.eind.as_deref().is_some_and(|e| !e.is_empty() && !geldige_start(e)) {
         return bad("titel en datum (JJJJ-MM-DD of JJJJ-MM-DDTUU:MM) zijn nodig");
     }
-    let r = app.db.met(|c| {
-        c.execute(
-            "INSERT INTO skirms (bron, veld, locatie, titel, start, eind, prijs, url, status, notitie, voorgesteld_door, bijgewerkt)
-             VALUES ('handmatig', ?1, ?2, ?3, ?4, ?5, ?6, ?7, 'kandidaat', ?8, ?9, ?10)",
-            params![veld, locatie, n.titel.trim(), n.start, n.eind.filter(|e| !e.is_empty()), n.prijs, n.url.filter(|e| !e.is_empty()), n.notitie.trim(), u.username, Utc::now().to_rfc3339()],
-        )?;
-        Ok(c.last_insert_rowid())
-    });
+    let r = app.db.nieuw_record(
+        "skirms",
+        json!({
+            "bron": "handmatig", "bron_id": null, "veld": veld, "locatie": locatie, "titel": n.titel.trim(), "start": n.start,
+            "eind": n.eind.filter(|e| !e.is_empty()), "prijs": n.prijs, "plekken": null, "url": n.url.filter(|e| !e.is_empty()),
+            "status": "kandidaat", "notitie": n.notitie.trim(), "voorgesteld_door": u.username, "herinnerd": false,
+            "bijgewerkt": Utc::now().to_rfc3339(),
+        }),
+    );
     match r {
         Ok(id) => {
             tracing::info!("{} adds a custom date to the poll: {} {}", u.username, n.start, n.titel);
@@ -618,9 +564,12 @@ async fn api_weg(State(app): State<Arc<App>>, Admin(a): Admin, Path(id): Path<i6
     let Some(s) = skirm(&app, id) else { return err(StatusCode::NOT_FOUND, "onbekende skirm") };
     // opgehaalde skirms verbergen (anders komen ze bij het volgende ophalen terug)
     let r = if s.bron == "handmatig" {
-        app.db.met(|c| c.execute("DELETE FROM skirms WHERE id = ?1", [id]))
+        app.db.doe(
+            "LET $s = type::record('skirms', $id); DELETE skirm_stemmen WHERE skirm = $s; DELETE skirm_rijders WHERE skirm = $s; DELETE $s;",
+            json!({ "id": id }),
+        )
     } else {
-        app.db.met(|c| c.execute("UPDATE skirms SET status = 'verborgen' WHERE id = ?1", [id]))
+        app.db.doe("UPDATE type::record('skirms', $id) SET status = 'verborgen'", json!({ "id": id }))
     };
     tracing::info!("{} deletes skirm {id} ({})", a.username, s.titel);
     r.map(|_| ok()).unwrap_or_else(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
@@ -638,12 +587,11 @@ async fn api_status(State(app): State<Arc<App>>, Auth(u): Auth, Path(id): Path<i
     if !mag {
         return err(StatusCode::FORBIDDEN, "dat mag alleen een beheerder");
     }
-    let r = app.db.met(|c| {
-        c.execute(
-            "UPDATE skirms SET status = ?1, voorgesteld_door = COALESCE(voorgesteld_door, ?2), herinnerd = CASE WHEN ?1 = 'bevestigd' THEN herinnerd ELSE 0 END WHERE id = ?3",
-            params![v.status, u.username, id],
-        )
-    });
+    let r = app.db.doe(
+        "UPDATE type::record('skirms', $id) SET status = $s, voorgesteld_door = voorgesteld_door ?? $u,
+           herinnerd = IF $s = 'bevestigd' THEN herinnerd ELSE false END",
+        json!({ "s": v.status, "u": u.username, "id": id }),
+    );
     if let Err(e) = r {
         return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
     }
@@ -685,6 +633,14 @@ async fn api_stem(State(app): State<Arc<App>>, Auth(u): Auth, Path(id): Path<i64
     }
 }
 
+/// Stem van `$wie` voor skirm `$id` aanmaken als die er nog niet is; daarna staat hij in `$st`.
+const STEM_AANMAKEN: &str = "
+    LET $st = type::record('skirm_stemmen', [$id, $wie]);
+    IF (SELECT id FROM ONLY $st) = NONE {
+        CREATE $st CONTENT { skirm: type::record('skirms', $id), username: $wie, beschikbaar: NULL, aanmelding: NULL,
+            ingeschreven: false, rijdt_mee: NULL, opmerking: '' };
+    };";
+
 /// Keuze van `wie` opslaan (webapp en deellink).
 pub fn stem_opslaan(app: &App, id: i64, wie: &str, v: &StemVraag) -> Result<(), Response> {
     let Some(s) = skirm(app, id) else { return Err(err(StatusCode::NOT_FOUND, "onbekende skirm")) };
@@ -709,29 +665,33 @@ pub fn stem_opslaan(app: &App, id: i64, wie: &str, v: &StemVraag) -> Result<(), 
         }
     }
     let leeg = |o: Option<String>| o.map(|x| if x.is_empty() { None } else { Some(x) });
-    let r = app.db.met(|c| {
-        c.execute("INSERT OR IGNORE INTO skirm_stemmen (skirm, username) VALUES (?1, ?2)", params![id, wie])?;
-        if let Some(b) = leeg(v.beschikbaar.clone()) {
-            c.execute("UPDATE skirm_stemmen SET beschikbaar = ?1 WHERE skirm = ?2 AND username = ?3", params![b, id, wie])?;
+    let mut sql = String::from(STEM_AANMAKEN);
+    if leeg(v.beschikbaar.clone()).is_some() {
+        sql += "UPDATE $st SET beschikbaar = $b;";
+    }
+    if let Some(a) = leeg(v.aanmelding.clone()) {
+        sql += "UPDATE $st SET aanmelding = $a;";
+        // wie niet gaat, rijdt ook niet mee
+        if a.as_deref() == Some("nee") {
+            sql += "UPDATE $st SET rijdt_mee = NULL;";
         }
-        if let Some(a) = leeg(v.aanmelding.clone()) {
-            c.execute("UPDATE skirm_stemmen SET aanmelding = ?1 WHERE skirm = ?2 AND username = ?3", params![a, id, wie])?;
-            // wie niet gaat, rijdt ook niet mee
-            if a.as_deref() == Some("nee") {
-                c.execute("UPDATE skirm_stemmen SET rijdt_mee = NULL WHERE skirm = ?1 AND username = ?2", params![id, wie])?;
-            }
-        }
-        if let Some(i) = v.ingeschreven {
-            c.execute("UPDATE skirm_stemmen SET ingeschreven = ?1 WHERE skirm = ?2 AND username = ?3", params![i as i64, id, wie])?;
-        }
-        if let Some(m) = leeg(v.rijdt_mee.clone()) {
-            c.execute("UPDATE skirm_stemmen SET rijdt_mee = ?1 WHERE skirm = ?2 AND username = ?3", params![m, id, wie])?;
-        }
-        if let Some(o) = &v.opmerking {
-            c.execute("UPDATE skirm_stemmen SET opmerking = ?1 WHERE skirm = ?2 AND username = ?3", params![o.trim(), id, wie])?;
-        }
-        Ok(())
-    });
+    }
+    if v.ingeschreven.is_some() {
+        sql += "UPDATE $st SET ingeschreven = $i;";
+    }
+    if leeg(v.rijdt_mee.clone()).is_some() {
+        sql += "UPDATE $st SET rijdt_mee = $m;";
+    }
+    if v.opmerking.is_some() {
+        sql += "UPDATE $st SET opmerking = $o;";
+    }
+    let r = app.db.doe(
+        &format!("BEGIN; {sql} COMMIT;"),
+        json!({
+            "id": id, "wie": wie, "b": leeg(v.beschikbaar.clone()).flatten(), "a": leeg(v.aanmelding.clone()).flatten(),
+            "i": v.ingeschreven, "m": leeg(v.rijdt_mee.clone()).flatten(), "o": v.opmerking.as_deref().map(str::trim),
+        }),
+    );
     r.map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
 }
 
@@ -750,22 +710,23 @@ pub fn rijder_opslaan(app: &App, id: i64, wie: &str, v: &RijderVraag) -> Result<
     if v.plekken > 8 {
         return Err(bad("maximaal 8 plekken"));
     }
-    let r = app.db.met(|c| {
-        if v.plekken == 0 {
-            c.execute("DELETE FROM skirm_rijders WHERE skirm = ?1 AND username = ?2", params![id, wie])?;
-            // meerijders moeten een andere auto zoeken
-            c.execute("UPDATE skirm_stemmen SET rijdt_mee = NULL WHERE skirm = ?1 AND rijdt_mee = ?2", params![id, wie])?;
-        } else {
-            c.execute(
-                "INSERT INTO skirm_rijders (skirm, username, plekken, vertrek) VALUES (?1, ?2, ?3, ?4)
-                 ON CONFLICT(skirm, username) DO UPDATE SET plekken = ?3, vertrek = ?4",
-                params![id, wie, v.plekken, v.vertrek.trim()],
-            )?;
-            c.execute("INSERT OR IGNORE INTO skirm_stemmen (skirm, username) VALUES (?1, ?2)", params![id, wie])?;
-            c.execute("UPDATE skirm_stemmen SET rijdt_mee = NULL WHERE skirm = ?1 AND username = ?2", params![id, wie])?;
-        }
-        Ok(())
-    });
+    let sql = if v.plekken == 0 {
+        // meerijders moeten een andere auto zoeken
+        "BEGIN;
+         DELETE type::record('skirm_rijders', [$id, $wie]);
+         UPDATE skirm_stemmen SET rijdt_mee = NULL WHERE skirm = type::record('skirms', $id) AND rijdt_mee = $wie;
+         COMMIT;"
+            .to_string()
+    } else {
+        format!(
+            "BEGIN;
+             UPSERT type::record('skirm_rijders', [$id, $wie]) CONTENT {{ skirm: type::record('skirms', $id), username: $wie, plekken: $p, vertrek: $v }};
+             {STEM_AANMAKEN}
+             UPDATE $st SET rijdt_mee = NULL;
+             COMMIT;"
+        )
+    };
+    let r = app.db.doe(&sql, json!({ "id": id, "wie": wie, "p": v.plekken, "v": v.vertrek.trim() }));
     tracing::info!("{} drives to skirm {id} with {} seats", wie, v.plekken);
     r.map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
 }
@@ -773,6 +734,7 @@ pub fn rijder_opslaan(app: &App, id: i64, wie: &str, v: &RijderVraag) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use skirmtak_api::Rijder;
 
     /// Opgeslagen pagina's van veldwebsites (niet in git: auteursrecht van die sites). Zonder bestand: test overslaan.
     fn voorbeeld(naam: &str) -> Option<String> {
@@ -838,7 +800,6 @@ mod tests {
         // de prikpagina hieronder heeft geen Accept-Language en volgt dan de taal van de server
         cfg.language = "nl".into();
         let db = crate::db::Db::memory();
-        db.met(|c| c.execute_batch(SCHEMA)).unwrap();
         db.add_user("baas", "geheim123", "admin", &["*".into()]).unwrap();
         for u in ["romeo", "hotel", "india"] {
             db.add_user(u, "geheim123", "user", &["Blauw".into()]).unwrap();
@@ -902,9 +863,10 @@ mod tests {
         assert!(s.rijders.is_empty() && s.stemmen.iter().all(|x| x.rijdt_mee.is_none()));
         // herinnering: één keer, pas vanaf 19:00 de dag ervoor
         herinneringen(&app, nu_lokaal().date().and_hms_opt(18, 0, 0).unwrap());
-        assert_eq!(app.db.met(|c| c.query_row("SELECT herinnerd FROM skirms WHERE id = ?1", [id], |r| r.get::<_, i64>(0))).unwrap(), 0);
+        let herinnerd = || app.db.rij::<bool>("SELECT VALUE herinnerd FROM type::record('skirms', $id)", json!({ "id": id })).unwrap().unwrap();
+        assert!(!herinnerd());
         herinneringen(&app, nu_lokaal().date().and_hms_opt(19, 5, 0).unwrap());
-        assert_eq!(app.db.met(|c| c.query_row("SELECT herinnerd FROM skirms WHERE id = ?1", [id], |r| r.get::<_, i64>(0))).unwrap(), 1);
+        assert!(herinnerd());
         // opnieuw ophalen verandert status en stemmen niet
         bewaar(&app, &BRONNEN[0], &[Gevonden { bron_id: "skirmincontrol:1".into(), titel: "B&A skirm (bijna vol)".into(), start: morgen.clone(), plekken: Some("5 vrij".into()), ..Default::default() }]).unwrap();
         let s = skirm(&app, id).unwrap();

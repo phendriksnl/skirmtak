@@ -12,7 +12,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use skirmtak_api::{TerugDag, TerugRij};
-use rusqlite::params;
+use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -41,32 +41,36 @@ fn ms(t: &str) -> Option<i64> {
 /// Dagen met geschiedenis.
 pub fn dag_lijst(app: &App) -> Vec<TerugDag> {
     app.db
-        .met(|c| {
-            let mut st = c.prepare(
-                "SELECT substr(received,1,10), count(*), min(received), max(received), count(DISTINCT CASE WHEN type LIKE 'a-%' THEN uid END)
-                 FROM cot GROUP BY 1 ORDER BY 1 DESC",
-            )?;
-            let v = st
-                .query_map([], |r| Ok(TerugDag { dag: r.get(0)?, berichten: r.get(1)?, van: r.get(2)?, tot: r.get(3)?, uids: r.get(4)? }))?
-                .filter_map(Result::ok)
-                .collect();
-            Ok(v)
-        })
+        .rijen(
+            // SurrealDB staat geen geneste aggregaten toe: eerst per dag groeperen, dan samenvatten
+            "SELECT dag, berichten, array::min(r) AS van, array::max(r) AS tot, array::len(array::distinct(array::flatten(p))) AS uids
+             FROM (SELECT dag, count() AS berichten, array::group(received) AS r, array::group(posuid) AS p
+                   FROM (SELECT string::slice(received, 0, 10) AS dag, received,
+                           (IF string::starts_with(type, 'a-') THEN [uid] ELSE [] END) AS posuid FROM cot)
+                   GROUP BY dag)
+             ORDER BY dag DESC",
+            json!({}),
+        )
         .unwrap_or_default()
 }
 
 /// Rijen tussen `van` en `tot` (RFC 3339), oudste eerst. Posities hoogstens één per 2 s per uid.
 pub fn lees(app: &App, van: &str, tot: &str, uid: Option<&str>) -> Vec<TerugRij> {
+    #[derive(serde::Deserialize)]
+    struct R {
+        received: String,
+        xml: String,
+    }
     let ruw: Vec<(String, String)> = app
         .db
-        .met(|c| {
-            let mut st = c.prepare(
-                "SELECT received, xml FROM cot WHERE received >= ?1 AND received <= ?2 AND (?3 IS NULL OR uid = ?3) ORDER BY id LIMIT ?4",
-            )?;
-            let v = st.query_map(params![van, tot, uid, MAX_RIJEN as i64], |r| Ok((r.get(0)?, r.get(1)?)))?.filter_map(Result::ok).collect();
-            Ok(v)
-        })
-        .unwrap_or_default();
+        .rijen::<R>(
+            "SELECT received, xml, id FROM cot WHERE received >= $van AND received <= $tot AND ($uid = NULL OR uid = $uid) ORDER BY id LIMIT $max",
+            json!({ "van": van, "tot": tot, "uid": uid, "max": MAX_RIJEN as i64 }),
+        )
+        .unwrap_or_default()
+        .into_iter()
+        .map(|r| (r.received, r.xml))
+        .collect();
     let mut laatst: HashMap<String, i64> = HashMap::new();
     let mut uit = Vec::with_capacity(ruw.len());
     for (ontvangen, xml) in ruw {

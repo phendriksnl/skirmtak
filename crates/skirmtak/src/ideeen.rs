@@ -11,7 +11,6 @@ use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
-use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -69,9 +68,7 @@ fn cors(mut r: Response) -> Response {
 fn laden(app: &App, bord: &str) -> Bord {
     let k = format!("ideeen:{bord}");
     app.db
-        .met(|c| c.query_row("SELECT v FROM team_meta WHERE k = ?1", [&k], |r| r.get::<_, String>(0)).optional())
-        .ok()
-        .flatten()
+        .meta(&k)
         .and_then(|v| serde_json::from_str(&v).ok())
         .unwrap_or_default()
 }
@@ -79,8 +76,7 @@ fn laden(app: &App, bord: &str) -> Bord {
 fn bewaren(app: &App, bord: &str, b: &Bord) -> anyhow::Result<()> {
     let k = format!("ideeen:{bord}");
     let v = serde_json::to_string(b)?;
-    app.db.met(|c| c.execute("INSERT INTO team_meta (k, v) VALUES (?1, ?2) ON CONFLICT(k) DO UPDATE SET v = ?2", [&k, &v]))?;
-    Ok(())
+    app.db.zet_meta(&k, &v)
 }
 
 async fn lees(State(app): State<Arc<App>>, Path(bord): Path<String>) -> Response {
