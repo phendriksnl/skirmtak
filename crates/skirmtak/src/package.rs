@@ -87,7 +87,18 @@ fn manifest(uid: &str, name: &str, entries: &[&str]) -> String {
     )
 }
 
-fn prefs(desc: &str, connect: &str, p12_pw: &str, client_p12: Option<&str>, enroll: bool, update_url: &str) -> String {
+// ATAK gebruikt globale API-poorten, los van de CoT-verbinding.
+fn api_ports(marti: &str, enrollment: &str) -> String {
+    let mut xml = String::new();
+    for (key, addr) in [("apiSecureServerPort", marti), ("apiCertEnrollmentPort", enrollment)] {
+        if let Some(port) = addr.rsplit(':').next().and_then(|p| p.parse::<u16>().ok()).filter(|p| *p != 0) {
+            xml.push_str(&format!(r#"<entry key="{key}" class="class java.lang.String">{port}</entry>"#));
+        }
+    }
+    xml
+}
+
+fn prefs(desc: &str, connect: &str, p12_pw: &str, client_p12: Option<&str>, enroll: bool, update_url: &str, ports: &str) -> String {
     let mut stream = format!(
         r#"<entry key="count" class="class java.lang.Integer">1</entry><entry key="description0" class="class java.lang.String">{d}</entry><entry key="enabled0" class="class java.lang.Boolean">true</entry><entry key="connectString0" class="class java.lang.String">{c}</entry>"#,
         d = esc(desc),
@@ -111,7 +122,7 @@ fn prefs(desc: &str, connect: &str, p12_pw: &str, client_p12: Option<&str>, enro
     format!(
         r#"<?xml version='1.0' standalone='yes'?><preferences><preference version="1" name="cot_streams">{stream}</preference><preference version="1" name="com.atakmap.app_preferences"><entry key="displayServerConnectionWidget" class="class java.lang.Boolean">true</entry><entry key="deviceProfileEnableOnConnect" class="class java.lang.Boolean">true</entry><entry key="caLocation" class="class java.lang.String">cert/truststore.p12</entry><entry key="caPassword" class="class java.lang.String">{pw}</entry>{defaults}{client}{update}</preference></preferences>"#,
         pw = esc(p12_pw),
-        defaults = default_atak_prefs(),
+        defaults = format_args!("{}{ports}", default_atak_prefs()),
         update = update_prefs(update_url, p12_pw)
     )
 }
@@ -150,7 +161,8 @@ pub fn connection_package(app: &App, username: &str) -> anyhow::Result<Vec<u8>> 
     let trust = app.ca.truststore_p12(pw)?;
     let p12_name = format!("{username}.p12");
     let connect = format!("{}:{}:ssl", app.cfg.hostname, tls_port(app));
-    let pref = prefs(&format!("SkirmTAK ({})", app.cfg.hostname), &connect, pw, Some(&p12_name), false, &crate::plugins::update_url(app));
+    let ports = api_ports(&app.cfg.listen.marti, &app.cfg.listen.enroll);
+    let pref = prefs(&format!("SkirmTAK ({})", app.cfg.hostname), &connect, pw, Some(&p12_name), false, &crate::plugins::update_url(app), &ports);
     let entries = [
         "certs/config.pref".to_string(),
         "certs/truststore.p12".into(),
@@ -185,7 +197,7 @@ pub fn itak_package(app: &App, username: &str) -> anyhow::Result<Vec<u8>> {
     let trust = app.ca.truststore_p12(pw)?;
     let p12_name = format!("{username}.p12");
     let connect = format!("{}:{}:ssl", app.cfg.hostname, tls_port(app));
-    let pref = prefs(&format!("SkirmTAK ({})", app.cfg.hostname), &connect, pw, Some(&p12_name), false, "");
+    let pref = prefs(&format!("SkirmTAK ({})", app.cfg.hostname), &connect, pw, Some(&p12_name), false, "", "");
     zip(&[("config.pref", pref.as_bytes()), ("truststore.p12", &trust), (&p12_name, &client)])
 }
 
@@ -194,7 +206,8 @@ pub fn enrollment_package(app: &App) -> anyhow::Result<Vec<u8>> {
     let pw = &app.cfg.ca.p12_password;
     let trust = app.ca.truststore_p12(pw)?;
     let connect = format!("{}:{}:ssl", app.cfg.hostname, tls_port(app));
-    let pref = prefs(&format!("SkirmTAK ({})", app.cfg.hostname), &connect, pw, None, true, &crate::plugins::update_url(app));
+    let ports = api_ports(&app.cfg.listen.marti, &app.cfg.listen.enroll);
+    let pref = prefs(&format!("SkirmTAK ({})", app.cfg.hostname), &connect, pw, None, true, &crate::plugins::update_url(app), &ports);
     let man = manifest(
         &uuid::Uuid::new_v4().to_string(),
         vertaal(app.cfg.en(), "skirmtak-inschrijven"),
@@ -248,7 +261,10 @@ mod tests {
 
     #[test]
     fn pdok_kaarten_en_metrische_defaults() {
-        let pref = prefs("SkirmTAK", "tak.example.org:8089:ssl", "pw", None, true, "");
+        let ports = api_ports("0.0.0.0:18443", "[::]:18446");
+        let pref = prefs("SkirmTAK", "tak.example.org:8089:ssl", "pw", None, true, "", &ports);
+        assert!(pref.contains(r#"key="apiSecureServerPort" class="class java.lang.String">18443</entry>"#));
+        assert!(pref.contains(r#"key="apiCertEnrollmentPort" class="class java.lang.String">18446</entry>"#));
         assert!(pref.contains(r#"key="rab_units""#));
         assert!(pref.contains(r#"key="alt_unit_pref""#));
         assert!(pref.contains(r#"key="speed_unit_pref""#));
