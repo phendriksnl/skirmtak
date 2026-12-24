@@ -11,6 +11,9 @@ use std::sync::{Arc, Mutex};
 
 const SCHEMA: &str = r#"
 PRAGMA journal_mode = WAL;
+-- WAL + NORMAL: geen fsync per commit, wel crashbestendig (hooguit de laatste commits weg bij stroomuitval).
+PRAGMA synchronous = NORMAL;
+PRAGMA busy_timeout = 5000;
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS sos_taken (
  id INTEGER PRIMARY KEY AUTOINCREMENT, bron TEXT NOT NULL, groepen TEXT NOT NULL,
