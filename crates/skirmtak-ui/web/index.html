@@ -49,6 +49,49 @@
       if (window.ppAudio.state === "suspended") window.ppAudio.resume();
     }, { capture: true });
   </script>
+  <style>
+    .st-venster { position: fixed; z-index: 50; display: flex; flex-direction: column; min-width: 240px; min-height: 160px;
+      background: #000; border: 1px solid #f2a541; border-radius: 10px; overflow: hidden; resize: both; box-shadow: 0 8px 30px #000a; }
+    .st-venster header { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: #1b2228; cursor: move;
+      font-size: 13px; touch-action: none; }
+    .st-venster header b { flex: 1; color: #f2a541; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .st-venster header button { border: 0; border-radius: 6px; background: #2a3238; color: #e3e7ea; padding: 3px 9px; font: inherit; cursor: pointer; }
+    .st-venster iframe { flex: 1; width: 100%; border: 0; background: #000; }
+    .st-venster.sleept iframe { pointer-events: none; }
+  </style>
+  <script>
+    // Versleepbare, schaalbare vensters boven de kaart (video, drone). Aangeroepen vanuit de webapp.
+    window.skirmtakVenster = (url, titel) => {
+      const bestaand = [...document.querySelectorAll(".st-venster")].find(v => v.dataset.url === url);
+      if (bestaand) { document.body.appendChild(bestaand); return; }
+      const n = document.querySelectorAll(".st-venster").length;
+      const v = document.createElement("div");
+      v.className = "st-venster"; v.dataset.url = url;
+      const w = Math.min(innerWidth - 20, 560), h = Math.min(innerHeight - 20, Math.round(w * 0.62) + 34);
+      Object.assign(v.style, { width: w + "px", height: h + "px", left: Math.max(10, innerWidth - w - 24 - n * 30) + "px", top: (70 + n * 30) + "px" });
+      const kop = document.createElement("header");
+      const b = document.createElement("b"); b.textContent = titel;
+      const groot = document.createElement("button"); groot.textContent = "⛶"; groot.title = "Volledig scherm";
+      const dicht = document.createElement("button"); dicht.textContent = "✕"; dicht.title = "Sluiten";
+      kop.append(b, groot, dicht);
+      const f = document.createElement("iframe");
+      f.src = url; f.allow = "autoplay; fullscreen; gamepad"; f.referrerPolicy = "no-referrer";
+      v.append(kop, f); document.body.appendChild(v);
+      dicht.onclick = () => v.remove();
+      groot.onclick = () => f.requestFullscreen && f.requestFullscreen();
+      v.addEventListener("pointerdown", () => { if (v.nextSibling) document.body.appendChild(v); }, true);
+      kop.onpointerdown = e => {
+        if (e.target.tagName === "BUTTON") return;
+        kop.setPointerCapture(e.pointerId); v.classList.add("sleept");
+        const dx = e.clientX - v.offsetLeft, dy = e.clientY - v.offsetTop;
+        kop.onpointermove = m => {
+          v.style.left = Math.min(innerWidth - 60, Math.max(-v.offsetWidth + 80, m.clientX - dx)) + "px";
+          v.style.top = Math.min(innerHeight - 30, Math.max(0, m.clientY - dy)) + "px";
+        };
+        kop.onpointerup = kop.onpointercancel = () => { kop.onpointermove = null; v.classList.remove("sleept"); };
+      };
+    };
+  </script>
   <script type="module">
     import init from "./skirmtak-ui.js";
     init({ module_or_path: "./skirmtak-ui_bg.wasm" });

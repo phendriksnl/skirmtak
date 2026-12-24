@@ -8,6 +8,7 @@
 mod ca;
 mod config;
 mod cot;
+mod drone;
 mod db;
 mod evenement;
 mod events;

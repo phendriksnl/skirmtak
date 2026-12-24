@@ -245,6 +245,7 @@ pub fn router(app: Arc<App>) -> Router {
         .merge(crate::team::routes())
         .merge(crate::prik::routes())
         .merge(crate::video::routes())
+        .merge(crate::drone::routes())
         .merge(crate::federatie::routes())
         .merge(crate::plugins::routes())
         .merge(crate::ideeen::routes())

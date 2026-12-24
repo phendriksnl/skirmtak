@@ -420,6 +420,32 @@ pub struct VideoOverzicht {
     pub rtmp_url: Option<String>,
     pub rtsp_publiceer: Option<String>,
     pub rtsp_kijk: Option<String>,
+    /// Gekoppelde drones (drone-link), met vliegpagina `/drone/{naam}/?t={token}`.
+    #[serde(default)]
+    pub drones: Vec<DroneInfo>,
+}
+
+/// Een drone die via `/api/drone/{naam}/link` gekoppeld is.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DroneInfo {
+    pub naam: String,
+    /// Account waarmee de drone gekoppeld is.
+    pub eigenaar: String,
+    pub verbonden: bool,
+    /// Videostream in MediaMTX (bijv. `wonky-air`).
+    pub video: Option<String>,
+    /// Huidige piloot (gebruikersnaam).
+    pub piloot: Option<String>,
+    /// De drone-kant staat besturing via skirmtak toe.
+    pub toegestaan: bool,
+    /// De drone-kant heeft contact met de drone zelf.
+    pub link: bool,
+    pub gewapend: bool,
+    pub model: Option<String>,
+    /// `ok`, `neutral` of `landing`.
+    pub failsafe: String,
+    pub laatste: String,
+    pub bijgewerkt: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
