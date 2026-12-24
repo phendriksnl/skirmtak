@@ -1941,6 +1941,47 @@ fn public_ok(n: &Notice) -> bool {
     }
 }
 
+/// Maximaal aantal wachtende berichten per openbare kijker (bij 300 s vertraging ruim 30 posities/s).
+const VERTRAGING_MAX: usize = 10_000;
+
+/// Vertraagde aflevering voor openbaar meekijken: FIFO met vaste vertraging en een bovengrens.
+/// Is de rij vol, dan valt het oudste bericht weg (een kijker hoeft niet elke tussenpositie te zien).
+struct Vertraging {
+    vertraging: std::time::Duration,
+    max: usize,
+    rij: std::collections::VecDeque<(tokio::time::Instant, String)>,
+    weggevallen: u64,
+}
+
+impl Vertraging {
+    fn new(vertraging: std::time::Duration, max: usize) -> Self {
+        Self { vertraging, max: max.max(1), rij: Default::default(), weggevallen: 0 }
+    }
+
+    fn zet(&mut self, nu: tokio::time::Instant, txt: String) {
+        if self.rij.len() >= self.max {
+            self.rij.pop_front();
+            self.weggevallen += 1;
+            if self.weggevallen.is_power_of_two() {
+                tracing::debug!(weggevallen = self.weggevallen, "public live view: delay queue full");
+            }
+        }
+        self.rij.push_back((nu + self.vertraging, txt));
+    }
+
+    fn volgende(&self) -> Option<tokio::time::Instant> {
+        self.rij.front().map(|(t, _)| *t)
+    }
+
+    fn klaar(&mut self, nu: tokio::time::Instant) -> Option<String> {
+        if self.volgende()? <= nu {
+            self.rij.pop_front().map(|(_, t)| t)
+        } else {
+            None
+        }
+    }
+}
+
 async fn live_socket(app: Arc<App>, mut ws: WebSocket, groups: Vec<String>, public_delay: Option<u64>, snapshot: bool) {
     let public = public_delay.is_some();
     let delay_s = public_delay.unwrap_or_default();
@@ -1963,16 +2004,29 @@ async fn live_socket(app: Arc<App>, mut ws: WebSocket, groups: Vec<String>, publ
     }
     let (tx, mut out) = tokio::sync::mpsc::channel::<String>(1024);
     let feeder = tokio::spawn(async move {
+        // Openbaar: één begrensde rij per kijker in plaats van een taak per bericht.
+        let mut rij = Vertraging::new(std::time::Duration::from_secs(delay_s), VERTRAGING_MAX);
         loop {
-            let n = match rx.recv().await {
-                Ok(n) => n,
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(k)) => {
-                    tracing::debug!("websocket lagging {k} messages behind");
-                    // De webapp vraagt na verbreken vanzelf een volledige nieuwe stand.
-                    if snapshot { break; }
+            let volgende = rij.volgende();
+            let n = tokio::select! {
+                r = rx.recv() => match r {
+                    Ok(n) => n,
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(k)) => {
+                        crate::metrics::lagged("live_websocket", k);
+                        // De webapp vraagt na verbreken vanzelf een volledige nieuwe stand.
+                        if snapshot { break; }
+                        continue;
+                    }
+                    Err(_) => break,
+                },
+                _ = tokio::time::sleep_until(volgende.unwrap_or_else(tokio::time::Instant::now)), if volgende.is_some() => {
+                    let mut weg = false;
+                    while let Some(txt) = rij.klaar(tokio::time::Instant::now()) {
+                        if tx.send(txt).await.is_err() { weg = true; break; }
+                    }
+                    if weg { break; }
                     continue;
                 }
-                Err(_) => break,
             };
             let visible = match &*n {
                 Notice::Cot(c) => {
@@ -1990,11 +2044,7 @@ async fn live_socket(app: Arc<App>, mut ws: WebSocket, groups: Vec<String>, publ
             }
             let txt = serde_json::to_string(&*n).unwrap_or_default();
             if public {
-                let tx = tx.clone();
-                tokio::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_secs(delay_s)).await;
-                    let _ = tx.send(txt).await;
-                });
+                rij.zet(tokio::time::Instant::now(), txt);
             } else if tx.send(txt).await.is_err() {
                 break;
             }
@@ -2497,5 +2547,27 @@ mod taal_tests {
         assert_eq!(privacy_aantal(0), "0");
         assert_eq!(privacy_aantal(3), "<5");
         assert_eq!(privacy_aantal(7), "5–10");
+    }
+}
+
+#[cfg(test)]
+mod vertraging_tests {
+    use super::Vertraging;
+    use std::time::Duration;
+    use tokio::time::Instant;
+
+    #[test]
+    fn vaste_vertraging_en_bovengrens() {
+        let mut v = Vertraging::new(Duration::from_secs(300), 3);
+        let t0 = Instant::now();
+        for i in 0..5 {
+            v.zet(t0 + Duration::from_secs(i), format!("m{i}"));
+        }
+        assert_eq!(v.weggevallen, 2, "oudste twee vallen weg");
+        assert_eq!(v.klaar(t0 + Duration::from_secs(301)), None, "m2 is pas na 302 s aan de beurt");
+        assert_eq!(v.volgende(), Some(t0 + Duration::from_secs(302)));
+        let alles: Vec<_> = std::iter::from_fn(|| v.klaar(t0 + Duration::from_secs(400))).collect();
+        assert_eq!(alles, ["m2", "m3", "m4"]);
+        assert_eq!(v.volgende(), None);
     }
 }

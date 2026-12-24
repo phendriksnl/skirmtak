@@ -12,6 +12,20 @@ use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::Arc;
 
+/// Berichten die een afnemer van een interne broadcast heeft gemist (`RecvError::Lagged`), per afnemer.
+static GEMIST: std::sync::Mutex<BTreeMap<&'static str, u64>> = std::sync::Mutex::new(BTreeMap::new());
+
+/// Een afnemer liep `n` berichten achter op een interne bus. Altijd tellen, zodat stil verlies zichtbaar
+/// wordt in `/metrics` (`skirmtak_lagged_total`); de afnemer zelf bepaalt hoe hij herstelt.
+pub fn lagged(afnemer: &'static str, n: u64) {
+    *GEMIST.lock().unwrap_or_else(|e| e.into_inner()).entry(afnemer).or_default() += n;
+    tracing::debug!(afnemer, gemist = n, "internal bus: consumer lagging");
+}
+
+pub fn gemist() -> Vec<(&'static str, u64)> {
+    GEMIST.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(k, v)| (*k, *v)).collect()
+}
+
 pub fn routes() -> Router<Arc<App>> {
     Router::new().route("/metrics", get(metrics))
 }
@@ -58,6 +72,8 @@ pub fn tekst(app: &App) -> String {
         let s = mu.status();
         m("skirmtak_mumble_users", "gauge", "Spraakgebruikers per kanaal", s.kanalen.iter().map(|k| (format!("{{kanaal=\"{}\"}}", lbl(&k.naam)), k.gebruikers.len() as f64)).collect());
     }
+    m("skirmtak_lagged_total", "counter", "Berichten gemist door een achterlopende interne afnemer",
+        gemist().into_iter().map(|(a, n)| (format!("{{afnemer=\"{a}\"}}"), n as f64)).collect());
     m("skirmtak_mqtt_clients", "gauge", "Verbonden MQTT-clients", vec![(String::new(), app.mqtt.aantal() as f64)]);
     o
 }
