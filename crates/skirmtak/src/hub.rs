@@ -25,6 +25,14 @@ const CLIENT_QUEUE: usize = 2000;
 struct Client {
     info: ClientInfo,
     tx: mpsc::Sender<Arc<str>>,
+    /// `info.messages_in`, maar zonder schrijflock op de clientlijst per bericht.
+    ontvangen: AtomicU64,
+}
+
+impl Client {
+    fn info(&self) -> ClientInfo {
+        ClientInfo { messages_in: self.ontvangen.load(Ordering::Relaxed), ..self.info.clone() }
+    }
 }
 
 /// Bericht op de bus.
@@ -134,7 +142,7 @@ impl Hub {
             messages_in: 0,
         };
         let _ = self.notices.send(Arc::new(Notice::Connected { client: info.clone() }));
-        self.clients.write().unwrap().insert(id, Client { info, tx });
+        self.clients.write().unwrap().insert(id, Client { info, tx, ontvangen: AtomicU64::new(0) });
         (id, rx)
     }
 
@@ -181,13 +189,13 @@ impl Hub {
     }
 
     pub fn clients(&self) -> Vec<ClientInfo> {
-        let mut v: Vec<_> = self.clients.read().unwrap().values().map(|c| c.info.clone()).collect();
+        let mut v: Vec<_> = self.clients.read().unwrap().values().map(Client::info).collect();
         v.sort_by_key(|c| c.id);
         v
     }
 
     pub fn client(&self, id: u64) -> Option<ClientInfo> {
-        self.clients.read().unwrap().get(&id).map(|c| c.info.clone())
+        self.clients.read().unwrap().get(&id).map(Client::info)
     }
 
     /// Verbinding verbreken (bijv. na intrekken van een certificaat): wachtrij sluiten.
@@ -237,8 +245,8 @@ impl Hub {
             self.identify(from, &env);
         }
         if let Some(from) = env.from {
-            if let Some(c) = self.clients.write().unwrap().get_mut(&from) {
-                c.info.messages_in += 1;
+            if let Some(c) = self.clients.read().unwrap().get(&from) {
+                c.ontvangen.fetch_add(1, Ordering::Relaxed);
             }
         }
 
@@ -331,7 +339,13 @@ impl Hub {
     fn identify(&self, from: u64, env: &Envelope) {
         let e = &env.event;
         let team = e.group.as_ref().map(|g| g.0.clone());
-        let (first, gewijzigd) = {
+        // meestal verandert er niets: dan alleen een leeslock (publish loopt voor alle verbindingen hier doorheen)
+        let ongewijzigd = match self.clients.read().unwrap().get(&from) {
+            None => return,
+            Some(c) if c.info.transport == "federatie" => return,
+            Some(c) => c.info.uid.as_deref() == Some(e.uid.as_str()) && c.info.callsign == e.callsign && c.info.team == team,
+        };
+        let (first, gewijzigd) = if ongewijzigd { (false, false) } else {
             let mut cl = self.clients.write().unwrap();
             let Some(c) = cl.get_mut(&from) else { return };
             if c.info.transport == "federatie" {
@@ -480,6 +494,18 @@ impl Store {
             .map(|(name, count)| (name, count.load(Ordering::Relaxed)))
     }
 
+    /// Wacht tot alles wat is aangeboden is weggeschreven (of mislukt/weggevallen). Voor netjes afsluiten.
+    pub async fn wacht_leeg(&self) {
+        let c = &self.counts;
+        loop {
+            let klaar = c.written.load(Ordering::Relaxed) + c.failed.load(Ordering::Relaxed) + c.dropped.load(Ordering::Relaxed);
+            if klaar >= c.offered.load(Ordering::Relaxed) {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    }
+
     pub fn queued(&self) -> usize {
         self.tx.max_capacity() - self.tx.capacity()
     }
@@ -613,6 +639,18 @@ mod tests {
             while store.counts.failed.load(Ordering::Relaxed) < 2 { tokio::task::yield_now().await; }
         }).await.unwrap();
         assert_eq!(db.met(|c| c.query_row("SELECT count(*) FROM cot", [], |r| r.get::<_, i64>(0))).unwrap(), 0);
+    }
+
+    /// Afsluiten wacht tot de historie in de database staat.
+    #[tokio::test]
+    async fn historie_wacht_leeg() {
+        let db = Db::memory();
+        let store = spawn_store(db.clone());
+        for i in 0..500 {
+            store.submit(&env(1, &[ANON], sa(&format!("U{i}"), "x")));
+        }
+        tokio::time::timeout(std::time::Duration::from_secs(5), store.wacht_leeg()).await.unwrap();
+        assert_eq!(db.met(|c| c.query_row("SELECT count(*) FROM cot", [], |r| r.get::<_, i64>(0))).unwrap(), 500);
     }
 
     #[tokio::test]

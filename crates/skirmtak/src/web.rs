@@ -3,6 +3,7 @@
 
 use crate::config::Paths;
 use crate::cot::{self, Event};
+use crate::cot::haversine_m;
 use crate::hub::{shares, Envelope, ALL};
 use crate::App;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -1099,14 +1100,6 @@ async fn public_summary(State(app): State<Arc<App>>) -> Response {
     Json(json!({ "privacy": "aggregated", "teams": teams, "sectors": sectoren })).into_response()
 }
 
-/// Grote-cirkelafstand in meters tussen twee WGS84-punten.
-pub fn haversine_m(lat1: f64, lon1: f64, lat2: f64, lon2: f64) -> f64 {
-    let r = 6_371_000.0_f64;
-    let dlat = (lat2 - lat1).to_radians();
-    let dlon = (lon2 - lon1).to_radians();
-    let a = (dlat / 2.0).sin().powi(2) + lat1.to_radians().cos() * lat2.to_radians().cos() * (dlon / 2.0).sin().powi(2);
-    2.0 * r * a.sqrt().asin()
-}
 
 /// Detecteer veilige afbeeldingsformaten op magic bytes (PNG, JPEG, WebP).
 fn avatar_mime_ext(bytes: &[u8]) -> Option<(&'static str, &'static str)> {

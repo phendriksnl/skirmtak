@@ -203,7 +203,7 @@ impl Session {
             return format!(
                 "Safe Zone {}: circa {:.0} m hemelsbreed, indicatief.",
                 kit.naam,
-                crate::web::haversine_m(a, b, lat, lon)
+                crate::cot::haversine_m(a, b, lat, lon)
             );
         }
         format!("Safe Zone {}: {lat:.6}, {lon:.6} (indicatief).", kit.naam)

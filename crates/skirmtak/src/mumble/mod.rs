@@ -108,7 +108,7 @@ pub struct Mumble {
     pub cfg: skirmtak_api::Mumble,
     db: Db,
     state: Mutex<State>,
-    zend: Option<std::sync::mpsc::Sender<ZendPakket>>,
+    zend: Option<std::sync::mpsc::SyncSender<ZendPakket>>,
     zend_rx: Mutex<Option<std::sync::mpsc::Receiver<ZendPakket>>>,
     stemmen: broadcast::Sender<Stem>,
     /// Teksten voor de clients (kanalen, meldingen) in het Engels (`language` van de server).
@@ -218,7 +218,9 @@ impl Mumble {
         }
         let (ztx, zrx) = match zend.filter(|c| st.pmr.contains_key(c)) {
             Some(_) => {
-                let (a, b) = std::sync::mpsc::channel();
+                // begrensd: loopt de zender achter (verbinding naar de radio hapert), dan valt spraak weg
+                // in plaats van later vertraagd uitgezonden te worden
+                let (a, b) = std::sync::mpsc::sync_channel(64);
                 (Some(a), Some(b))
             }
             None => (None, None),
@@ -631,7 +633,9 @@ impl Mumble {
         }
         if zend && doel == 0 {
             if let (Some(z), Some((opus, einde))) = (&self.zend, opus_data(rest)) {
-                let _ = z.send(ZendPakket { sessie: id, naam: me.naam.clone(), opus: opus.to_vec(), einde });
+                if z.try_send(ZendPakket { sessie: id, naam: me.naam.clone(), opus: opus.to_vec(), einde }).is_err() {
+                    crate::metrics::lagged("mumble_pmr_zender", 1);
+                }
             }
         }
         let uit: Arc<[u8]> = Arc::from(frame(t::UDP_TUNNEL, &voice_out(codec, 0, id, rest)));

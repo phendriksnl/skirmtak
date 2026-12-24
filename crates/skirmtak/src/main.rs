@@ -408,6 +408,8 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
             );
         }
         let posities = hub::spawn_posities(app.hub.clone(), app.shutdown.subscribe());
+        #[cfg(feature = "flows")]
+        let flows_stop = tokio_util::sync::CancellationToken::new();
         pmr::spawn(app.clone());
         video::spawn(app.clone());
         federatie::spawn(app.clone());
@@ -439,7 +441,7 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
             #[allow(unused_mut)]
             let mut r = web::router(app.clone());
             #[cfg(feature = "flows")]
-            match flows::start(app.clone(), tokio_util::sync::CancellationToken::new()).await {
+            match flows::start(app.clone(), flows_stop.clone()).await {
                 Ok(Some(f)) => r = r.merge(f.router),
                 Ok(None) => {}
                 // the TAK server keeps running without flows
@@ -479,9 +481,19 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
             _ = tokio::signal::ctrl_c() => false,
             _ = app.restart.notified() => true,
         };
+        // Netjes stoppen: eerst signaleren, dan maximaal 3 s wachten tot laatste posities en de
+        // CoT-historie zijn weggeschreven, pas daarna de rest afbreken.
         let _ = app.shutdown.send(true);
-        // eerst laatste posities wegschrijven, dan pas de rest afbreken
-        let _ = tokio::time::timeout(std::time::Duration::from_secs(3), posities).await;
+        #[cfg(feature = "flows")]
+        flows_stop.cancel();
+        let historie = async {
+            if let Some(s) = &app.hub.store {
+                s.wacht_leeg().await;
+            }
+        };
+        if tokio::time::timeout(std::time::Duration::from_secs(3), async { tokio::join!(posities, historie) }).await.is_err() {
+            tracing::warn!("shutdown: not everything was written within 3 s");
+        }
         tasks.abort_all();
         Ok::<bool, anyhow::Error>(restart)
     })?;

@@ -188,8 +188,7 @@ impl Db {
 
     /// Directe toegang voor modules met eigen tabellen (team).
     pub fn met<R>(&self, f: impl FnOnce(&Connection) -> rusqlite::Result<R>) -> anyhow::Result<R> {
-        let c = self.conn.lock().unwrap();
-        Ok(f(&c)?)
+        Ok(f(&self.c())?)
     }
 
     #[cfg(test)]

@@ -71,7 +71,8 @@ where
     let (mut rd, mut wr) = tokio::io::split(stream);
 
     // Stuurberichten van deze verbinding zelf (protocol-onderhandeling): altijd als XML, `true` = daarna protobuf.
-    let (ctl_tx, mut ctl_rx) = mpsc::unbounded_channel::<(String, bool)>();
+    // Begrensd: hooguit een paar per verbinding; een client die blijft onderhandelen krijgt geen extra antwoorden.
+    let (ctl_tx, mut ctl_rx) = mpsc::channel::<(String, bool)>(8);
     let mut writer = tokio::spawn(async move {
         let mut proto = false;
         loop {
@@ -112,7 +113,7 @@ where
     let mut aangeboden = false;
     let mut welkom = false;
     if protobuf && transport == "tls" {
-        let _ = ctl_tx.send((takproto::aankondiging(), false));
+        let _ = ctl_tx.try_send((takproto::aankondiging(), false));
         aangeboden = true;
     }
     let mut buf = vec![0u8; 64 * 1024];
@@ -167,7 +168,7 @@ where
                             let Some(ev) = Event::parse(&x) else { continue };
                             if ev.cot_type == "t-x-takp-q" {
                                 let ja = protobuf && takproto::verzoek(&x) == Some(1);
-                                let _ = ctl_tx.send((takproto::antwoord(&ev.uid, ja), ja));
+                                let _ = ctl_tx.try_send((takproto::antwoord(&ev.uid, ja), ja));
                                 if ja {
                                     tracing::info!("connection {id}: TAK Protocol v1 (protobuf)");
                                     proto = true;
@@ -184,7 +185,7 @@ where
                 }
             }
             if protobuf && !aangeboden && !proto && (user.is_some() || !requires_auth) {
-                let _ = ctl_tx.send((takproto::aankondiging(), false));
+                let _ = ctl_tx.try_send((takproto::aankondiging(), false));
                 aangeboden = true;
             }
         }
