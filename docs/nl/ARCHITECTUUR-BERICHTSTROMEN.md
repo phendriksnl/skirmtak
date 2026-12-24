@@ -6,6 +6,37 @@ Paden relatief aan `crates/skirmtak/src/`. Bouwt voort op `docs/nl/ARCHITECTUURR
 daarin blijven staan: één binary, Tokio, SQLite. Ook "geen centrale wachtrij voor audio/tegels" en "geef modules
 alleen de diensten die ze gebruiken in plaats van `Arc<App>`" komen uit dat rapport.
 
+## Stand van de bouw (24 december 2026, branch `berichtstromen`)
+
+Gemeten met `NULMETING_DIR=… cargo test --release -p skirmtak hub_nulmeting -- --ignored --nocapture`, databasebestand
+op ZFS, p95 van één `Hub::publish`:
+
+| Clients | Vóór | `synchronous=NORMAL` | + posities gebundeld |
+|---:|---:|---:|---:|
+| 150 | 4.163 µs | 34 µs | 9 µs |
+| 300 | 8.486 µs | 32 µs | 17 µs |
+
+| Stap | Status | Test |
+|---|---|---|
+| 0 meten | klaar: nulmeting ook met databasebestand | `hub_nulmeting` |
+| 1 M1 afmelden | klaar: kick, intrekken en achterstand lopen via `Hub::verwijder` | `verwijderen_meldt_af` |
+| 2 H3 openbaar meekijken | klaar: één begrensde `Vertraging` per kijker | `vaste_vertraging_en_bovengrens` |
+| 3 SQLite | klaar: `synchronous=NORMAL`, `busy_timeout` | nulmeting |
+| 4 H1 posities | klaar: laatste stand per uid, elke seconde één transactie; callsign/team meteen | `posities_gebundeld` |
+| 5 M4 Argon2 | klaar: `Db::verify_los` en `spawn_blocking` (TAK, web, Mumble, Marti, video) | bestaande tests |
+| 6 M2 `Lagged` | klaar: `Events::volg` leest bij voor SSE, webhooks en MQTT; alle achterstanden in `skirmtak_lagged_total` | `volger_leest_bij_na_achterstand` |
+| 7 klassen | klaar: `hub::blijvend` | via federatietest |
+| 8 H2 federatie | klaar: `Uitgang` per koppeling; volle blijvende rij verbreekt met reden en spaart op | `trage_wan_houdt_de_lus_niet_op` |
+| 9 TAK-clients/MQTT | **open**: verandert gedrag op telefoons; eerst bèta-proef van 1–8 | — |
+| 10 afsluiten | klaar: posities en historie wegschrijven (max. 3 s), flows-token geannuleerd | `historie_wacht_leeg` |
+| 11 kleine opruimers | klaar: L1, L2, L3, L5, `haversine_m` naar `cot.rs`. Open: `do_chat`/`send` uit `web.rs`, L4, L6–L8 | bestaande tests |
+
+**Ontwerp voor stap 9.** `Hub::register` geeft een `Ontvanger` terug in plaats van `mpsc::Receiver`: een
+`Mutex<Uitgang<Arc<str>>>` plus `Notify`. `publish` zet posities als vervangbaar (sleutel uid), de rest als
+blijvend; alleen een volle blijvende rij verbreekt de verbinding. `stream.rs` leest via `ontvanger.volgende().await`.
+Op de bèta eerst naast de huidige rij meten hoe vaak een client nu wordt verbroken (`connection removed`, reden
+`lagging`).
+
 ## (a) Kaart van de berichtenstromen
 
 ```mermaid
