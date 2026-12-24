@@ -32,6 +32,7 @@ mod blok;
 mod gpsd;
 mod metrics;
 mod profiel;
+mod redqueen;
 mod scripts;
 mod sos;
 mod mavlink;
