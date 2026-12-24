@@ -2,7 +2,7 @@
 
 Every direction SkirmTAK can grow in, as one tree. Branches are directions; ⑂ marks a choice point where we pick a path, and the paths we dropped stay visible with the reason. Arrows show what an idea requires and what it enables. Git branches are linked where the work happened (most are merged into main); new explorations get an idee/<id> branch.
 
-*Generated from `docs/idea-tree.json` (ideas: 125); niet met de hand bewerken.*
+*Generated from `docs/idea-tree.json` (ideas: 144); niet met de hand bewerken.*
 
 ## Legend
 
@@ -109,6 +109,17 @@ mindmap
       🔍 3D field with Gaussian splatting
       🔍 Balls & Arrows Lelystad map data POC
       💡 2.5D AHN PDOK overlay with reference pins
+    Airsoft side projects
+      ✅ PewPatrol  the team that started SkirmTAK
+      🧪 Veldlab  field lab, wiki and field book
+      🔍 Real fields as a Counter-Strike 2 practice map
+      🧪 AirsoftOS  NixOS for the field
+      ✅ ATAK research  old rugged phones and Meshtastic
+      ✅ meshbrug  Meshtastic node over BLE to MQTT
+      🧪 vertoon  narrowcasting for wallboards
+      🧪 Tactical Edge Deck
+      💡 ptt-zenoh  push-to-talk over Zenoh
+      💡 veldsysteem board  Milk-V Duo S
 ```
 
 ## The whole tree
@@ -269,6 +280,29 @@ Nothing to the cloud; recording only when all players know.
 - 🔍 **3D field with Gaussian splatting** — Fly through the field in the browser. ([`idee-3d-veldscan`](https://github.com/phendriksnl/skirmtak/tree/idee-3d-veldscan))
 - 🔍 **Balls & Arrows Lelystad map data POC** — 50 existing GeoJSON objects, website and video analysis. ([doc](nl/BALLS-AND-ARROWS-POC.md))
 - 💡 **2.5D AHN/PDOK overlay with reference pins** — After permission. (requires: Balls & Arrows Lelystad map data POC)
+
+### 🧪 Airsoft side projects
+
+Projects around SkirmTAK from the same airsoft work: the team that started it, the field lab, a field distro, maps and hardware experiments. Code that proves itself can move into SkirmTAK.
+
+- ✅ **PewPatrol: the team that started SkirmTAK** — Airsoft team from the Netherlands. Team site, fields and deployment; SkirmTAK was split off from this repo in December 2026. ([doc](https://pewpatrol.nl/en/))
+- 🧪 **Veldlab: field lab, wiki and field book** — 3D field scans, field maps and GPS measuring, plus one source for a searchable wiki, a PDF field book and the shared idea tree. The field pages are shared with fields, not public. ([doc](https://hendriks.pm/projecten/veldlab/))
+- 🔍 **Real fields as a Counter-Strike 2 practice map** — Turn the 3D scan of a field into a playable CS2 map to practise routes and corners before a game day. Blockout, buildings from AHN and textures baked from the scan exist; Hammer import is next. (requires: 3D field with Gaussian splatting)
+- 🧪 **AirsoftOS: NixOS for the field** — A laptop from a USB stick (or a Pi) becomes the field server: SkirmTAK, a Wi-Fi hotspot for the phones, radio and mesh tools and offline maps, all without internet. First version; not yet tested on real hardware. (requires: Everything in one static binary)
+- ✅ **ATAK research: old rugged phones and Meshtastic** — Where it began: can ATAK and the Meshtastic plugin run on an old rugged phone? (No.) It grew into a team TAK server, a LoRa link for fields without 4G and a live dashboard, the roots of SkirmTAK. ([doc](https://hendriks.pm/projecten/atak/))
+- ✅ **meshbrug: Meshtastic node over BLE to MQTT** — Rust service that links a solar Meshtastic node over Bluetooth LE to MQTT and Home Assistant. Practice ground for the LoRa and MQTT parts of SkirmTAK. ([doc](https://hendriks.pm/projecten/meshtastic/))
+- 🧪 **vertoon: narrowcasting for wallboards** — Narrowcasting in Rust: browser editor, server and players for screens. Candidate for command post wallboards and scoreboards at the field. ([doc](https://hendriks.pm/projecten/vertoon/))
+- 🧪 **Tactical Edge Deck** — Modular NixOS edge gateway on a handheld: ZeroTier, Zenoh, EdgeLinkd and Caddy in one profile. ([doc](https://hendriks.pm/projecten/spil-en-edge/))
+  - 🧪 **Base profile: ZeroTier, Zenoh, EdgeLinkd, Caddy**
+  - 💡 **Same base on the Flipper One** (requires: Base profile: ZeroTier, Zenoh, EdgeLinkd, Caddy)
+- 💡 **ptt-zenoh: push-to-talk over Zenoh** — Push-to-talk and presence over Zenoh, for teams where a central voice server is not wanted. ([doc](https://hendriks.pm/projecten/zenoh-architectuur/))
+  - ✅ **Phase 0: text channels and presence (control plane)**
+  - 💡 **Voice (Opus) over Zenoh** (requires: Phase 0: text channels and presence (control plane))
+  - 💡 **Bridge to Mumble in SkirmTAK** (requires: Voice (Opus) over Zenoh, Built-in Mumble server)
+- 💡 **veldsysteem board (Milk-V Duo S)** — Linux and an RTOS side by side on one small board, with a plug-in card for LoRa, HaLow and GNSS. See also the veldsysteem node under LoRa and mesh. ([doc](https://hendriks.pm/projecten/zenoh-architectuur/))
+  - ✅ **veld-proto: compact position, RPMsg, Zenoh keys**
+  - 💡 **M.2 plug-in card V1 with LoRa, HaLow, GNSS** (requires: veld-proto: compact position, RPMsg, Zenoh keys)
+  - 💡 **NuttX firmware next to Linux (AMP)** (requires: veld-proto: compact position, RPMsg, Zenoh keys)
 
 ## Adding a branch
 

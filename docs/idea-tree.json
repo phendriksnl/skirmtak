@@ -921,6 +921,150 @@
      ]
     }
    ]
+  },
+  {
+   "id": "side",
+   "titel": "Airsoft side projects",
+   "status": "test",
+   "tekst": "Projects around SkirmTAK from the same airsoft work: the team that started it, the field lab, a field distro, maps and hardware experiments. Code that proves itself can move into SkirmTAK.",
+   "kinderen": [
+    {
+     "id": "pewpatrol",
+     "titel": "PewPatrol: the team that started SkirmTAK",
+     "status": "klaar",
+     "doc": "https://pewpatrol.nl/en/",
+     "tekst": "Airsoft team from the Netherlands. Team site, fields and deployment; SkirmTAK was split off from this repo in December 2026."
+    },
+    {
+     "id": "veldlab",
+     "titel": "Veldlab: field lab, wiki and field book",
+     "status": "test",
+     "doc": "https://hendriks.pm/projecten/veldlab/",
+     "tekst": "3D field scans, field maps and GPS measuring, plus one source for a searchable wiki, a PDF field book and the shared idea tree. The field pages are shared with fields, not public."
+    },
+    {
+     "id": "veldmap-cs2",
+     "titel": "Real fields as a Counter-Strike 2 practice map",
+     "status": "onderzoek",
+     "tekst": "Turn the 3D scan of a field into a playable CS2 map to practise routes and corners before a game day. Blockout, buildings from AHN and textures baked from the scan exist; Hammer import is next.",
+     "vereist": [
+      "splat"
+     ]
+    },
+    {
+     "id": "airsoftos",
+     "titel": "AirsoftOS: NixOS for the field",
+     "status": "test",
+     "tekst": "A laptop from a USB stick (or a Pi) becomes the field server: SkirmTAK, a Wi-Fi hotspot for the phones, radio and mesh tools and offline maps, all without internet. First version; not yet tested on real hardware.",
+     "vereist": [
+      "static-binary"
+     ]
+    },
+    {
+     "id": "atak-research",
+     "titel": "ATAK research: old rugged phones and Meshtastic",
+     "status": "klaar",
+     "doc": "https://hendriks.pm/projecten/atak/",
+     "tekst": "Where it began: can ATAK and the Meshtastic plugin run on an old rugged phone? (No.) It grew into a team TAK server, a LoRa link for fields without 4G and a live dashboard, the roots of SkirmTAK."
+    },
+    {
+     "id": "meshbrug",
+     "titel": "meshbrug: Meshtastic node over BLE to MQTT",
+     "status": "klaar",
+     "doc": "https://hendriks.pm/projecten/meshtastic/",
+     "tekst": "Rust service that links a solar Meshtastic node over Bluetooth LE to MQTT and Home Assistant. Practice ground for the LoRa and MQTT parts of SkirmTAK."
+    },
+    {
+     "id": "vertoon-project",
+     "titel": "vertoon: narrowcasting for wallboards",
+     "status": "test",
+     "doc": "https://hendriks.pm/projecten/vertoon/",
+     "tekst": "Narrowcasting in Rust: browser editor, server and players for screens. Candidate for command post wallboards and scoreboards at the field."
+    },
+    {
+     "id": "ted",
+     "titel": "Tactical Edge Deck",
+     "status": "test",
+     "doc": "https://hendriks.pm/projecten/spil-en-edge/",
+     "tekst": "Modular NixOS edge gateway on a handheld: ZeroTier, Zenoh, EdgeLinkd and Caddy in one profile.",
+     "kinderen": [
+      {
+       "id": "ted-basis",
+       "titel": "Base profile: ZeroTier, Zenoh, EdgeLinkd, Caddy",
+       "status": "test"
+      },
+      {
+       "id": "ted-flipper",
+       "titel": "Same base on the Flipper One",
+       "status": "idee",
+       "vereist": [
+        "ted-basis"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "ptt",
+     "titel": "ptt-zenoh: push-to-talk over Zenoh",
+     "status": "idee",
+     "doc": "https://hendriks.pm/projecten/zenoh-architectuur/",
+     "tekst": "Push-to-talk and presence over Zenoh, for teams where a central voice server is not wanted.",
+     "kinderen": [
+      {
+       "id": "ptt-control",
+       "titel": "Phase 0: text channels and presence (control plane)",
+       "status": "klaar"
+      },
+      {
+       "id": "ptt-voice",
+       "titel": "Voice (Opus) over Zenoh",
+       "status": "idee",
+       "vereist": [
+        "ptt-control"
+       ]
+      },
+      {
+       "id": "ptt-mumble",
+       "titel": "Bridge to Mumble in SkirmTAK",
+       "status": "idee",
+       "vereist": [
+        "ptt-voice",
+        "mumble"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "vs",
+     "titel": "veldsysteem board (Milk-V Duo S)",
+     "status": "idee",
+     "doc": "https://hendriks.pm/projecten/zenoh-architectuur/",
+     "tekst": "Linux and an RTOS side by side on one small board, with a plug-in card for LoRa, HaLow and GNSS. See also the veldsysteem node under LoRa and mesh.",
+     "kinderen": [
+      {
+       "id": "vs-proto",
+       "titel": "veld-proto: compact position, RPMsg, Zenoh keys",
+       "status": "klaar"
+      },
+      {
+       "id": "vs-m2",
+       "titel": "M.2 plug-in card V1 with LoRa, HaLow, GNSS",
+       "status": "idee",
+       "vereist": [
+        "vs-proto"
+       ]
+      },
+      {
+       "id": "vs-nuttx",
+       "titel": "NuttX firmware next to Linux (AMP)",
+       "status": "idee",
+       "vereist": [
+        "vs-proto"
+       ]
+      }
+     ]
+    }
+   ]
   }
  ]
 }

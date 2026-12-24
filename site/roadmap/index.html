@@ -99,6 +99,7 @@
       <a class="item" href="#study">CoreMP135 demo field node<small>320×240 touchscreen menu</small></a>
       <a class="item" href="#study">Association root server (NABV)<small>fields, teams &amp; OIDC sign-up API</small></a>
       <a class="item" href="#study">Modernised ATAK-CIV client<small>long-term idea, Apache-2.0 source</small></a>
+      <a class="item" href="#side">Airsoft side projects<small>PewPatrol, Veldlab, AirsoftOS, CS2 field maps, edge deck and more</small></a>
     </div>
   </div>
 </section>
@@ -369,11 +370,30 @@
     Design and details (Dutch): <a href="https://meshtolk.barfu.nl">meshtolk.barfu.nl</a>.</p>
 </section>
 
+<section id="side">
+  <h2>Airsoft side projects <span class="stand s-test">around SkirmTAK</span></h2>
+  <div class="tekst">
+    <p>SkirmTAK grew out of one airsoft team, and a few other projects grow next to it. Some are experiments, some are
+      tools for one field or one team. What proves itself can move into SkirmTAK; everything is also in the
+      <a href="/roadmap/tree/#side"><b>idea tree</b></a> under <i>Airsoft side projects</i>.</p>
+  </div>
+  <div class="raster">
+    <div class="kaart"><h3>PewPatrol <span class="stand s-klaar">team</span></h3><p>The airsoft team from the Netherlands that started SkirmTAK. Team site, fields and how the team runs its own server. SkirmTAK was split off from the team repo in December 2026.</p><p class="klein"><a href="https://pewpatrol.nl/en/">pewpatrol.nl</a> · <a href="https://github.com/phendriksnl/pewpatrol">GitHub</a></p></div>
+    <div class="kaart"><h3>Veldlab <span class="stand s-test">field lab</span></h3><p>3D scans of fields, field maps from open data (PDOK aerial photos, AHN height), GPS measuring, a searchable wiki and a PDF field book, all from one source. The field pages are shared with the fields themselves, not public.</p><p class="klein"><a href="https://hendriks.pm/projecten/veldlab/">About Veldlab</a></p></div>
+    <div class="kaart"><h3>AirsoftOS <span class="stand s-test">first version</span></h3><p>NixOS for the field: a laptop from a USB stick, or a Pi, becomes the field server with SkirmTAK, a Wi-Fi hotspot for the phones, radio and mesh tools and offline maps. No internet needed. Not yet tested on real hardware.</p></div>
+    <div class="kaart"><h3>Real fields as a CS2 map <span class="stand s-idee">research</span></h3><p>Turn the 3D scan of a field into a Counter-Strike 2 practice map, to learn routes and corners before a game day. Terrain, cover, buildings from AHN and textures baked from the scan exist; the Hammer import is next.</p></div>
+    <div class="kaart"><h3>Tactical Edge Deck <span class="stand s-test">test</span></h3><p>A modular NixOS edge gateway on a handheld: ZeroTier, Zenoh, EdgeLinkd and Caddy in one profile, later the same base on the Flipper One.</p><p class="klein"><a href="https://hendriks.pm/projecten/spil-en-edge/">About the edge deck</a></p></div>
+    <div class="kaart"><h3>ptt-zenoh &amp; veldsysteem <span class="stand s-idee">idea</span></h3><p>Push-to-talk and presence over Zenoh with a bridge to Mumble, and a small Milk-V board running Linux and an RTOS side by side with a LoRa/HaLow/GNSS card.</p><p class="klein"><a href="https://hendriks.pm/projecten/zenoh-architectuur/">Zenoh architecture</a></p></div>
+    <div class="kaart"><h3>Where it began <span class="stand s-klaar">done</span></h3><p><b>ATAK research</b>: can ATAK and the Meshtastic plugin run on an old rugged phone? It grew into a team TAK server and live dashboard. <b>meshbrug</b> links a solar Meshtastic node to MQTT; <b>vertoon</b> is narrowcasting for wallboards. <a href="#meshtolk">meshtolk</a> has its own section above.</p><p class="klein"><a href="https://hendriks.pm/projecten/atak/">ATAK</a> · <a href="https://hendriks.pm/projecten/meshtastic/">meshbrug</a> · <a href="https://hendriks.pm/projecten/vertoon/">vertoon</a> · <a href="https://github.com/phendriksnl/edgelinkd/tree/skirmtak">EdgeLinkd fork</a></p></div>
+  </div>
+</section>
+
 <section id="tree">
   <h2>The idea tree <span class="stand s-klaar">new</span></h2>
   <div class="tekst">
     <p>This roadmap shows what we are building. The <a href="/roadmap/tree/"><b>idea tree</b></a> shows <i>everywhere we could go</i>:
-      twelve branches (core, web app, flows, events, voice, LoRa and mesh, field node, clients, drones, platform, AI, 3D fields),
+      thirteen branches (core, web app, flows, events, voice, LoRa and mesh, field node, clients, drones, platform, AI, 3D fields,
+      and the <a href="#side">airsoft side projects</a>),
       with <b>⑂ choice points</b> such as "phone or Rust gateway?", "SQLite or SurrealDB?" and "which hardware route for meshtolk?".
       Options we drop stay in the tree, parked with the reason, so nobody has to rediscover why.</p>
     <p>Every idea says what it <b>requires</b> and what it <b>enables</b>, and links the git branch where the work happened.
