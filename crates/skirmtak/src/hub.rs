@@ -62,6 +62,14 @@ pub struct Hub {
     posities: Mutex<HashMap<String, Eud>>,
 }
 
+/// Berichtklasse: `true` = blijvend (mag nooit stil wegvallen: chat, SOS en intrekking, verwijderen,
+/// leesbevestigingen, gerichte berichten); `false` = vervangbaar (positie, marker, status: alleen de
+/// nieuwste stand per uid telt). Gebruikt door de federatie-uitgang (`uitgang.rs`) en het opsparen.
+pub fn blijvend(e: &Event) -> bool {
+    let gericht = e.dests.iter().any(|d| !matches!(d, Dest::Mission(_)));
+    e.chat.is_some() || gericht || e.cot_type.starts_with("t-x-d-d") || e.cot_type.starts_with("b-t-f") || e.emergency.is_some()
+}
+
 pub fn shares(a: &[String], b: &[String]) -> bool {
     a.iter().any(|g| g == ALL) || b.iter().any(|g| g == ALL) || a.iter().any(|g| b.contains(g))
 }
@@ -283,7 +291,8 @@ impl Hub {
         {
             let clients = self.clients.read().unwrap();
             for c in clients.values() {
-                if Some(c.info.id) == env.from || c.info.transport == "meshcore" {
+                // meshcore heeft een eigen feed; de federatie leest de firehose via haar eigen `Uitgang`
+                if Some(c.info.id) == env.from || c.info.transport == "meshcore" || c.info.transport == "federatie" {
                     continue;
                 }
                 let deliver = if private {
@@ -403,16 +412,17 @@ impl Hub {
     }
 
     /// Laatste (niet verlopen) stand van alles, met groepen: voor de federatie bij (her)verbinden.
-    pub fn latest_all(&self) -> Vec<(Arc<str>, Vec<String>)> {
+    /// `(uid, xml, groepen)`, oudste eerst.
+    pub fn latest_all(&self) -> Vec<(String, Arc<str>, Vec<String>)> {
         let now = now();
         let latest = self.latest.read().unwrap();
-        let mut v: Vec<(String, Arc<str>, Vec<String>)> = latest
-            .values()
-            .filter(|l| l.stale.is_empty() || l.stale > now)
-            .map(|l| (l.notice.time.clone(), l.xml.clone(), l.groups.clone()))
+        let mut v: Vec<(String, String, Arc<str>, Vec<String>)> = latest
+            .iter()
+            .filter(|(_, l)| l.stale.is_empty() || l.stale > now)
+            .map(|(uid, l)| (l.notice.time.clone(), uid.clone(), l.xml.clone(), l.groups.clone()))
             .collect();
         v.sort_by(|a, b| a.0.cmp(&b.0));
-        v.into_iter().map(|(_, x, g)| (x, g)).collect()
+        v.into_iter().map(|(_, u, x, g)| (u, x, g)).collect()
     }
 
     /// Huidige stand (laatste bericht per uid, niet verlopen) voor wie `groups` heeft.

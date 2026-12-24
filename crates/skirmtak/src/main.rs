@@ -33,6 +33,7 @@ mod gpsd;
 mod metrics;
 mod profiel;
 mod redqueen;
+mod uitgang;
 mod scripts;
 mod sos;
 mod mavlink;

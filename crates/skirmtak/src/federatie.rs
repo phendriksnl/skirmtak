@@ -12,6 +12,7 @@
 
 use crate::cot::Event;
 use crate::hub::Envelope;
+use crate::uitgang::Uitgang;
 use crate::web::{err, Auth};
 use crate::App;
 use axum::extract::ws::{Message as AxMsg, WebSocket, WebSocketUpgrade};
@@ -115,18 +116,13 @@ pub struct Wachtrij {
     pub max: usize,
 }
 
-fn bewaren(e: &Event) -> bool {
-    let privé = e.dests.iter().any(|d| !matches!(d, crate::cot::Dest::Mission(_)));
-    e.chat.is_some() || privé || e.cot_type.starts_with("t-x-d-d") || e.cot_type.starts_with("b-t-f") || e.emergency.is_some()
-}
-
 fn spawn_opsparen(app: Arc<App>, w: Arc<Wachtrij>) {
     let mut fire = app.hub.subscribe();
     tokio::spawn(async move {
         loop {
             match fire.recv().await {
                 Ok(env) => {
-                    if w.verbonden.load(Ordering::Relaxed) || env.event.is_ping() || !bewaren(&env.event) {
+                    if w.verbonden.load(Ordering::Relaxed) || env.event.is_ping() || !crate::hub::blijvend(&env.event) {
                         continue;
                     }
                     let mut r = w.rij.lock().unwrap();
@@ -135,11 +131,39 @@ fn spawn_opsparen(app: Arc<App>, w: Arc<Wachtrij>) {
                         r.pop_front();
                     }
                 }
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(k)) => {
+                    // alleen relevant als de verbinding weg is: dan zijn dit gemiste blijvende berichten
+                    if !w.verbonden.load(Ordering::Relaxed) {
+                        crate::metrics::lagged("federatie_opsparen", k);
+                    }
+                }
                 Err(_) => return,
             }
         }
     });
+}
+
+/// Zoveel blijvende berichten (chat, SOS, verwijderen) mogen klaarstaan voor één koppeling. Loopt de rij vol
+/// (WAN te traag), dan wordt de koppeling verbroken en op de veldserver opgespaard tot hij terug is.
+const FED_BLIJVEND_MAX: usize = 10_000;
+
+/// Firehose-bericht in de uitgang van een koppeling. `Err` = blijvende rij vol.
+fn naar_uitgang(u: &mut Uitgang<Bericht>, env: &Envelope) -> Result<(), Bericht> {
+    let b = Bericht::Cot { xml: env.xml.to_string(), groepen: env.groups.clone(), afzender: env.sender.clone() };
+    if crate::hub::blijvend(&env.event) {
+        let vergeet: &[String] = if env.event.cot_type == "t-x-d-d" { &env.event.links } else { &[] };
+        u.blijvend(b, vergeet)
+    } else {
+        u.vervangbaar(env.event.uid.clone(), b);
+        Ok(())
+    }
+}
+
+/// Laatste stand van alles opnieuw klaarzetten (bij verbinden en na een achterstand op de firehose).
+fn laatste_stand(app: &App, u: &mut Uitgang<Bericht>) {
+    for (uid, xml, groepen) in app.hub.latest_all() {
+        u.vervangbaar(uid, Bericht::Cot { xml: xml.to_string(), groepen, afzender: None });
+    }
 }
 
 // ---------------- de koppeling zelf (beide kanten) ----------------
@@ -244,6 +268,9 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
     let stuur = |b: &Bericht| serde_json::to_string(b).map(Frame::Tekst).ok();
     let mut fire = app.hub.subscribe();
     let mut uit = 0u64;
+    // Alles wat naar de ander gaat, loopt via deze uitgang: een trage WAN houdt de lus niet meer op
+    // (inkomende berichten, pings en afmelden blijven werken) en posities worden samengevoegd.
+    let mut uitgang: Uitgang<Bericht> = Uitgang::new(FED_BLIJVEND_MAX.max(wachtrij.as_ref().map_or(0, |w| w.max)));
     // eerst het opgespaarde, dan de laatste stand
     if let Some(w) = &wachtrij {
         let rij: Vec<Bericht> = w.rij.lock().unwrap().drain(..).collect();
@@ -252,18 +279,12 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
             tracing::info!("federation: {} queued messages to {naam}", rij.len());
         }
         for b in rij {
-            if let Some(f) = stuur(&b) {
-                let _ = tx.send(f).await;
-                uit += 1;
-            }
+            let _ = uitgang.blijvend(b, &[]);
         }
     }
-    for (xml, groepen) in app.hub.latest_all() {
-        if let Some(f) = stuur(&Bericht::Cot { xml: xml.to_string(), groepen, afzender: None }) {
-            let _ = tx.send(f).await;
-            uit += 1;
-        }
-    }
+    laatste_stand(&app, &mut uitgang);
+    let mut reden = "connection closed";
+    let mut overloop: Option<Bericht> = None;
     // spraak (Mumble): veld stuurt kanalen en alle spraak; centraal spiegelt en stuurt spraak uit de spiegels terug
     let mumble = app.mumble.clone();
     let mut stem_rx = mumble.as_ref().map(|m| m.stemmen());
@@ -281,7 +302,9 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
     };
     if rol == "centraal" {
         if let Some(f) = stuur_kanalen(&mut vorige_kanalen) {
-            let _ = tx.send(f).await;
+            if tx.try_send(f).is_err() {
+                vorige_kanalen.clear(); // volgende tik opnieuw
+            }
         }
     }
     // video: veld meldt streams; centraal biedt ze aan als "veld-<naam>/<stream>" via een tunnel naar het veld
@@ -299,20 +322,32 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
     let (mut cot_in, mut teller) = (0u64, Instant::now());
     loop {
         tokio::select! {
-            k = hub_rx.recv() => if k.is_none() { tracing::info!("federation: {naam} disconnected by the admin"); break },
+            k = hub_rx.recv() => if k.is_none() { reden = "removed from the hub (kicked)"; break },
             e = fire.recv() => match e {
                 Ok(env) => {
                     if env.from == Some(id) || env.event.is_ping() {
                         continue;
                     }
-                    let b = Bericht::Cot { xml: env.xml.to_string(), groepen: env.groups.clone(), afzender: env.sender.clone() };
-                    if let Some(f) = stuur(&b) {
-                        if tx.send(f).await.is_err() { break }
-                        uit += 1;
+                    if let Err(b) = naar_uitgang(&mut uitgang, &env) {
+                        overloop = Some(b);
+                        reden = "outgoing queue full (link too slow)";
+                        break;
                     }
                 }
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => tracing::warn!("federation: {naam}: skipped {n} messages (too slow)"),
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                    // de lus zelf liep achter: blijvende berichten kunnen weg zijn, de stand zetten we opnieuw klaar
+                    crate::metrics::lagged("federatie", n);
+                    tracing::warn!("federation: {naam}: missed {n} messages on the internal bus; resending latest state");
+                    laatste_stand(&app, &mut uitgang);
+                }
                 Err(_) => break,
+            },
+            plek = tx.reserve(), if !uitgang.leeg() => {
+                let Ok(plek) = plek else { break };
+                if let Some(f) = uitgang.volgende().as_ref().and_then(stuur) {
+                    plek.send(f);
+                    uit += 1;
+                }
             },
             f = rx.recv() => {
                 let Some(f) = f else { break };
@@ -371,7 +406,7 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
                                 Ok(s) => { tunnels.insert(id, tunnel_start(id, s, tx.clone(), dicht_tx.clone())); }
                                 Err(e) => {
                                     tracing::warn!("federation: tunnel to {rtsp}: {e}");
-                                    if let Ok(t) = serde_json::to_string(&Bericht::TunnelDicht { id }) { let _ = tx.send(Frame::Tekst(t)).await; }
+                                    let _ = uitgang.blijvend(Bericht::TunnelDicht { id }, &[]);
                                 }
                             }
                         }
@@ -438,10 +473,11 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
             _ = video_tik.tick(), if rol == "centraal" && app.cfg.video.enabled => {
                 let a = app.clone();
                 if let Ok(Ok(paden)) = tokio::task::spawn_blocking(move || crate::video::lokale_paden(&a)).await {
-                    if let Ok(b) = serde_json::to_string(&Bericht::Streams { token: crate::video::token(&app), paden }) {
-                        if b != vorige_streams {
-                            vorige_streams = b.clone();
-                            let _ = tx.send(Frame::Tekst(b)).await;
+                    let b = Bericht::Streams { token: crate::video::token(&app), paden };
+                    if let Ok(t) = serde_json::to_string(&b) {
+                        if t != vorige_streams {
+                            vorige_streams = t;
+                            let _ = uitgang.blijvend(b, &[]);
                         }
                     }
                 }
@@ -450,22 +486,22 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
                 let id = volgende_tunnel;
                 volgende_tunnel += 1;
                 tunnels.insert(id, tunnel_start(id, s, tx.clone(), dicht_tx.clone()));
-                if let Ok(t) = serde_json::to_string(&Bericht::TunnelOpen { id }) {
-                    let _ = tx.send(Frame::Tekst(t)).await;
-                }
+                let _ = uitgang.blijvend(Bericht::TunnelOpen { id }, &[]);
             },
             d = dicht_rx.recv() => if let Some(d) = d { tunnels.remove(&d); },
             _ = tik.tick() => {
                 if rol == "centraal" {
                     if let Some(f) = stuur_kanalen(&mut vorige_kanalen) {
-                        let _ = tx.send(f).await;
+                        if tx.try_send(f).is_err() {
+                            vorige_kanalen.clear(); // vol: volgende tik opnieuw
+                        }
                     }
                 }
                 if laatst_in.elapsed() > Duration::from_secs(70) {
-                    tracing::warn!("federation: {naam} stopped responding");
+                    reden = "stopped responding";
                     break;
                 }
-                let _ = tx.send(Frame::Ping).await;
+                let _ = tx.try_send(Frame::Ping); // vol: er gaat al verkeer, ping is dan overbodig
             }
         }
         if teller.elapsed() > Duration::from_secs(2) {
@@ -476,8 +512,24 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
             });
         }
     }
+    let nog = uitgang.len() + overloop.is_some() as usize;
     if let Some(w) = &wachtrij {
         w.verbonden.store(false, Ordering::Relaxed);
+        // wat nog niet verstuurd was, vooraan in de opspaarrij (ouder dan alles wat nu nog binnenkomt)
+        let mut rest = uitgang.neem_blijvend();
+        rest.extend(overloop.take());
+        rest.retain(|b| matches!(b, Bericht::Cot { .. }));
+        if !rest.is_empty() {
+            let mut r = w.rij.lock().unwrap();
+            for b in rest.into_iter().rev() {
+                r.push_front(b);
+            }
+            while r.len() > w.max {
+                r.pop_front();
+            }
+        }
+    } else if !uitgang.leeg() || overloop.is_some() {
+        crate::metrics::lagged("federatie_niet_verstuurd", uitgang.neem_blijvend().len() as u64 + overloop.is_some() as u64);
     }
     if let Some(m) = &mumble {
         m.spiegel_weg(&naam);
@@ -495,7 +547,7 @@ pub async fn koppel(app: Arc<App>, naam: String, rol: &'static str, mut rx: mpsc
         s.cot_in = cot_in;
         s.cot_uit = uit;
     });
-    tracing::info!("federation: connection to {naam} lost ({cot_in} in, {uit} out)");
+    tracing::info!("federation: connection to {naam} lost: {reden} ({cot_in} in, {uit} out, {} positions merged, {} still queued)", uitgang.vervangen, nog);
 }
 
 // ---------------- centrale kant: veldservers accepteren ----------------
@@ -838,5 +890,65 @@ mod tests {
         assert_eq!(lees_stem(&[2, 0]), None);
         let mut g = Gezien { set: HashSet::new(), rij: VecDeque::new() };
         assert!(g.nieuw("a") && !g.nieuw("a") && g.nieuw("b"));
+    }
+
+    fn test_app(naam: &str) -> Arc<App> {
+        let dir = std::env::temp_dir().join(format!("skirmtak-fed-{naam}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut cfg = skirmtak_api::Config::default();
+        cfg.data_dir = dir.clone();
+        cfg.mumble.enabled = false;
+        crate::make_app(cfg, dir.join("skirmtak.toml"), crate::db::Db::memory(), false).unwrap()
+    }
+
+    fn cot(uid: &str, lat: f64, chat: Option<&str>) -> String {
+        match chat {
+            None => format!(r#"<event version="2.0" uid="{uid}" type="a-f-G-U-C" how="m-g" time="2026-01-01T00:00:00Z" start="2026-01-01T00:00:00Z" stale="2099-01-01T00:00:00Z"><point lat="{lat}" lon="5" hae="0" ce="0" le="0"/><detail><contact callsign="{uid}"/><__group name="Blauw" role="Team Member"/></detail></event>"#),
+            Some(t) => format!(r#"<event version="2.0" uid="GeoChat.{uid}.All.{t}" type="b-t-f" how="h-g-i-g-o" time="2026-01-01T00:00:00Z" start="2026-01-01T00:00:00Z" stale="2099-01-01T00:00:00Z"><point lat="0" lon="0" hae="0" ce="0" le="0"/><detail><__chat chatroom="All Chat Rooms" id="All Chat Rooms" senderCallsign="{uid}"/><remarks>{t}</remarks></detail></event>"#),
+        }
+    }
+
+    fn publiceer(app: &App, xml: String) {
+        let event = Event::parse(&xml).unwrap();
+        app.hub.publish(Envelope { from: None, sender: None, groups: vec!["*".into()], event, xml: xml.into() });
+    }
+
+    /// Trage WAN: de uitgaande rij zit vol. De koppeling blijft inkomend werken, voegt posities samen en
+    /// verliest geen chat; na herstel komt de laatste positie en elke chat aan.
+    #[tokio::test]
+    async fn trage_wan_houdt_de_lus_niet_op() {
+        let app = test_app("wan");
+        let (tx_in, rx_in) = mpsc::channel::<Frame>(16);
+        let (tx_uit, mut rx_uit) = mpsc::channel::<Frame>(4);
+        let k = tokio::spawn(koppel(app.clone(), "veld1".into(), "veld", rx_in, tx_uit, None));
+        let wacht = || tokio::time::sleep(Duration::from_millis(20));
+        wacht().await;
+        for i in 0..200 {
+            publiceer(&app, cot("A", 52.0 + i as f64 * 1e-4, None));
+            if i % 20 == 0 {
+                publiceer(&app, cot("A", 0.0, Some(&format!("chat{i}"))));
+            }
+            tokio::task::yield_now().await;
+        }
+        // inkomend blijft werken terwijl er niets uit kan
+        let b = serde_json::to_string(&Bericht::Cot { xml: cot("Z", 53.0, None), groepen: vec!["*".into()], afzender: None }).unwrap();
+        tx_in.send(Frame::Tekst(b)).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while !app.hub.snapshot(&["*".into()]).iter().any(|c| c.uid == "Z") { wacht().await }
+        }).await.expect("inkomend bericht verwerkt ondanks volle uitgaande rij");
+        // WAN herstelt: alles leeglezen
+        let mut chats = vec![];
+        let (mut posities, mut laatste_a) = (0, String::new());
+        while let Ok(Some(f)) = tokio::time::timeout(Duration::from_millis(300), rx_uit.recv()).await {
+            let Frame::Tekst(t) = f else { continue };
+            if let Ok(Bericht::Cot { xml, .. }) = serde_json::from_str::<Bericht>(&t) {
+                let e = Event::parse(&xml).unwrap();
+                if e.chat.is_some() { chats.push(e.remarks) } else if e.uid == "A" { posities += 1; laatste_a = xml }
+            }
+        }
+        assert_eq!(chats, (0..200).step_by(20).map(|i| format!("chat{i}")).collect::<Vec<_>>(), "alle chats, op volgorde");
+        assert!(laatste_a.contains(&format!(r#"lat="{}""#, 52.0 + 199.0 * 1e-4)), "laatste positie van A komt aan");
+        assert!(posities < 200, "posities samengevoegd ({posities})");
+        k.abort();
     }
 }
