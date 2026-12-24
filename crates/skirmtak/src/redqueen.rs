@@ -214,6 +214,7 @@ fn endpoint(c: &Config) -> Option<(&'static str, String, String)> {
     let url = match c.provider.as_deref()? {
         "openai" => "https://api.openai.com/v1/chat/completions",
         "gemini" => "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        "openrouter" => "https://openrouter.ai/api/v1/chat/completions",
         _ => return None,
     };
     Some((
@@ -228,15 +229,17 @@ fn ask(url: &str, model: &str, key: &str, question: &str) -> Option<String> {
         {"role":"system","content":"Antwoord kort in het Nederlands. Je hebt geen toegang tot GPS, veldgegevens of acties."},
         {"role":"user","content":question}
     ]});
-    let response = ureq::AgentBuilder::new()
+    let mut req = ureq::AgentBuilder::new()
         .redirects(0)
         .timeout(Duration::from_secs(25))
         .build()
         .post(url)
         .set("Authorization", &format!("Bearer {key}"))
-        .set("Content-Type", "application/json")
-        .send_string(&body.to_string())
-        .ok()?;
+        .set("Content-Type", "application/json");
+    if url.starts_with("https://openrouter.ai/") {
+        req = req.set("X-Title", "SkirmTAK RedQueen");
+    }
+    let response = req.send_string(&body.to_string()).ok()?;
     let value: serde_json::Value = serde_json::from_reader(response.into_reader().take(131072)).ok()?;
     value["choices"][0]["message"]["content"]
         .as_str()
@@ -264,6 +267,32 @@ mod tests {
         assert!(Session::new(&dir, "tls", Some("other")).config.is_none());
         assert!(Session::new(&dir, "tcp", Some("test")).config.is_none());
         std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn providers() {
+        let cfg = |p: &str, m: &str, k: &str| Config {
+            users: vec![],
+            provider: Some(p.into()),
+            model: Some(m.into()),
+            api_key: Some(k.into()),
+            bloodbounds_hash: None,
+            ballsandarrows_hash: None,
+        };
+        assert_eq!(
+            endpoint(&cfg("openrouter", "google/gemini-3.8-flash", "k")).map(|(u, m, _)| (u, m)),
+            Some(("https://openrouter.ai/api/v1/chat/completions", "google/gemini-3.8-flash".into()))
+        );
+        assert_eq!(
+            endpoint(&cfg("gemini", "g", "k")).map(|(u, _, _)| u),
+            Some("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")
+        );
+        assert_eq!(
+            endpoint(&cfg("openai", "o", "k")).map(|(u, _, _)| u),
+            Some("https://api.openai.com/v1/chat/completions")
+        );
+        assert!(endpoint(&cfg("unknown", "m", "k")).is_none());
+        assert!(endpoint(&cfg("openrouter", "", "k")).is_none());
+        assert!(endpoint(&cfg("openrouter", "m", "")).is_none());
     }
     #[test]
     fn local_commands() {
