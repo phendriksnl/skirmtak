@@ -1,7 +1,8 @@
 //! Optionele pure-Rust P2P QUIC + NAT-traversal & pub/sub (`--features iroh`, Apache-2.0).
 //!
 //! Zonder `--features iroh` blijft de standaard SkirmTAK-binary compact en meldt `GET /api/iroh`
-//! netjes `{ "enabled": false }`.
+//! netjes `{ "enabled": false }`. Met de feature start het endpoint alleen als `[iroh] enabled = true`, op het
+//! UDP-adres `[iroh] listen` (vaste poort, zodat hij door te sturen is) en eventueel met `extern_adres` als publiek adres.
 
 use crate::web::Admin;
 use crate::App;
@@ -65,24 +66,32 @@ pub mod imp {
         Ok(key)
     }
 
-    pub async fn start_endpoint(data_dir: &Path) -> anyhow::Result<(iroh::Endpoint, Gossip, String)> {
+    pub async fn start_endpoint(data_dir: &Path, cfg: &skirmtak_api::Iroh) -> anyhow::Result<(iroh::Endpoint, Gossip, String)> {
         let key = load_or_create_key(data_dir)?;
         let node_id = key.public().to_string();
-        let endpoint = iroh::Endpoint::builder(iroh::endpoint::presets::N0)
-            .secret_key(key)
-            .bind()
-            .await?;
+        let mut b = iroh::Endpoint::builder(iroh::endpoint::presets::N0).secret_key(key);
+        let listen = cfg.listen.trim();
+        if !listen.is_empty() {
+            let v4: std::net::SocketAddr = listen.parse().map_err(|e| anyhow::anyhow!("[iroh] listen {listen:?}: {e}"))?;
+            let v6 = std::net::SocketAddr::new(std::net::Ipv6Addr::UNSPECIFIED.into(), v4.port());
+            b = b.clear_ip_transports().bind_addr(v4)?.bind_addr(v6)?;
+        }
+        let ext = cfg.extern_adres.trim();
+        if !ext.is_empty() {
+            b = b.external_addr(ext.parse().map_err(|e| anyhow::anyhow!("[iroh] extern_adres {ext:?}: {e}"))?);
+        }
+        let endpoint = b.bind().await?;
         let gossip = Gossip::builder().spawn(endpoint.clone());
         let _alpn = GOSSIP_ALPN;
         let _topic = topic_id("events");
         Ok((endpoint, gossip, node_id))
     }
 
-    pub fn spawn(data_dir: std::path::PathBuf, mut shutdown: tokio::sync::watch::Receiver<bool>) {
+    pub fn spawn(data_dir: std::path::PathBuf, cfg: skirmtak_api::Iroh, mut shutdown: tokio::sync::watch::Receiver<bool>) {
         tokio::spawn(async move {
-            match start_endpoint(&data_dir).await {
+            match start_endpoint(&data_dir, &cfg).await {
                 Ok((ep, _gossip, node_id)) => {
-                    tracing::info!("iroh P2P + gossip active as node {node_id}");
+                    tracing::info!("iroh P2P + gossip active as node {node_id} (UDP {:?})", ep.bound_sockets());
                     let _ = shutdown.changed().await;
                     tracing::info!("iroh: shutting down cleanly");
                     ep.close().await;
@@ -93,23 +102,31 @@ pub mod imp {
     }
 }
 
-pub fn spawn_if_enabled(data_dir: std::path::PathBuf, shutdown: tokio::sync::watch::Receiver<bool>) {
+pub fn spawn_if_enabled(data_dir: std::path::PathBuf, cfg: &skirmtak_api::Iroh, shutdown: tokio::sync::watch::Receiver<bool>) {
     #[cfg(feature = "iroh")]
-    imp::spawn(data_dir, shutdown);
+    if cfg.enabled {
+        imp::spawn(data_dir, cfg.clone(), shutdown);
+    }
     #[cfg(not(feature = "iroh"))]
-    let _ = (data_dir, shutdown);
+    {
+        if cfg.enabled {
+            tracing::warn!("iroh: [iroh] enabled = true, maar deze binary is gebouwd zonder --features iroh");
+        }
+        let _ = (data_dir, shutdown);
+    }
 }
 
 async fn status(State(app): State<Arc<App>>, _admin: Admin) -> Json<IrohStatus> {
     let default_topic = hex::encode(topic_bytes("events"));
     #[cfg(feature = "iroh")]
     {
-        let node_id = imp::load_or_create_key(&app.cfg.data_dir).ok().map(|k| k.public().to_string());
+        let aan = app.cfg.iroh.enabled;
+        let node_id = if aan { imp::load_or_create_key(&app.cfg.data_dir).ok().map(|k| k.public().to_string()) } else { None };
         Json(IrohStatus {
-            enabled: true,
+            enabled: aan,
             node_id,
             alpn: "skirmtak/gossip/1",
-            gossip: true,
+            gossip: aan,
             default_topic,
         })
     }
