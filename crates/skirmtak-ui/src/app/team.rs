@@ -3,7 +3,7 @@
 use super::{rood, App, Tab};
 use crate::i18n::{t, tf};
 use egui::{Color32, RichText};
-use skirmtak_api::{Skirm, AANMELDING, BESCHIKBAAR};
+use skirmtak_api::{slimme_datum, slimme_tijd, Skirm, VeldRegels, AANMELDING, BESCHIKBAAR};
 use serde_json::json;
 use std::collections::BTreeSet;
 
@@ -26,6 +26,8 @@ pub struct TeamUi {
     pub rijden: Option<(i64, u32, String)>,
     pub nieuw: Nieuw,
     pub ververst: f64,
+    /// Venster "afwijkende veldregels": (locatie, max BB, max joule, tekst) als tekst.
+    pub regels: Option<[String; 4]>,
 }
 
 #[derive(Default)]
@@ -39,6 +41,10 @@ pub struct Nieuw {
     pub prijs: String,
     pub url: String,
     pub notitie: String,
+    /// Afwijkende veldregels: max BB-gewicht (g), max joule, tekst.
+    pub max_bb: String,
+    pub max_joule: String,
+    pub regels: String,
 }
 
 const DAGEN: [&str; 7] = ["ma", "di", "wo", "do", "vr", "za", "zo"];
@@ -99,6 +105,9 @@ fn bericht_prikker(team: &skirmtak_api::TeamOverzicht, link: &str) -> String {
 fn bericht_skirm(s: &Skirm, link: &str) -> String {
     let gaan = s.stemmen.iter().filter(|x| x.aanmelding.as_deref() == Some("ja")).count();
     let mut t = tf("✅ *Skirm bevestigd*: {}\n📅 {}\n📍 {}\n", &[&s.titel, &wanneer(s), &s.locatie]);
+    if let Some(r) = s.regels.as_ref().filter(|r| r.afwijkend()) {
+        t += &tf("⚠ *Afwijkende veldregels*: {}\n", &[&r.samenvatting(skirmtak_api::i18n::engels())]);
+    }
     if s.prijs.is_some() {
         t += &format!("💶 {}\n", prijs(s));
     }
@@ -116,6 +125,26 @@ fn plekken_tekst(p: &str) -> String {
         Some(n) => tf("{} vrij", &[&n]),
         None => p.to_string(),
     }
+}
+
+/// Getal met komma of punt ("0,25"); leeg = `None`.
+fn getal(s: &str) -> Option<f64> {
+    s.trim().replace(',', ".").parse().ok()
+}
+
+/// Vandaag als (jaar, maand, dag) voor de slimme datuminvoer.
+fn vandaag() -> (i32, u32, u32) {
+    use chrono::Datelike;
+    let d = chrono::Local::now().date_naive();
+    (d.year(), d.month(), d.day())
+}
+
+/// Datum voluit, bijv. "za 1 januari 2027".
+fn datum_voluit(d: &str) -> Option<String> {
+    let w = weekdag(d)?;
+    let m: usize = d.get(5..7)?.parse().ok()?;
+    let dg: u32 = d.get(8..10)?.parse().ok()?;
+    Some(format!("{} {dg} {} {}", t(DAGEN[w]), t(MAANDEN.get(m.checked_sub(1)?)?), d.get(0..4)?))
 }
 
 fn icoon_beschikbaar(k: Option<&str>) -> &'static str {
@@ -164,6 +193,12 @@ impl App {
                 if ui.small_button(format!("{} iCal (.ics)", egui_phosphor::regular::DOWNLOAD_SIMPLE)).on_hover_text(t("Download alle bevestigde skirms voor Google/Apple/Nextcloud Agenda")).clicked() {
                     ui.ctx().open_url(egui::OpenUrl::new_tab(format!("{}/api/team/skirms.ics", self.net.basis)));
                 }
+                let webcal = format!("{}/api/team/skirms.ics", self.net.basis).replacen("https://", "webcal://", 1).replacen("http://", "webcal://", 1);
+                if ui.small_button(format!("{} {}", egui_phosphor::regular::CALENDAR_PLUS, t("abonneren"))).on_hover_text(t("Abonneer je telefoonagenda op de teamagenda: nieuwe en afgelaste skirms komen er vanzelf in (iPhone: direct; Android: plak de link in Google Agenda → Via URL toevoegen).")).clicked() {
+                    ui.ctx().copy_text(webcal.clone());
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(webcal));
+                    self.melden(t("agendalink gekopieerd"), false, ui.ctx());
+                }
             });
         });
         ui.separator();
@@ -178,6 +213,8 @@ impl App {
             Weergave::Agenda => self.agenda(ui, &team, kijker),
             Weergave::Nieuw => self.eigen_datum(ui, &team, kijker),
         });
+        let ctx = ui.ctx().clone();
+        self.regels_venster(&ctx);
     }
 
     fn stem(&self, id: i64, body: serde_json::Value, wat: &str) {
@@ -188,7 +225,69 @@ impl App {
         self.actie("POST", &format!("/api/team/skirms/{id}/status"), Some(json!({"status": status, "melden": melden})), wat, Some(Tab::Team));
     }
 
-    fn kop(&self, ui: &mut egui::Ui, s: &Skirm) {
+    /// Waarschuwing bij afwijkende veldregels (BB-gewicht, joule) en een knop om ze in te vullen.
+    fn regels_badge(&mut self, ui: &mut egui::Ui, s: &Skirm, kijker: bool) {
+        let p = crate::stijl::Palet::van(ui);
+        match &s.regels {
+            Some(r) if r.afwijkend() => {
+                let tekst = format!("⚠ {}", r.samenvatting(skirmtak_api::i18n::engels()));
+                let b = crate::stijl::badge(ui, &tekst, Color32::WHITE, p.rood).on_hover_text(t("Dit veld wijkt af van de gewone NAB-regels. Controleer je replica en BB's voor vertrek. Klik om aan te passen."));
+                if !kijker && ui.interact(b.rect, ui.scope_id().with(("regels", s.id)), egui::Sense::click()).clicked() {
+                    self.team_ui.regels = Some([s.locatie.clone(), r.max_bb.map(|x| x.to_string().replace('.', ",")).unwrap_or_default(), r.max_joule.map(|x| x.to_string().replace('.', ",")).unwrap_or_default(), r.tekst.clone()]);
+                }
+            }
+            _ => {
+                if !kijker && ui.small_button(t("⚠ regels")).on_hover_text(t("Wijkt dit veld af van de NAB-regels (bijv. max 0,25 g BB's of minder joule)? Vul het in, dan ziet iedereen een waarschuwing.")).clicked() {
+                    self.team_ui.regels = Some([s.locatie.clone(), String::new(), String::new(), String::new()]);
+                }
+            }
+        }
+    }
+
+    /// Venster om de afwijkende regels van een veld in te vullen.
+    fn regels_venster(&mut self, ctx: &egui::Context) {
+        let Some(r) = &mut self.team_ui.regels else { return };
+        let (mut opslaan, mut sluit) = (false, false);
+        let modal = egui::Modal::new(egui::Id::unique("veldregels")).show(ctx, |ui| {
+            ui.set_max_width(380.0);
+            ui.heading(tf("⚠ Veldregels: {}", &[&skirmtak_api::korte_locatie(&r[0])]));
+            ui.label(RichText::new(t("Alleen invullen wat afwijkt van de gewone NAB-regels. Geldt voor elke skirm op dit veld.")).small().weak());
+            egui::Grid::new("regels-grid").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                ui.label(t("Max BB-gewicht"));
+                ui.horizontal(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut r[1]).hint_text("0,25").desired_width(60.0));
+                    ui.label("g");
+                });
+                ui.end_row();
+                ui.label(t("Max energie"));
+                ui.horizontal(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut r[2]).hint_text("1,2").desired_width(60.0));
+                    ui.label("J");
+                });
+                ui.end_row();
+                ui.label(t("Overig"));
+                ui.add(egui::TextEdit::singleline(&mut r[3]).hint_text(t("bijv. alleen bio-BB's, geen full-auto binnen")).desired_width(240.0));
+                ui.end_row();
+            });
+            let fout = (!r[1].trim().is_empty() && getal(&r[1]).is_none()) || (!r[2].trim().is_empty() && getal(&r[2]).is_none());
+            if fout {
+                ui.label(RichText::new(t("Vul een getal in, bijv. 0,25.")).color(rood()));
+            }
+            ui.horizontal(|ui| {
+                opslaan = ui.add_enabled(!fout, egui::Button::new(t("💾 opslaan"))).clicked();
+                sluit = ui.button(t("annuleren")).clicked();
+            });
+        });
+        if opslaan {
+            let body = json!({"locatie": r[0], "max_bb": getal(&r[1]), "max_joule": getal(&r[2]), "tekst": r[3].trim()});
+            self.team_ui.regels = None;
+            self.actie("POST", "/api/team/regels", Some(body), t("veldregels opgeslagen"), Some(Tab::Team));
+        } else if sluit || modal.should_close() {
+            self.team_ui.regels = None;
+        }
+    }
+
+    fn kop(&mut self, ui: &mut egui::Ui, s: &Skirm, kijker: bool) {
         let p = crate::stijl::Palet::van(ui);
         ui.horizontal_wrapped(|ui| {
             crate::stijl::badge(ui, &wanneer(s), crate::stijl::leesbaar_op(p.accent), p.accent);
@@ -201,6 +300,7 @@ impl App {
                 let vol = pl == "vol";
                 crate::stijl::badge(ui, &plekken_tekst(pl), if vol { Color32::WHITE } else { crate::stijl::leesbaar_op(p.groen) }, if vol { p.rood } else { p.groen });
             }
+            self.regels_badge(ui, s, kijker);
         });
         if !s.notitie.is_empty() {
             ui.label(RichText::new(&s.notitie).small().italics().color(p.zacht));
@@ -227,7 +327,7 @@ impl App {
                 if s.status == "afgelast" {
                     crate::stijl::badge(ui, t("AFGELAST"), Color32::WHITE, p.rood);
                 }
-                self.kop(ui, s);
+                self.kop(ui, s, kijker);
                 if s.status == "bevestigd" {
                     self.deelbalk(ui, team, Some(s));
                 }
@@ -251,6 +351,9 @@ impl App {
                     }
                     if let (Some(lat), Some(lon)) = (s.lat, s.lon) {
                         ui.hyperlink_to(t("🧭 route"), format!("https://www.google.com/maps/dir/?api=1&destination={lat:.5},{lon:.5}"));
+                    }
+                    if s.status == "bevestigd" && ui.small_button(t("📅 in mijn agenda")).on_hover_text(t("Opent een .ics-bestand: op je telefoon zet je de skirm zo in je agenda")).clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(format!("{}/api/team/skirms/{}/ics", self.net.basis, s.id)));
                     }
                 });
                 // wie gaan
@@ -422,6 +525,7 @@ impl App {
                         if let Some(p) = &s.plekken {
                             ui.label(RichText::new(plekken_tekst(p)).small().color(if p == "vol" { rood() } else { Color32::GRAY }));
                         }
+                        self.regels_badge(ui, s, kijker);
                     });
                 });
                 for l in &team.leden {
@@ -523,7 +627,12 @@ impl App {
                 }
                 ui.label(RichText::new(wanneer(s)).strong());
                 ui.label(kort(s));
-                ui.label(&s.titel);
+                ui.horizontal(|ui| {
+                    ui.label(&s.titel);
+                    if s.regels.as_ref().is_some_and(VeldRegels::afwijkend) {
+                        self.regels_badge(ui, s, kijker);
+                    }
+                });
                 ui.label(prijs(s));
                 ui.label(RichText::new(plekken_tekst(s.plekken.as_deref().unwrap_or_default())).small().color(if s.plekken.as_deref() == Some("vol") { rood() } else { Color32::GRAY }));
                 ui.horizontal(|ui| {
@@ -569,14 +678,33 @@ impl App {
             ui.add(egui::TextEdit::singleline(&mut n.titel).hint_text(t("bijv. Teamtraining CQB")).desired_width(280.0));
             ui.end_row();
             ui.label(t("Datum"));
-            ui.add(egui::TextEdit::singleline(&mut n.datum).hint_text(t("JJJJ-MM-DD")).desired_width(110.0));
+            ui.horizontal(|ui| {
+                let r = ui.add(egui::TextEdit::singleline(&mut n.datum).hint_text(t("bijv. 20270101 of 1-1")).desired_width(110.0));
+                // slimme invoer: bij verlaten van het veld netjes maken (20270101 → 2027-01-01)
+                if r.lost_focus() {
+                    if let Some(d) = slimme_datum(&n.datum, vandaag()) {
+                        n.datum = d;
+                    }
+                }
+                if let Some(v) = slimme_datum(&n.datum, vandaag()).as_deref().and_then(datum_voluit) {
+                    ui.label(RichText::new(format!("→ {v}")).small().color(Color32::LIGHT_GREEN));
+                }
+            });
             ui.end_row();
             ui.label(t("Tijd"));
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut n.van).hint_text("10:00").desired_width(60.0));
-                ui.label(t("tot"));
-                ui.add(egui::TextEdit::singleline(&mut n.tot).hint_text("16:00").desired_width(60.0));
-                ui.label(RichText::new(t("(mag leeg)")).small().weak());
+                for (veld, hint) in [(&mut n.van, "1000"), (&mut n.tot, "1600")] {
+                    let r = ui.add(egui::TextEdit::singleline(veld).hint_text(hint).desired_width(60.0));
+                    if r.lost_focus() {
+                        if let Some(x) = slimme_tijd(veld) {
+                            *veld = x;
+                        }
+                    }
+                    if hint == "1000" {
+                        ui.label(t("tot"));
+                    }
+                }
+                ui.label(RichText::new(t("(mag leeg; 1500 wordt 15:00)")).small().weak());
             });
             ui.end_row();
             ui.label(t("Entree €"));
@@ -588,22 +716,40 @@ impl App {
             ui.label(t("Notitie"));
             ui.add(egui::TextEdit::multiline(&mut n.notitie).desired_rows(2).desired_width(280.0));
             ui.end_row();
+            ui.label(t("⚠ Afwijkende regels"));
+            ui.horizontal_wrapped(|ui| {
+                ui.add(egui::TextEdit::singleline(&mut n.max_bb).hint_text("0,25").desired_width(50.0));
+                ui.label(t("g BB max"));
+                ui.add(egui::TextEdit::singleline(&mut n.max_joule).hint_text("1,2").desired_width(50.0));
+                ui.label(t("joule max"));
+                ui.add(egui::TextEdit::singleline(&mut n.regels).hint_text(t("overig, bijv. alleen bio-BB's")).desired_width(160.0));
+            });
+            ui.end_row();
         });
-        let datum_ok = n.datum.len() == 10 && weekdag(&n.datum).is_some();
-        let tijd_ok = |t: &str| t.is_empty() || (t.len() == 5 && t.as_bytes()[2] == b':');
-        let ok = datum_ok && !n.titel.trim().is_empty() && tijd_ok(&n.van) && tijd_ok(&n.tot) && (n.veld.is_some() || !n.locatie.trim().is_empty());
-        if !n.datum.is_empty() && !datum_ok {
-            ui.label(RichText::new(t("Datum als JJJJ-MM-DD, bijv. 2027-02-14.")).color(rood()));
+        ui.label(RichText::new(t("Afwijkende regels alleen invullen als het veld afwijkt van NAB (bijv. Combat City: max 0,25 g BB's). Iedereen ziet dan een waarschuwing, ook in de agenda en het WhatsApp-bericht.")).small().weak());
+        let datum = slimme_datum(&n.datum, vandaag());
+        let (van, tot) = (slimme_tijd(&n.van), slimme_tijd(&n.tot));
+        let regels_ok = (n.max_bb.trim().is_empty() || getal(&n.max_bb).is_some()) && (n.max_joule.trim().is_empty() || getal(&n.max_joule).is_some());
+        let ok = datum.is_some() && !n.titel.trim().is_empty() && van.is_some() && tot.is_some() && regels_ok && (n.veld.is_some() || !n.locatie.trim().is_empty());
+        if !n.datum.is_empty() && datum.is_none() {
+            ui.label(RichText::new(t("Datum niet herkend: bijv. 20270214, 14-2-2027 of 2027-02-14.")).color(rood()));
+        }
+        if van.is_none() || tot.is_none() {
+            ui.label(RichText::new(t("Tijd niet herkend: bijv. 1500, 9:30 of 15.30.")).color(rood()));
         }
         if ui.add_enabled(ok && !kijker, egui::Button::new(t("➕ in de datumprikker"))).clicked() {
-            let start = if n.van.is_empty() { n.datum.clone() } else { format!("{}T{}", n.datum, n.van) };
-            let eind = (!n.tot.is_empty()).then(|| format!("{}T{}", n.datum, n.tot));
+            let d = datum.unwrap_or_default();
+            let (van, tot) = (van.unwrap_or_default(), tot.unwrap_or_default());
+            let start = if van.is_empty() { d.clone() } else { format!("{d}T{van}") };
+            let eind = (!tot.is_empty()).then(|| format!("{d}T{tot}"));
+            let regels = VeldRegels { max_bb: getal(&n.max_bb), max_joule: getal(&n.max_joule), tekst: n.regels.trim().to_string(), ..Default::default() };
             let body = json!({
                 "veld": n.veld.as_ref().and_then(|v| v.0.clone()),
                 "locatie": n.veld.as_ref().map(|v| v.1.clone()).unwrap_or(n.locatie.clone()),
                 "titel": n.titel, "start": start, "eind": eind,
                 "prijs": n.prijs.replace(',', ".").parse::<f64>().ok(),
                 "url": n.url, "notitie": n.notitie,
+                "regels": regels.afwijkend().then_some(regels),
             });
             self.team_ui.nieuw = Nieuw::default();
             self.team_ui.weergave = Weergave::Prikker;

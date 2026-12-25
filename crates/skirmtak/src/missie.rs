@@ -205,7 +205,7 @@ pub async fn achtergrond(app: Arc<App>) {
         tik.tick().await;
         ronde(&app);
         n += 1;
-        if n % 60 == 0 {
+        if n.is_multiple_of(60) {
             opruimen(&app);
         }
     }

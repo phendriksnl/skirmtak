@@ -605,7 +605,8 @@ fn ics_tijd(s: &str) -> Option<String> {
 }
 
 /// iCal-agenda (RFC 5545) met bevestigde (en afgelaste) skirms, in Nederlandse tijd met VTIMEZONE.
-pub fn ics(skirms: &[Skirm], host: &str, link: &str, en: bool, nu: chrono::DateTime<Utc>) -> String {
+/// Geen deellink van de prikker erin: de export is openbaar (abonneren zonder inloggen).
+pub fn ics(skirms: &[Skirm], host: &str, en: bool, nu: chrono::DateTime<Utc>) -> String {
     let mut o = String::new();
     for r in [
         "BEGIN:VCALENDAR",
@@ -676,7 +677,6 @@ pub fn ics(skirms: &[Skirm], host: &str, link: &str, en: bool, nu: chrono::DateT
         if !s.notitie.trim().is_empty() {
             omschr.push(s.notitie.trim().to_string());
         }
-        omschr.push(format!("{link}/{}", s.id));
         ics_regel(&mut o, &format!("DESCRIPTION:{}", ics_tekst(&omschr.join("\n"))));
         if let Some(u) = s.url.as_deref().filter(|u| u.starts_with("http")) {
             ics_regel(&mut o, &format!("URL:{}", u.replace(['\r', '\n'], "")));
@@ -710,7 +710,7 @@ fn ics_antwoord(ics: String, bestand: &str) -> Response {
 /// Open iCal-export (`.ics`, RFC 5545) van alle bevestigde skirms: abonneren in Google/Apple/Nextcloud Agenda.
 async fn api_ics(State(app): State<Arc<App>>) -> Response {
     let o = overzicht(&app);
-    ics_antwoord(ics(&o.skirms, &app.cfg.hostname, &crate::prik::url_onthouden(&app), app.cfg.en(), Utc::now()), "skirmtak-skirms.ics")
+    ics_antwoord(ics(&o.skirms, &app.cfg.hostname, app.cfg.en(), Utc::now()), "skirmtak-skirms.ics")
 }
 
 /// Eén skirm als `.ics` (op de telefoon openen = in de agenda zetten).
@@ -719,7 +719,7 @@ async fn api_ics_een(State(app): State<Arc<App>>, Path(id): Path<i64>) -> Respon
     if s.status != "afgelast" {
         s.status = "bevestigd".into();
     }
-    ics_antwoord(ics(&[s], &app.cfg.hostname, &crate::prik::url_onthouden(&app), app.cfg.en(), Utc::now()), &format!("skirm-{id}.ics"))
+    ics_antwoord(ics(&[s], &app.cfg.hostname, app.cfg.en(), Utc::now()), &format!("skirm-{id}.ics"))
 }
 
 async fn api_regels(State(app): State<Arc<App>>, Auth(_u): Auth) -> Response {
@@ -986,7 +986,7 @@ mod tests {
             ..Default::default()
         };
         let nu = chrono::DateTime::parse_from_rfc3339("2026-12-25T12:00:00Z").unwrap().with_timezone(&Utc);
-        let x = ics(&[s(1, "2027-01-01T10:00", Some("2027-01-01T16:00"), "bevestigd"), s(2, "2027-01-02", None, "afgelast"), s(3, "2027-01-03", None, "kandidaat")], "veld.example", "https://veld.example/team", false, nu);
+        let x = ics(&[s(1, "2027-01-01T10:00", Some("2027-01-01T16:00"), "bevestigd"), s(2, "2027-01-02", None, "afgelast"), s(3, "2027-01-03", None, "kandidaat")], "veld.example", false, nu);
         assert!(x.ends_with("END:VCALENDAR\r\n"));
         assert!(!x.replace("\r\n", "").contains('\n'), "alleen CRLF");
         for r in x.split("\r\n") {
@@ -1001,10 +1001,11 @@ mod tests {
         assert!(plat.contains("SUMMARY:⚠ Skirm\\, met\\; tekens \\\\ en"));
         assert!(plat.contains("max 0\\,25 g BB"), "komma geëscapet");
         assert!(!plat.contains("skirm-3@"), "kandidaten horen er niet in");
+        assert!(!plat.contains("/prik/"), "geen geheime deellink in een openbare agenda");
         assert_eq!(plat.matches("BEGIN:VEVENT").count(), 2);
         assert_eq!(plat.matches("BEGIN:VEVENT").count(), plat.matches("END:VEVENT").count());
         // tijd zonder eind: zes uur
-        let y = ics(&[s(4, "2027-01-01T22:00", None, "bevestigd")], "h", "l", false, nu).replace("\r\n ", "");
+        let y = ics(&[s(4, "2027-01-01T22:00", None, "bevestigd")], "h", false, nu).replace("\r\n ", "");
         assert!(y.contains("DTEND;TZID=Europe/Amsterdam:20270102T040000"));
     }
 
