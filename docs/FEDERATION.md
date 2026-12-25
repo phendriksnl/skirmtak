@@ -72,3 +72,19 @@ both directions.
   Virtual Mumble speakers are not passed on. Duplicates (the same message via two paths) are dropped.
 - Connection lost: the field server retries after 2, 4, 8 … 30 s; the central server removes the mirror of that
   field's Mumble channels and video streams.
+
+## iroh (experimental, P2P over QUIC)
+
+The release binaries include [iroh](https://github.com/n0-computer/iroh) (`--features iroh`). It is **off by
+default**; when switched on the server gets a fixed node ID (`data/iroh.key`, see `GET /api/iroh` as admin) and can be
+reached over QUIC with NAT traversal, falling back to the public n0 relays. So far only the endpoint and gossip start;
+the WebSocket federation above remains the way servers exchange data.
+
+```toml
+[iroh]
+enabled = true
+listen = "0.0.0.0:11204"         # UDP, also IPv6 on the same port; empty or port 0 = random port
+extern_adres = "192.0.2.10:11204"  # optional: public ip:port behind a port forward
+```
+
+Behind a port forward, forward UDP 11204. Without it iroh still works through hole punching or the relays.

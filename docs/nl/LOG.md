@@ -4,6 +4,8 @@
 > **Geen geheimen, wachtwoorden of persoonsgegevens.** Nieuwste entry bovenaan.
 
 ## 25-12-2026
+- **iroh in de release-binaries** (`scripts/build.sh` bouwt met `--features iroh`), maar standaard uit: nieuwe
+  sectie `[iroh]` met `enabled`, vaste UDP-poort `listen` (11204) en `extern_adres`. Docs in `FEDERATION.md`/`FEDERATIE.md`.
 - **Opgeschoond voor publiek:** interne adressen, hostnamen, containernummers en thuispaden uit de docs gehaald
   (`OVERDRACHT.md`, `LOG.md`, `API.md`, `VOICE.md`/`SPRAAK.md`, …). `skirmtak-lcd` leest zijn adres nu uit
   `SKIRMTAK_LCD_URL` / `SKIRMTAK_LCD_ADRESSEN` (voorbeeldunit `crates/skirmtak-lcd/skirmtak-lcd.service`).

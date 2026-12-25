@@ -9,7 +9,7 @@ cd "$(dirname "$0")/.."
 
 SLIM=0
 [ "${1:-}" = "--slim" ] && SLIM=1
-features=()
+features=(--features iroh)   # iroh zit in de release-binaries; aanzetten met [iroh] enabled = true
 prefix=skirmtak
 if [ "$SLIM" -eq 1 ]; then
   features=(--no-default-features)

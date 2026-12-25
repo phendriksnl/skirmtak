@@ -148,6 +148,8 @@ pub struct Config {
     pub video: Video,
     /// Federatie: deze server (veldserver, bijv. Flipper One) koppelen aan een centrale server.
     pub federatie: Federatie,
+    /// iroh: P2P tussen servers over QUIC met NAT-traversal (alleen in binaries met `--features iroh`).
+    pub iroh: Iroh,
     /// Webhooks: events (chat, noodmelding, posities …) als HTTP-POST naar Node-RED, Home Assistant, Discord-bot ….
     /// `[[webhooks]]`, zie docs/API.md.
     pub webhooks: Vec<Webhook>,
@@ -308,6 +310,24 @@ pub struct Federatie {
     pub wachtrij: usize,
     /// Accounts en certificaten van de centrale server overnemen (telefoons werken dan ook op het veld).
     pub accounts: bool,
+}
+
+/// iroh (P2P over QUIC, alleen in binaries met `--features iroh`): vaste Node-ID uit `data/iroh.key`, verbinden via
+/// NAT-traversal, met de publieke relays van n0 als terugval. Staat standaard uit: dan is er geen netwerkverkeer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Iroh {
+    pub enabled: bool,
+    /// UDP-adres voor QUIC, bijv. `0.0.0.0:11204` (ook IPv6 op dezelfde poort); leeg of poort 0 = willekeurige poort.
+    pub listen: String,
+    /// Publiek `ip:poort` dat andere nodes direct mogen proberen (achter een poortdoorsturing); leeg = zelf ontdekken.
+    pub extern_adres: String,
+}
+
+impl Default for Iroh {
+    fn default() -> Self {
+        Self { enabled: false, listen: "0.0.0.0:11204".into(), extern_adres: String::new() }
+    }
 }
 
 impl Default for Federatie {
@@ -555,6 +575,7 @@ impl Default for Config {
             mumble: Mumble::default(),
             video: Video::default(),
             federatie: Federatie::default(),
+            iroh: Iroh::default(),
             webhooks: vec![],
             mqtt: Mqtt::default(),
             welkom: Default::default(),
