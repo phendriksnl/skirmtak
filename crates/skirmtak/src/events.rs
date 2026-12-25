@@ -438,6 +438,7 @@ mod tests {
             emergency: None,
             private,
             links: vec![],
+            punten: vec![],
             course: None,
             speed: None,
         };

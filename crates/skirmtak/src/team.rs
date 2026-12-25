@@ -16,7 +16,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, Timelike, Utc, Weekday};
 use skirmtak_api::i18n::{vertaal, vertaalf};
-use skirmtak_api::{ChatRequest, Rijder, Skirm, SkirmBron, SkirmNieuw, SkirmStatusVraag, SkirmStem, StemVraag, RijderVraag, Target, TeamOverzicht, AANMELDING, BESCHIKBAAR};
+use skirmtak_api::{korte_locatie, ChatRequest, Rijder, Skirm, SkirmBron, SkirmNieuw, SkirmStatusVraag, SkirmStem, StemVraag, RijderVraag, Target, TeamOverzicht, VeldRegels, AANMELDING, BESCHIKBAAR};
 use rusqlite::{params, OptionalExtension};
 use std::sync::{Arc, Mutex};
 
@@ -49,6 +49,13 @@ CREATE TABLE IF NOT EXISTS skirm_stemmen (
     rijdt_mee    TEXT,
     opmerking    TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (skirm, username)
+);
+CREATE TABLE IF NOT EXISTS veld_regels (
+    locatie    TEXT PRIMARY KEY,               -- korte locatienaam (voor de eerste komma)
+    max_bb     REAL,                           -- gram
+    max_joule  REAL,
+    tekst      TEXT NOT NULL DEFAULT '',
+    door       TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS skirm_rijders (
     skirm     INTEGER NOT NULL REFERENCES skirms(id) ON DELETE CASCADE,
@@ -397,11 +404,52 @@ fn vul_aan(app: &App, c: &rusqlite::Connection, s: &mut Skirm) -> rusqlite::Resu
     let mut q = c.prepare_cached("SELECT username, plekken, vertrek FROM skirm_rijders WHERE skirm = ?1 ORDER BY username")?;
     s.rijders = q.query_map([s.id], |r| Ok(Rijder { username: r.get(0)?, plekken: r.get(1)?, vertrek: r.get(2)? }))?.collect::<Result<_, _>>()?;
     s.score = s.stemmen.iter().filter_map(|st| BESCHIKBAAR.iter().find(|b| Some(b.0) == st.beschikbaar.as_deref()).map(|b| b.2)).sum();
+    s.regels = regels_van(c, &s.locatie)?;
     if let Some(k) = s.veld.as_deref().and_then(|v| app.kaarten.kit(v)) {
         s.lat = Some((k.bbox[1] + k.bbox[3]) / 2.0);
         s.lon = Some((k.bbox[0] + k.bbox[2]) / 2.0);
     }
     Ok(())
+}
+
+/// Afwijkende veiligheidsregels van het veld van deze locatie (als die er zijn).
+fn regels_van(c: &rusqlite::Connection, locatie: &str) -> rusqlite::Result<Option<VeldRegels>> {
+    let k = korte_locatie(locatie);
+    if k.is_empty() {
+        return Ok(None);
+    }
+    let mut q = c.prepare_cached("SELECT locatie, max_bb, max_joule, tekst, door FROM veld_regels WHERE locatie = ?1 COLLATE NOCASE")?;
+    q.query_row([&k], |r| Ok(VeldRegels { locatie: r.get(0)?, max_bb: r.get(1)?, max_joule: r.get(2)?, tekst: r.get(3)?, door: r.get(4)? }))
+        .optional()
+        .map(|r| r.filter(VeldRegels::afwijkend))
+}
+
+/// Regels van een veld opslaan (of wissen als er niets afwijkt).
+pub fn regels_opslaan(app: &App, r: &VeldRegels, door: &str) -> anyhow::Result<()> {
+    let k = korte_locatie(&r.locatie);
+    anyhow::ensure!(!k.is_empty(), "geen veld");
+    anyhow::ensure!(r.max_bb.is_none_or(|b| (0.1..=1.0).contains(&b)), "BB-gewicht tussen 0,1 en 1 gram");
+    anyhow::ensure!(r.max_joule.is_none_or(|j| (0.1..=10.0).contains(&j)), "joule tussen 0,1 en 10");
+    app.db.met(|c| {
+        if r.afwijkend() {
+            c.execute(
+                "INSERT INTO veld_regels (locatie, max_bb, max_joule, tekst, door) VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(locatie) DO UPDATE SET max_bb = ?2, max_joule = ?3, tekst = ?4, door = ?5",
+                params![k, r.max_bb, r.max_joule, r.tekst.trim(), door],
+            )
+        } else {
+            c.execute("DELETE FROM veld_regels WHERE locatie = ?1 COLLATE NOCASE", [&k])
+        }
+    })?;
+    Ok(())
+}
+
+/// " ⚠ Afwijkende regels: max 0,25 g BB." of leeg.
+fn regels_tekst(en: bool, s: &Skirm) -> String {
+    match &s.regels {
+        Some(r) if r.afwijkend() => format!(" {}", vertaalf(en, "⚠ Let op, afwijkende veldregels: {}.", &[&r.samenvatting(en)])),
+        _ => String::new(),
+    }
 }
 
 pub fn skirm(app: &App, id: i64) -> Option<Skirm> {
@@ -498,6 +546,7 @@ fn herinneringen(app: &App, nu: NaiveDateTime) {
         let _ = app.db.met(|c| c.execute("UPDATE skirms SET herinnerd = 1 WHERE id = ?1", [id]));
         let en = app.cfg.en();
         let mut t = vertaalf(en, "⏰ Morgen: {} bij {} ({}). Gaan: {}.", &[&s.titel, &s.locatie, &wanneer(en, &s), &wie_gaan(&s).join(", ")]);
+        t += &regels_tekst(en, &s);
         for r in &s.rijders {
             let mee: Vec<_> = s.stemmen.iter().filter(|st| st.rijdt_mee.as_deref() == Some(&r.username)).map(|st| st.username.as_str()).collect();
             let vertrek = if r.vertrek.is_empty() { vertaal(en, "vertrek n.t.b.") } else { &r.vertrek };
@@ -516,6 +565,8 @@ pub fn routes() -> Router<Arc<App>> {
     Router::new()
         .route("/api/team", get(api_overzicht))
         .route("/api/team/skirms.ics", get(api_ics))
+        .route("/api/team/skirms/{id}/ics", get(api_ics_een))
+        .route("/api/team/regels", get(api_regels).post(api_regels_opslaan))
         .route("/api/team/ophalen", post(api_ophalen))
         .route("/api/team/deellink", post(api_deellink))
         .route("/api/team/skirms", post(api_nieuw))
@@ -525,32 +576,175 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/api/team/skirms/{id}/rijder", post(api_rijder))
 }
 
-/// Open iCal-export (`.ics`, RFC 5545) van alle bevestigde skirms voor Google/Apple/Nextcloud Agenda.
-async fn api_ics(State(app): State<Arc<App>>) -> Response {
-    let o = overzicht(&app);
-    let mut ics = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//SkirmTAK//Team Agenda//NL\r\nCALSCALE:GREGORIAN\r\n");
-    for s in o.skirms.iter().filter(|s| s.status == "bevestigd") {
-        let dt = s.start.replace(['-', ':'], "");
-        let dtstart = if dt.len() >= 8 { dt[..8].to_string() } else { continue };
-        let clean = |x: &str| x.replace('\r', " ").replace('\n', " ").replace(',', "\\,").replace(';', "\\;");
-        ics.push_str(&format!(
-            "BEGIN:VEVENT\r\nUID:skirm-{}@{}\r\nDTSTART;VALUE=DATE:{dtstart}\r\nSUMMARY:{}\r\nLOCATION:{}\r\nDESCRIPTION:{}\r\nEND:VEVENT\r\n",
-            s.id,
-            app.cfg.hostname,
-            clean(&s.titel),
-            clean(&s.locatie),
-            clean(&s.notitie),
-        ));
+/// Tekst voor een iCal-eigenschap: `\`, `;`, `,` en nieuwe regels escapen (RFC 5545 3.3.11).
+fn ics_tekst(x: &str) -> String {
+    x.replace('\\', "\\\\").replace(';', "\\;").replace(',', "\\,").replace("\r\n", "\\n").replace(['\r', '\n'], "\\n")
+}
+
+/// Regel afbreken op 75 octets (RFC 5545 3.1), zonder een UTF-8-teken te splitsen; eindigt op CRLF.
+fn ics_regel(uit: &mut String, regel: &str) {
+    let mut rest = regel;
+    let mut max = 75;
+    while rest.len() > max {
+        let mut i = max;
+        while !rest.is_char_boundary(i) {
+            i -= 1;
+        }
+        uit.push_str(&rest[..i]);
+        uit.push_str("\r\n ");
+        rest = &rest[i..];
+        max = 74; // de spatie aan het begin telt mee
     }
-    ics.push_str("END:VCALENDAR\r\n");
+    uit.push_str(rest);
+    uit.push_str("\r\n");
+}
+
+/// `JJJJ-MM-DDTUU:MM` → `JJJJMMDDTUUMM00`; alleen een datum → `None`.
+fn ics_tijd(s: &str) -> Option<String> {
+    NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M").ok().map(|t| t.format("%Y%m%dT%H%M%S").to_string())
+}
+
+/// iCal-agenda (RFC 5545) met bevestigde (en afgelaste) skirms, in Nederlandse tijd met VTIMEZONE.
+pub fn ics(skirms: &[Skirm], host: &str, link: &str, en: bool, nu: chrono::DateTime<Utc>) -> String {
+    let mut o = String::new();
+    for r in [
+        "BEGIN:VCALENDAR",
+        "VERSION:2.0",
+        "PRODID:-//SkirmTAK//Team Agenda//NL",
+        "CALSCALE:GREGORIAN",
+        "METHOD:PUBLISH",
+        "X-WR-CALNAME:SkirmTAK skirms",
+        "X-WR-TIMEZONE:Europe/Amsterdam",
+        "REFRESH-INTERVAL;VALUE=DURATION:PT6H",
+        "X-PUBLISHED-TTL:PT6H",
+        "BEGIN:VTIMEZONE",
+        "TZID:Europe/Amsterdam",
+        "BEGIN:DAYLIGHT",
+        "TZOFFSETFROM:+0100",
+        "TZOFFSETTO:+0200",
+        "TZNAME:CEST",
+        "DTSTART:19700329T020000",
+        "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU",
+        "END:DAYLIGHT",
+        "BEGIN:STANDARD",
+        "TZOFFSETFROM:+0200",
+        "TZOFFSETTO:+0100",
+        "TZNAME:CET",
+        "DTSTART:19701025T030000",
+        "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU",
+        "END:STANDARD",
+        "END:VTIMEZONE",
+    ] {
+        ics_regel(&mut o, r);
+    }
+    let stamp = nu.format("%Y%m%dT%H%M%SZ").to_string();
+    for s in skirms.iter().filter(|s| s.status == "bevestigd" || s.status == "afgelast") {
+        let Some(dag) = datum_van(&s.start) else { continue };
+        ics_regel(&mut o, "BEGIN:VEVENT");
+        ics_regel(&mut o, &format!("UID:skirm-{}@{}", s.id, ics_tekst(host)));
+        ics_regel(&mut o, &format!("DTSTAMP:{stamp}"));
+        match ics_tijd(&s.start) {
+            Some(start) => {
+                ics_regel(&mut o, &format!("DTSTART;TZID=Europe/Amsterdam:{start}"));
+                // geen eindtijd: een skirmdag duurt al snel zes uur
+                let eind = s.eind.as_deref().and_then(ics_tijd).unwrap_or_else(|| {
+                    let t = NaiveDateTime::parse_from_str(&s.start, "%Y-%m-%dT%H:%M").unwrap() + Duration::hours(6);
+                    t.format("%Y%m%dT%H%M%S").to_string()
+                });
+                ics_regel(&mut o, &format!("DTEND;TZID=Europe/Amsterdam:{eind}"));
+            }
+            None => {
+                ics_regel(&mut o, &format!("DTSTART;VALUE=DATE:{}", dag.format("%Y%m%d")));
+                ics_regel(&mut o, &format!("DTEND;VALUE=DATE:{}", (dag + Duration::days(1)).format("%Y%m%d")));
+            }
+        }
+        let titel = if s.regels.as_ref().is_some_and(VeldRegels::afwijkend) { format!("⚠ {}", s.titel) } else { s.titel.clone() };
+        ics_regel(&mut o, &format!("SUMMARY:{}", ics_tekst(&titel)));
+        if !s.locatie.is_empty() {
+            ics_regel(&mut o, &format!("LOCATION:{}", ics_tekst(&s.locatie)));
+        }
+        if let (Some(la), Some(lo)) = (s.lat, s.lon) {
+            ics_regel(&mut o, &format!("GEO:{la:.6};{lo:.6}"));
+        }
+        let mut omschr = vec![];
+        if let Some(r) = s.regels.as_ref().filter(|r| r.afwijkend()) {
+            omschr.push(vertaalf(en, "⚠ Afwijkende veldregels: {}", &[&r.samenvatting(en)]));
+        }
+        if let Some(p) = s.prijs {
+            omschr.push(vertaalf(en, "Entree €{}.", &[&format!("{p:.2}")]));
+        }
+        if !s.notitie.trim().is_empty() {
+            omschr.push(s.notitie.trim().to_string());
+        }
+        omschr.push(format!("{link}/{}", s.id));
+        ics_regel(&mut o, &format!("DESCRIPTION:{}", ics_tekst(&omschr.join("\n"))));
+        if let Some(u) = s.url.as_deref().filter(|u| u.starts_with("http")) {
+            ics_regel(&mut o, &format!("URL:{}", u.replace(['\r', '\n'], "")));
+        }
+        ics_regel(&mut o, if s.status == "afgelast" { "STATUS:CANCELLED" } else { "STATUS:CONFIRMED" });
+        if s.status == "bevestigd" {
+            // herinnering de avond ervoor (12 uur vooraf)
+            for r in ["BEGIN:VALARM", "ACTION:DISPLAY", "TRIGGER:-PT12H"] {
+                ics_regel(&mut o, r);
+            }
+            ics_regel(&mut o, &format!("DESCRIPTION:{}", ics_tekst(&s.titel)));
+            ics_regel(&mut o, "END:VALARM");
+        }
+        ics_regel(&mut o, "END:VEVENT");
+    }
+    ics_regel(&mut o, "END:VCALENDAR");
+    o
+}
+
+fn ics_antwoord(ics: String, bestand: &str) -> Response {
     (
         [
-            (axum::http::header::CONTENT_TYPE, "text/calendar; charset=utf-8"),
-            (axum::http::header::CONTENT_DISPOSITION, "attachment; filename=\"skirmtak-skirms.ics\""),
+            (axum::http::header::CONTENT_TYPE, "text/calendar; charset=utf-8".to_string()),
+            (axum::http::header::CONTENT_DISPOSITION, format!("inline; filename=\"{bestand}\"")),
         ],
         ics,
     )
         .into_response()
+}
+
+/// Open iCal-export (`.ics`, RFC 5545) van alle bevestigde skirms: abonneren in Google/Apple/Nextcloud Agenda.
+async fn api_ics(State(app): State<Arc<App>>) -> Response {
+    let o = overzicht(&app);
+    ics_antwoord(ics(&o.skirms, &app.cfg.hostname, &crate::prik::url_onthouden(&app), app.cfg.en(), Utc::now()), "skirmtak-skirms.ics")
+}
+
+/// Eén skirm als `.ics` (op de telefoon openen = in de agenda zetten).
+async fn api_ics_een(State(app): State<Arc<App>>, Path(id): Path<i64>) -> Response {
+    let Some(mut s) = skirm(&app, id) else { return err(StatusCode::NOT_FOUND, "onbekende skirm") };
+    if s.status != "afgelast" {
+        s.status = "bevestigd".into();
+    }
+    ics_antwoord(ics(&[s], &app.cfg.hostname, &crate::prik::url_onthouden(&app), app.cfg.en(), Utc::now()), &format!("skirm-{id}.ics"))
+}
+
+async fn api_regels(State(app): State<Arc<App>>, Auth(_u): Auth) -> Response {
+    let v: Vec<VeldRegels> = app
+        .db
+        .met(|c| {
+            let mut q = c.prepare("SELECT locatie, max_bb, max_joule, tekst, door FROM veld_regels ORDER BY locatie")?;
+            let v = q.query_map([], |r| Ok(VeldRegels { locatie: r.get(0)?, max_bb: r.get(1)?, max_joule: r.get(2)?, tekst: r.get(3)?, door: r.get(4)? }))?.collect::<Result<_, _>>()?;
+            Ok(v)
+        })
+        .unwrap_or_default();
+    Json(v).into_response()
+}
+
+async fn api_regels_opslaan(State(app): State<Arc<App>>, Auth(u): Auth, Json(r): Json<VeldRegels>) -> Response {
+    if u.is_viewer() {
+        return err(StatusCode::FORBIDDEN, "kijkmodus");
+    }
+    match regels_opslaan(&app, &r, &u.username) {
+        Ok(()) => {
+            tracing::info!("{} sets field rules for {}: {}", u.username, korte_locatie(&r.locatie), r.samenvatting(false));
+            ok()
+        }
+        Err(e) => bad(e),
+    }
 }
 
 async fn api_overzicht(State(app): State<Arc<App>>, headers: axum::http::HeaderMap, Auth(u): Auth) -> Response {
@@ -607,6 +801,12 @@ async fn api_nieuw(State(app): State<Arc<App>>, Auth(u): Auth, Json(n): Json<Ski
     });
     match r {
         Ok(id) => {
+            if let Some(r) = n.regels.as_ref().filter(|r| r.afwijkend()) {
+                let r = VeldRegels { locatie: locatie.clone(), ..r.clone() };
+                if let Err(e) = regels_opslaan(&app, &r, &u.username) {
+                    return bad(e);
+                }
+            }
             tracing::info!("{} adds a custom date to the poll: {} {}", u.username, n.start, n.titel);
             Json(serde_json::json!({"ok": true, "id": id})).into_response()
         }
@@ -662,6 +862,7 @@ async fn api_status(State(app): State<Arc<App>>, Auth(u): Auth, Path(id): Path<i
             t += " ";
             t += &vertaalf(en, "Entree €{}.", &[&format!("{p:.2}")]);
         }
+        t += &regels_tekst(en, &s);
         t += " ";
         t += &vertaalf(en, "Meld je aan, regel de carpool en schrijf je in bij het veld: {}/{}", &[&crate::prik::url_onthouden(&app), &s.id]);
         if let Some(p) = &pakket {
@@ -772,6 +973,41 @@ pub fn rijder_opslaan(app: &App, id: i64, wie: &str, v: &RijderVraag) -> Result<
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn ics_geldig() {
+        let s = |id, start: &str, eind: Option<&str>, status: &str| Skirm {
+            id,
+            titel: "Skirm, met; tekens \\ en een héél lange titel die zeker over de vijfenzeventig octets heen gaat 🎯🎯".into(),
+            locatie: "Combat City, Spijkenisse".into(),
+            start: start.into(),
+            eind: eind.map(str::to_string),
+            status: status.into(),
+            regels: Some(VeldRegels { max_bb: Some(0.25), ..Default::default() }),
+            ..Default::default()
+        };
+        let nu = chrono::DateTime::parse_from_rfc3339("2026-12-25T12:00:00Z").unwrap().with_timezone(&Utc);
+        let x = ics(&[s(1, "2027-01-01T10:00", Some("2027-01-01T16:00"), "bevestigd"), s(2, "2027-01-02", None, "afgelast"), s(3, "2027-01-03", None, "kandidaat")], "veld.example", "https://veld.example/team", false, nu);
+        assert!(x.ends_with("END:VCALENDAR\r\n"));
+        assert!(!x.replace("\r\n", "").contains('\n'), "alleen CRLF");
+        for r in x.split("\r\n") {
+            assert!(r.len() <= 75, "te lang: {r:?}");
+        }
+        let plat = x.replace("\r\n ", "");
+        assert!(plat.contains("DTSTART;TZID=Europe/Amsterdam:20270101T100000\r\n"));
+        assert!(plat.contains("DTEND;TZID=Europe/Amsterdam:20270101T160000\r\n"));
+        assert!(plat.contains("DTSTART;VALUE=DATE:20270102\r\nDTEND;VALUE=DATE:20270103\r\n"));
+        assert!(plat.contains("STATUS:CANCELLED"));
+        assert!(plat.contains("DTSTAMP:20261225T120000Z"));
+        assert!(plat.contains("SUMMARY:⚠ Skirm\\, met\\; tekens \\\\ en"));
+        assert!(plat.contains("max 0\\,25 g BB"), "komma geëscapet");
+        assert!(!plat.contains("skirm-3@"), "kandidaten horen er niet in");
+        assert_eq!(plat.matches("BEGIN:VEVENT").count(), 2);
+        assert_eq!(plat.matches("BEGIN:VEVENT").count(), plat.matches("END:VEVENT").count());
+        // tijd zonder eind: zes uur
+        let y = ics(&[s(4, "2027-01-01T22:00", None, "bevestigd")], "h", "l", false, nu).replace("\r\n ", "");
+        assert!(y.contains("DTEND;TZID=Europe/Amsterdam:20270102T040000"));
+    }
+
     use super::*;
 
     /// Opgeslagen pagina's van veldwebsites (niet in git: auteursrecht van die sites). Zonder bestand: test overslaan.

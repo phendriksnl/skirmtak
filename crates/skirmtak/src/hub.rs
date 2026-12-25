@@ -232,6 +232,7 @@ impl Hub {
             emergency: e.emergency.clone(),
             private,
             links: e.links.clone(),
+            punten: e.punten.clone(),
             course: e.course,
             speed: e.speed,
         };

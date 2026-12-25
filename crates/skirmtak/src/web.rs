@@ -243,6 +243,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/ManageEmergency/getEmergency", get(fts_get_emergency))
         .route("/ManagePresence/postPresence", post(fts_presence))
         .merge(crate::team::routes())
+        .merge(crate::missie::routes())
         .merge(crate::prik::routes())
         .merge(crate::video::routes())
         .merge(crate::federatie::routes())
