@@ -494,6 +494,7 @@ impl App {
                                 meet_klik: &mut meet_klik,
                                 klik: &mut klik,
                                 rechts: &mut rechts,
+                                extra: Default::default(),
                             };
                             let midden = kaart::positie(52.52905, 5.52870);
                             ui.add(Map::new(Some(&mut self.luchtfoto), &mut self.kaart, midden).with_plugin(lagen));

@@ -12,6 +12,7 @@
 mod app;
 mod app2;
 mod app3;
+mod missie;
 mod kaart;
 mod overig;
 mod server;
@@ -34,7 +35,7 @@ pub fn zet_engels(en: bool) {
 }
 
 fn tabellen() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
-    app::T.iter().chain(app2::T).chain(app3::T).chain(team::T).chain(kaart::T).chain(wizard::T).chain(overig::T).chain(server::T)
+    app::T.iter().chain(app2::T).chain(app3::T).chain(team::T).chain(kaart::T).chain(wizard::T).chain(overig::T).chain(server::T).chain(missie::T)
 }
 
 static TABEL: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| tabellen().map(|(nl, en)| (*nl, *en)).collect());

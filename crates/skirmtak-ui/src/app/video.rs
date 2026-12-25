@@ -5,7 +5,7 @@ use crate::i18n::t;
 use egui::{Color32, RichText};
 
 /// Open een versleepbaar venster boven de kaart (`window.skirmtakVenster` in index.html); anders een nieuw tabblad.
-fn venster(ctx: &egui::Context, url: &str, titel: &str) {
+pub(super) fn venster(ctx: &egui::Context, url: &str, titel: &str) {
     #[cfg(target_arch = "wasm32")]
     {
         use wasm_bindgen::JsCast;

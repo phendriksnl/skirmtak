@@ -30,6 +30,8 @@ pub struct Event {
     /// `<track course speed>` (graden, m/s).
     pub course: Option<f64>,
     pub speed: Option<f64>,
+    /// Punten (lat, lon) uit `<link point="lat,lon">` (lijnen en routes).
+    pub punten: Vec<[f64; 2]>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -125,6 +127,12 @@ impl Event {
                 "link" => {
                     if let Some(u) = n.attribute("uid") {
                         e.links.push(u.to_string());
+                    }
+                    if let Some(pt) = n.attribute("point") {
+                        let mut d = pt.split(',').map(|x| x.trim().parse::<f64>());
+                        if let (Some(Ok(la)), Some(Ok(lo))) = (d.next(), d.next()) {
+                            e.punten.push([la, lo]);
+                        }
                     }
                 }
                 "remarks" => e.remarks = n.text().unwrap_or_default().to_string(),
@@ -315,6 +323,23 @@ pub fn marker(uid: &str, cot_type: &str, name: &str, lat: f64, lon: f64, remarks
     event(uid, cot_type, "h-g-i-g-o", lat, lon, stale_s, &d)
 }
 
+/// Lijn over meerdere punten (ATAK-tekening `u-d-f`) in een ARGB-kleur, bijv. een aanvals- of flankroute.
+/// Het event staat op het eerste punt; de lijn zelf zit in de `<link point>`-elementen.
+pub fn lijn(uid: &str, naam: &str, punten: &[[f64; 2]], argb: u32, remarks: &str, stale_s: i64) -> String {
+    let [la, lo] = punten.first().copied().unwrap_or([0.0, 0.0]);
+    let mut d = String::new();
+    for [a, b] in punten {
+        d += &format!(r#"<link point="{a:.7},{b:.7}"/>"#);
+    }
+    d += &format!(
+        r#"<strokeColor value="{}"/><strokeWeight value="4.0"/><strokeStyle value="solid"/><labels_on value="true"/><contact callsign="{}"/><remarks>{}</remarks><archive/>"#,
+        argb as i32,
+        esc(naam),
+        esc(remarks)
+    );
+    event(uid, "u-d-f", "h-e", la, lo, stale_s, &d)
+}
+
 /// Noodmelding/omroep (`b-a-o-*`); `cancel` haalt hem weg.
 pub fn emergency(uid: &str, callsign: &str, kind: &str, lat: f64, lon: f64, text: &str, cancel: bool) -> String {
     let (t, e) = if cancel {
@@ -337,6 +362,17 @@ mod tests {
     use super::*;
 
     const SA: &str = r#"<?xml version="1.0" encoding="UTF-8"?><event version="2.0" uid="ANDROID-abc" type="a-f-G-U-C" how="m-g" time="2026-12-20T10:00:00Z" start="2026-12-20T10:00:00Z" stale="2026-12-20T10:06:00Z"><point lat="52.53" lon="5.52" hae="3" ce="5" le="9"/><detail><takv device="Pixel" platform="ATAK-CIV" os="34" version="5.6"/><contact endpoint="*:-1:stcp" callsign="viper"/><__group name="Cyan" role="Team Member"/></detail></event>"#;
+
+    #[test]
+    fn lijn_heen_en_terug() {
+        let x = lijn("r1", "Flank links", &[[52.1, 5.1], [52.2, 5.2], [52.3, 5.3]], 0xFFE53935, "aanval", 600);
+        let e = Event::parse(&x).unwrap();
+        assert_eq!(e.cot_type, "u-d-f");
+        assert_eq!(e.punten.len(), 3);
+        assert!((e.punten[2][1] - 5.3).abs() < 1e-9);
+        assert_eq!(e.callsign.as_deref(), Some("Flank links"));
+        assert!(x.contains(r#"<strokeColor value="-1754827"/>"#));
+    }
 
     #[test]
     fn sa_lezen() {

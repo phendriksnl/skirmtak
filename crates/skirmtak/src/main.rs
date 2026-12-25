@@ -23,6 +23,7 @@ mod iroh_net;
 mod marti;
 mod mesh;
 mod meshcore;
+mod missie;
 mod mqtt;
 mod mumble;
 mod package;
@@ -350,6 +351,7 @@ fn make_app(cfg: Config, cfg_path: PathBuf, db: db::Db, with_store: bool) -> any
             mumble::Mumble::met_zender(cfg.mumble.clone(), db.clone(), &pmr_kanalen, zend, cfg.en())
         });
     db.met(|c| c.execute_batch(team::SCHEMA))?;
+    db.met(|c| c.execute_batch(missie::SCHEMA))?;
     db.met(|c| c.execute_batch(prik::SCHEMA))?;
     db.met(|c| c.execute_batch(profiel::SCHEMA))?;
     db.met(|c| c.execute_batch(blok::SCHEMA))?;
@@ -462,6 +464,7 @@ fn serve(cfg: Config, cfg_path: PathBuf, db: db::Db) -> anyhow::Result<()> {
         }
         tasks.spawn(housekeeping(app.clone()));
         tokio::spawn(team::achtergrond(app.clone()));
+        tokio::spawn(missie::achtergrond(app.clone()));
         if app.cfg.gpsd.enabled {
             tokio::spawn(gpsd::run(app.clone()));
         }

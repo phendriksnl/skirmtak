@@ -54,6 +54,7 @@ fn notice(r: &TerugRij) -> CotNotice {
         links: r.links.clone(),
         course: r.course,
         speed: None,
+        punten: r.punten.clone(),
     }
 }
 

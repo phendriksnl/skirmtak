@@ -116,6 +116,78 @@ pub fn is_speler(c: &CotNotice) -> bool {
     c.cot_type.starts_with("a-") && c.team.is_some()
 }
 
+/// Extra lagen voor het veldscherm: eigen positie, huidig doel (bloodhound), teamleider, schetsen en klikken om
+/// iets te plaatsen.
+#[derive(Default)]
+pub struct Extra<'a> {
+    /// Eigen positie (lat, lon).
+    pub ik: Option<[f64; 2]>,
+    /// Huidig doel van de missie: positie en naam. Met `ik` erbij: lijn met afstand en richting.
+    pub doel: Option<([f64; 2], String)>,
+    /// Teamleider(s) van het eigen team: altijd aanwijzen, ook buiten beeld.
+    pub teamleiders: Vec<([f64; 2], String)>,
+    /// Lijnen in aanbouw (route tekenen, missiestap plaatsen).
+    pub schets: Vec<(Vec<[f64; 2]>, Color32)>,
+    /// Klik op de kaart = een plek kiezen (niet selecteren).
+    pub plaatsen: bool,
+    pub klik_pos: Option<&'a mut Option<Position>>,
+}
+
+/// Kleur van een route- of flanklijn aan de hand van de naam (AANVAL, VERDEDIG, ESCORTE).
+pub fn route_kleur(naam: &str) -> Color32 {
+    let n = naam.to_uppercase();
+    if n.starts_with("VERDEDIG") {
+        Color32::from_rgb(30, 136, 229)
+    } else if n.starts_with("ESCORTE") {
+        Color32::from_rgb(67, 160, 71)
+    } else if n.starts_with("AANVAL") {
+        Color32::from_rgb(229, 57, 53)
+    } else {
+        Color32::from_rgb(255, 170, 40)
+    }
+}
+
+/// Pijl op de rand van de kaart naar iets buiten beeld, met tekst.
+fn rand_pijl(p: &egui::Painter, vak: egui::Rect, doel: Pos2, tekst: &str, k: Color32) {
+    let c = vak.center();
+    let d = doel - c;
+    if d.length() < 1.0 {
+        return;
+    }
+    let binnen = vak.shrink(26.0);
+    // schaal tot de rand
+    let sx = if d.x.abs() > 0.0 { (binnen.width() / 2.0) / d.x.abs() } else { f32::INFINITY };
+    let sy = if d.y.abs() > 0.0 { (binnen.height() / 2.0) / d.y.abs() } else { f32::INFINITY };
+    let punt = c + d * sx.min(sy);
+    let r = d.normalized();
+    let dwars = egui::vec2(-r.y, r.x);
+    let pts = vec![punt + r * 12.0, punt - r * 6.0 + dwars * 8.0, punt - r * 6.0 - dwars * 8.0];
+    p.add(Shape::convex_polygon(pts, k, Stroke::new(1.5, Color32::BLACK)));
+    let g = p.layout_no_wrap(tekst.to_string(), FontId::proportional(12.0), Color32::WHITE);
+    let at = punt - r * 22.0 - g.size() / 2.0;
+    let rect = egui::Rect::from_min_size(at, g.size()).expand2(egui::vec2(4.0, 2.0));
+    p.rect_filled(rect, egui::CornerRadius::same(4), Color32::from_black_alpha(190));
+    p.galley(at, g, Color32::WHITE);
+}
+
+fn afstand_tekst(m: f64) -> String {
+    if m < 1000.0 {
+        format!("{m:.0} m")
+    } else {
+        format!("{:.1} km", m / 1000.0)
+    }
+}
+
+/// Resterende tijd tot `stale` (RFC 3339) als korte tekst, alleen als het binnen drie uur is.
+fn timer_tekst(stale: &str) -> Option<String> {
+    let s = chrono::DateTime::parse_from_rfc3339(stale).ok()?;
+    let rest = (s.with_timezone(&chrono::Utc) - chrono::Utc::now()).num_seconds();
+    if !(0..3 * 3600).contains(&rest) {
+        return None;
+    }
+    Some(if rest < 3600 { format!("⏱ {}m", (rest + 59) / 60) } else { format!("⏱ {}u{:02}", rest / 3600, (rest % 3600) / 60) })
+}
+
 pub struct Lagen<'a> {
     pub units: &'a HashMap<String, CotNotice>,
     pub meshcore: &'a [skirmtak_api::MeshCoreStatus],
@@ -133,6 +205,7 @@ pub struct Lagen<'a> {
     pub meet_klik: &'a mut Option<Position>,
     pub klik: &'a mut Option<String>,
     pub rechts: &'a mut Option<Position>,
+    pub extra: Extra<'a>,
 }
 
 impl Plugin for Lagen<'_> {
@@ -230,12 +303,33 @@ impl Plugin for Lagen<'_> {
         }
         let stale = |c: &CotNotice| !c.stale.is_empty() && c.stale < self.nu;
         // markers (geen spelers, geen chat)
-        for c in self.units.values().filter(|c| !is_speler(c) && c.chat.is_none() && c.emergency.is_none() && (c.lat != 0.0 || c.lon != 0.0)) {
+        // routes en flanklijnen (lijnen over meerdere punten)
+        for c in self.units.values().filter(|c| c.punten.len() >= 2 && !stale(c)) {
+            let k = route_kleur(c.callsign.as_deref().unwrap_or(""));
+            let pts: Vec<Pos2> = c.punten.iter().map(|q| p(q[0], q[1])).collect();
+            painter.add(Shape::line(pts.clone(), Stroke::new(6.0, Color32::from_black_alpha(160))));
+            painter.add(Shape::line(pts.clone(), Stroke::new(3.5, k)));
+            if let [.., a, b] = pts.as_slice() {
+                let r = (*b - *a).normalized();
+                let dwars = egui::vec2(-r.y, r.x);
+                painter.add(Shape::convex_polygon(vec![*b + r * 4.0, *b - r * 12.0 + dwars * 8.0, *b - r * 12.0 - dwars * 8.0], k, Stroke::new(1.2, Color32::BLACK)));
+            }
+            let midden = pts[pts.len() / 2];
+            if let Some(n) = &c.callsign {
+                label(&painter, midden + egui::vec2(8.0, -10.0), n, k);
+            }
+            kandidaat(midden, &c.uid);
+        }
+        for c in self.units.values().filter(|c| !is_speler(c) && c.chat.is_none() && c.emergency.is_none() && c.punten.len() < 2 && (c.lat != 0.0 || c.lon != 0.0)) {
             let pos = p(c.lat, c.lon);
             let k = kant_kleur(kant(&c.cot_type));
             symbool(&painter, pos, &c.cot_type, k);
             if let Some(n) = &c.callsign {
-                label(&painter, pos + egui::vec2(11.0, 0.0), n, if stale(c) { Color32::GRAY } else { k });
+                let tekst = match timer_tekst(&c.stale) {
+                    Some(tm) => format!("{n} {tm}"),
+                    None => n.clone(),
+                };
+                label(&painter, pos + egui::vec2(11.0, 0.0), &tekst, if stale(c) { Color32::GRAY } else { k });
             }
             kandidaat(pos, &c.uid);
         }
@@ -318,6 +412,69 @@ impl Plugin for Lagen<'_> {
             let wat = c.emergency.as_ref().map(|e| e.0.as_str()).unwrap_or(t("nood"));
             label(&painter, pos + egui::vec2(14.0, 14.0), &format!("⚠ {wat} {}", c.callsign.as_deref().unwrap_or("")), Color32::from_rgb(255, 90, 90));
             ui.ctx().request_repaint();
+        }
+        // veldscherm: teamleider, huidig doel met bloodhound-lijn, eigen positie en schetsen
+        let vak = response.rect;
+        let ex = &self.extra;
+        let goud = Color32::from_rgb(255, 196, 0);
+        for (q, naam) in &ex.teamleiders {
+            let pos = p(q[0], q[1]);
+            let afst = ex.ik.map(|i| afstand_tekst(afstand_richting(i[0], i[1], q[0], q[1]).0)).unwrap_or_default();
+            if vak.contains(pos) {
+                painter.circle_stroke(pos, 14.0, Stroke::new(2.5, goud));
+                label(&painter, pos + egui::vec2(-12.0, -24.0), &format!("★ TL {naam}"), goud);
+            } else {
+                rand_pijl(&painter, vak, pos, &format!("★ TL {naam} {afst}"), goud);
+            }
+        }
+        if let Some((q, naam)) = &ex.doel {
+            let pos = p(q[0], q[1]);
+            let rood = Color32::from_rgb(255, 70, 70);
+            if let Some(i) = ex.ik {
+                let pi = p(i[0], i[1]);
+                // bloodhound: stippellijn van jou naar het doel, met afstand en richting
+                painter.extend(Shape::dashed_line(&[pi, pos], Stroke::new(3.0, Color32::from_black_alpha(170)), 10.0, 6.0));
+                painter.extend(Shape::dashed_line(&[pi, pos], Stroke::new(2.0, rood), 10.0, 6.0));
+                let (m, r) = afstand_richting(i[0], i[1], q[0], q[1]);
+                let midden = pi + (pos - pi) * 0.5;
+                if vak.contains(midden) {
+                    label(&painter, midden + egui::vec2(6.0, 0.0), &format!("{} · {r:.0}°", afstand_tekst(m)), Color32::WHITE);
+                }
+            }
+            if vak.contains(pos) {
+                let f = (self.tijd * 1.2).fract() as f32;
+                painter.circle_stroke(pos, 10.0, Stroke::new(3.0, rood));
+                painter.circle_stroke(pos, 16.0 + 14.0 * f, Stroke::new(2.0, rood.gamma_multiply(1.0 - f)));
+                label(&painter, pos + egui::vec2(14.0, 12.0), &format!("🎯 {naam}"), rood);
+                ui.ctx().request_repaint();
+            } else {
+                let afst = ex.ik.map(|i| afstand_tekst(afstand_richting(i[0], i[1], q[0], q[1]).0)).unwrap_or_default();
+                rand_pijl(&painter, vak, pos, &format!("🎯 {naam} {afst}"), rood);
+            }
+        }
+        if let Some(i) = ex.ik {
+            let pos = p(i[0], i[1]);
+            painter.circle(pos, 6.0, Color32::from_rgb(40, 140, 255), Stroke::new(2.5, Color32::WHITE));
+        }
+        for (pts, k) in &ex.schets {
+            let pts: Vec<Pos2> = pts.iter().map(|q| p(q[0], q[1])).collect();
+            if pts.len() > 1 {
+                painter.extend(Shape::dashed_line(&pts, Stroke::new(3.0, *k), 8.0, 5.0));
+            }
+            for (i, q) in pts.iter().enumerate() {
+                painter.circle(*q, 5.0, *k, Stroke::new(1.5, Color32::WHITE));
+                painter.text(*q + egui::vec2(0.0, -11.0), Align2::CENTER_CENTER, (i + 1).to_string(), FontId::proportional(11.0), Color32::WHITE);
+            }
+        }
+        if ex.plaatsen {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+        }
+        let plaatsen = ex.plaatsen;
+        if let (true, true, Some(kp)) = (plaatsen, response.clicked(), self.extra.klik_pos) {
+            if let Some(m) = response.interact_pointer_pos() {
+                *kp = Some(projector.unproject(m.to_vec2()));
+            }
+            return;
         }
         // meetlint (afstand en richting)
         if let Some((a, b)) = self.meten {

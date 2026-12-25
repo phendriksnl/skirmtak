@@ -104,6 +104,7 @@ pub fn lees(app: &App, van: &str, tot: &str, uid: Option<&str>) -> Vec<TerugRij>
             remarks: e.remarks.clone(),
             emergency: e.emergency.clone(),
             links: e.links.clone(),
+            punten: e.punten.clone(),
         });
     }
     uit

@@ -24,6 +24,8 @@ mod spraak;
 mod team;
 mod terug;
 mod meshcore;
+mod missie;
+mod veld;
 mod topologie;
 mod video;
 mod wallboard;
@@ -132,6 +134,9 @@ const NAV_GROEPEN_USER: [(&str, &[Tab]); 2] = [
     ("Veld", &[Tab::Kaart, Tab::Team]),
     ("Radio & meer", &[Tab::Spraak, Tab::Video]),
 ];
+
+/// Label voor een proeftuin-build (een testbranch); op `main`: `None`.
+pub const PROEFTUIN: Option<&str> = None;
 
 fn default_true() -> bool {
     true
@@ -254,6 +259,17 @@ pub enum Msg {
     /// Rechtenmatrix per rol (`Instellingen → Rollen & rechten`).
     Rollen(Res<Vec<serde_json::Value>>),
     RollenOpgeslagen(Res<Vec<serde_json::Value>>),
+    /// Lopende missies (alleen wat nu actief is).
+    MissieStatus(Res<Vec<MissieLopend>>),
+    /// Mission Maker: alle missies (beheer).
+    Missies(Res<Vec<Missie>>),
+    MissieOpgeslagen(Res<Missie>),
+    MissieBijgewerkt(Res<Missie>),
+    /// Video voor het beeld-in-beeld op de kaart (fouten stil).
+    PipVideo(Res<VideoOverzicht>),
+    /// Antwoord dat we niet tonen (achtergrond).
+    #[allow(dead_code)]
+    Stil(Res<serde_json::Value>),
 }
 
 enum Live {
@@ -269,6 +285,16 @@ struct NieuweMarker {
     naam: String,
     soort: usize,
     opmerking: String,
+    /// `team`, `iedereen` of `dichtbij` (leeg = nog niet ingevuld).
+    naar: String,
+    /// Straal in meter bij `dichtbij`.
+    straal: u32,
+    /// Ook een chatbericht met de positie.
+    ping: bool,
+    /// Index in `veld::TIMERS`.
+    timer: usize,
+    duur: u32,
+    over: u32,
 }
 
 const MARKERSOORTEN: [(&str, &str); 6] = [
@@ -451,6 +477,8 @@ pub struct App {
     veld_koppel: (String, String, bool),
     rollen_data: Vec<serde_json::Value>,
     rollen_geladen: bool,
+    /// Veldscherm op de kaart en de Mission Maker.
+    veld: veld::VeldUi,
 }
 
 fn web_basis() -> String {
@@ -687,6 +715,7 @@ impl App {
             veld_koppel: (String::new(), "Blauw".into(), true),
             rollen_data: vec![],
             rollen_geladen: false,
+            veld: Default::default(),
         };
         app.net.get("/api/setup", Msg::Setup);
         app.net.get("/api/status", Msg::Status);
@@ -720,6 +749,10 @@ impl App {
                 }
                 if !crate::stijl::smal(ui.ctx()) {
                     ui.label(RichText::new(&me.username).strong().color(p.tekst));
+                }
+                if let Some(label) = PROEFTUIN {
+                    crate::stijl::badge(ui, label, Color32::BLACK, Color32::from_rgb(255, 196, 0))
+                        .on_hover_text(t("Dit is een proeftuin-build, niet de gewone beta. Nieuwe functies worden hier getest."));
                 }
                 if me.is_viewer() {
                     crate::stijl::badge(ui, t("👁 kijken"), p.geel, p.accent_bg)
@@ -1260,6 +1293,39 @@ impl App {
                         self.recordings = s;
                     }
                 }
+                Msg::MissieStatus(r) => {
+                    if let Ok(v) = r {
+                        self.missie_status(v, ctx);
+                    }
+                }
+                Msg::Missies(r) => {
+                    if let Ok(v) = r {
+                        self.veld.missie.lijst = v;
+                    }
+                }
+                Msg::MissieOpgeslagen(r) => match r {
+                    Ok(m) => {
+                        self.melden(tf("missie {} opgeslagen", &[&m.naam]), false, ctx);
+                        self.veld.missie.bijwerken(m);
+                        self.veld.missie.bewerk = None;
+                        self.veld.missie.plaats = None;
+                        self.veld.lopend_ververst = 0.0;
+                    }
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::MissieBijgewerkt(r) => match r {
+                    Ok(m) => {
+                        self.veld.missie.bijwerken(m);
+                        self.veld.lopend_ververst = 0.0;
+                    }
+                    Err(e) => self.melden(e, true, ctx),
+                },
+                Msg::PipVideo(r) => {
+                    if let Ok(v) = r {
+                        self.video = Some(v);
+                    }
+                }
+                Msg::Stil(_) => {}
                 Msg::Done(wat, r, tab) => {
                     match r {
                         Ok(_) => self.melden(wat, false, ctx),
@@ -1448,7 +1514,13 @@ impl App {
             Some(t) if !t.rijen.is_empty() => terug::rfc(t.t),
             _ => now_rfc(),
         };
-        let (mut klik, mut rechts, mut meet_klik) = (None, None, None);
+        let (mut klik, mut rechts, mut meet_klik, mut klik_pos) = (None, None, None, None);
+        if self.terug.is_none() {
+            self.veld_poll(ui.ctx());
+            self.volg_doel_centreren();
+        }
+        let mut extra = if self.terug.is_none() { self.veld_extra() } else { kaart::Extra::default() };
+        extra.klik_pos = Some(&mut klik_pos);
         // speler volgen
         let volg_units = self.terug.as_ref().map(|t| &t.units).unwrap_or(&self.units);
         if let Some(c) = self.volg.as_ref().and_then(|u| volg_units.get(u)) {
@@ -1474,6 +1546,7 @@ impl App {
             meet_klik: &mut meet_klik,
             klik: &mut klik,
             rechts: &mut rechts,
+            extra,
         };
         let midden = kaart::positie(52.13, 5.29);
         let offline_slug = self.kaarten.iter().find(|k| k.luchtfoto.aanwezig).map(|k| k.slug.clone());
@@ -1524,6 +1597,7 @@ impl App {
                             crate::stijl::schakelaar(ui, &mut self.v.sporen, t("sporen"));
                             crate::stijl::schakelaar(ui, &mut self.v.velden, t("airsoftvelden"));
                         });
+                        self.snel_naar(ui, (max_w - 40.0).min(260.0), &mut naar);
                         egui::ComboBox::from_id_salt("naar-veld-m").selected_text(t("ga naar veld…")).width((max_w - 20.0).min(260.0)).show_ui(ui, |ui| {
                             for f in &velden_cfg {
                                 if ui.button(&f.name).clicked() {
@@ -1587,6 +1661,7 @@ impl App {
                             ui.label(RichText::new(t("rechtsklik: marker of aanwijzen")).small().color(p.zacht));
                         }
                     });
+                    self.snel_naar(ui, 300.0, &mut naar);
                 }
             });
         });
@@ -1596,6 +1671,15 @@ impl App {
         }
         if let Some(uid) = klik {
             self.gekozen = Some(uid);
+        }
+        if let Some(pos) = klik_pos {
+            self.veld_klik(pos);
+        }
+        if self.terug.is_none() {
+            self.veld_balk(ui, rect);
+            self.route_paneel(ui, rect);
+            let ctx = ui.ctx().clone();
+            self.missie_paneel(&ctx, rect);
         }
         if let (Some(p), Some(m)) = (meet_klik, self.meten.as_mut()) {
             *m = match *m {
@@ -1631,8 +1715,10 @@ impl App {
         if self.terug.is_some() {
             self.terug_paneel(ui, rect);
         }
-        if let (Some(pos), true) = (rechts, admin && self.terug.is_none()) {
+        let speler = self.me().is_some_and(|u| !u.is_viewer());
+        if let (Some(pos), true) = (rechts, speler && self.terug.is_none()) {
             self.nieuw = Some(NieuweMarker { pos: Some(pos), ..Default::default() });
+            self.veld.marker_kiezen = false;
         }
         // details van de gekozen eenheid
         let units = self.terug.as_ref().map(|t| &t.units).unwrap_or(&self.units);
@@ -1663,6 +1749,9 @@ impl App {
                         let mut v = self.volg.as_deref() == Some(c.uid.as_str());
                         if crate::stijl::schakelaar(ui, &mut v, t("🎯 volgen op de kaart")).changed() {
                             self.volg = v.then(|| c.uid.clone());
+                            if v {
+                                self.veld.volg_doel = false;
+                            }
                         }
                     }
                     if admin && !kaart::is_speler(&c) && ui.button(t("🗑 Bij iedereen verwijderen")).clicked() {
@@ -1672,57 +1761,6 @@ impl App {
                     }
                 });
             });
-        }
-    }
-
-    fn nieuwe_marker(&mut self, ctx: &egui::Context) {
-        let Some(n) = &mut self.nieuw else { return };
-        let mut sluit = false;
-        let mut plaats = false;
-        let mut wijs = false;
-        let modal = egui::Modal::new(egui::Id::unique("marker-modal")).show(ctx, |ui| {
-            ui.set_max_width(380.0);
-            ui.heading(t("📍 Nieuwe marker"));
-            if let Some(p) = n.pos {
-                ui.label(RichText::new(format!("{:.5}, {:.5}", p.y(), p.x())).monospace().weak());
-            }
-            ui.horizontal_wrapped(|ui| {
-                for (i, (naam, _)) in MARKERSOORTEN.iter().enumerate() {
-                    ui.selectable_value(&mut n.soort, i, t(naam));
-                }
-            });
-            ui.add(egui::TextEdit::singleline(&mut n.naam).hint_text(t("naam (bijv. Doel Alpha)")).desired_width(f32::INFINITY));
-            ui.add(egui::TextEdit::singleline(&mut n.opmerking).hint_text(t("opmerking")).desired_width(f32::INFINITY));
-            ui.label(RichText::new(t("Verschijnt op de kaart van alle telefoons.")).small().weak());
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                plaats = ui.add_enabled(!n.naam.trim().is_empty(), egui::Button::new(t("Plaatsen"))).clicked();
-                ui.separator();
-                wijs = ui.button(t("👉 Aanwijzen")).on_hover_text(t("Digitale aanwijzer (SPI): verschijnt 5 minuten bij iedereen, vorige verdwijnt. Geen naam nodig.")).clicked();
-                if ui.button(t("Annuleren")).clicked() {
-                    sluit = true;
-                }
-            });
-        });
-        if modal.should_close() {
-            sluit = true;
-        }
-        if wijs {
-            if let Some(p) = n.pos {
-                let body = serde_json::json!({"uid": "SKIRMTAK-HQ.SPI1", "name": "HQ aanwijzer", "cot_type": "b-m-p-s-p-i", "lat": p.y(), "lon": p.x(), "remarks": n.opmerking, "stale_s": 300, "to": "all"});
-                self.actie("POST", "/api/marker", Some(body), t("aangewezen op alle telefoons"), None);
-            }
-            self.nieuw = None;
-            return;
-        }
-        if plaats {
-            if let Some(p) = n.pos {
-                let body = serde_json::json!({"name": n.naam.trim(), "cot_type": MARKERSOORTEN[n.soort].1, "lat": p.y(), "lon": p.x(), "remarks": n.opmerking, "to": "all"});
-                self.actie("POST", "/api/marker", Some(body), t("marker geplaatst"), None);
-            }
-            self.nieuw = None;
-        } else if sluit {
-            self.nieuw = None;
         }
     }
 
@@ -5051,7 +5089,8 @@ impl eframe::App for App {
                     Tab::Account => self.account_tab(ui),
                 }
             });
-        self.nieuwe_marker(&ctx);
+        self.nieuwe_marker_veld(&ctx);
+        self.pip_auto(&ctx);
         self.credentials_venster(&ctx);
         self.koppel_venster(&ctx);
         self.bulk_venster(&ctx);
@@ -5353,6 +5392,7 @@ impl eframe::App for App {
             m.areas().visible_layer_ids().iter().any(|l| l.id != toast_id && matches!(l.order, egui::Order::Middle | egui::Order::Foreground))
         });
         self.flows_iframe(&ctx, venster_open);
+
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {

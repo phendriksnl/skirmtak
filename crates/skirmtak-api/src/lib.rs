@@ -1200,6 +1200,9 @@ pub struct CotNotice {
     /// Koers en snelheid uit `<track>`.
     pub course: Option<f64>,
     pub speed: Option<f64>,
+    /// Punten (lat, lon) uit `<link point>`: lijnen en routes (`u-d-f`, `b-m-r`).
+    #[serde(default)]
+    pub punten: Vec<[f64; 2]>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1282,6 +1285,8 @@ pub struct TerugRij {
     pub emergency: Option<(String, bool)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub punten: Vec<[f64; 2]>,
 }
 
 /// Een dag met opgeslagen geschiedenis.
@@ -1529,6 +1534,116 @@ pub struct Skirm {
     pub rijders: Vec<Rijder>,
     /// Score uit de datumprikker (som van de gewichten).
     pub score: f32,
+    /// Afwijkende veiligheidsregels van dit veld (joule, BB-gewicht), als die bekend zijn.
+    pub regels: Option<VeldRegels>,
+}
+
+/// Veiligheidsregels van een veld die afwijken van de gewone NAB-regels (bijv. Combat City: max 0,25 g BB's).
+/// Per veld opgeslagen (op de korte locatienaam), dus ze gelden voor elke skirm op dat veld.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VeldRegels {
+    /// Korte locatienaam (deel voor de eerste komma), de sleutel.
+    pub locatie: String,
+    /// Maximaal BB-gewicht in gram.
+    pub max_bb: Option<f64>,
+    /// Maximale energie in joule.
+    pub max_joule: Option<f64>,
+    /// Vrije tekst, bijv. "geen full-auto binnen" of "alleen bio-BB's".
+    pub tekst: String,
+    pub door: String,
+}
+
+impl VeldRegels {
+    /// Iets ingevuld? Dan wijkt het veld af van NAB en tonen we een waarschuwing.
+    pub fn afwijkend(&self) -> bool {
+        self.max_bb.is_some() || self.max_joule.is_some() || !self.tekst.trim().is_empty()
+    }
+
+    /// Korte samenvatting, bijv. "max 0,25 g BB · max 1,2 J · geen full-auto".
+    pub fn samenvatting(&self, en: bool) -> String {
+        let komma = |x: f64| {
+            let s = format!("{x}");
+            if en { s } else { s.replace('.', ",") }
+        };
+        let mut d = vec![];
+        if let Some(b) = self.max_bb {
+            d.push(format!("max {} g BB", komma(b)));
+        }
+        if let Some(j) = self.max_joule {
+            d.push(format!("max {} J", komma(j)));
+        }
+        if !self.tekst.trim().is_empty() {
+            d.push(self.tekst.trim().to_string());
+        }
+        d.join(" · ")
+    }
+}
+
+/// Korte locatienaam: het deel voor de eerste komma ("Combat City, Spijkenisse" → "Combat City").
+pub fn korte_locatie(locatie: &str) -> String {
+    locatie.split(',').next().unwrap_or(locatie).trim().to_string()
+}
+
+/// Slimme datuminvoer: `20270101`, `2027-1-1`, `1-1-2027`, `01012027` of `1-1` (dit of volgend jaar) → `2027-01-01`.
+/// `vandaag` is `(jaar, maand, dag)` en is nodig voor invoer zonder jaar.
+pub fn slimme_datum(invoer: &str, vandaag: (i32, u32, u32)) -> Option<String> {
+    let s = invoer.trim();
+    let geldig = |j: i32, m: u32, d: u32| -> Option<String> {
+        let dagen = match m {
+            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+            4 | 6 | 9 | 11 => 30,
+            2 if (j % 4 == 0 && j % 100 != 0) || j % 400 == 0 => 29,
+            2 => 28,
+            _ => return None,
+        };
+        ((1900..=2200).contains(&j) && (1..=dagen).contains(&d)).then(|| format!("{j:04}-{m:02}-{d:02}"))
+    };
+    if s.chars().all(|c| c.is_ascii_digit()) {
+        return match s.len() {
+            8 if s.starts_with("19") || s.starts_with("20") => geldig(s[0..4].parse().ok()?, s[4..6].parse().ok()?, s[6..8].parse().ok()?),
+            8 => geldig(s[4..8].parse().ok()?, s[2..4].parse().ok()?, s[0..2].parse().ok()?),
+            6 => geldig(2000 + s[4..6].parse::<i32>().ok()?, s[2..4].parse().ok()?, s[0..2].parse().ok()?),
+            4 => zonder_jaar(s[0..2].parse().ok()?, s[2..4].parse().ok()?, vandaag, &geldig),
+            _ => None,
+        };
+    }
+    let delen: Vec<&str> = s.split(['-', '/', '.', ' ']).filter(|x| !x.is_empty()).collect();
+    let n: Vec<u32> = delen.iter().map(|x| x.parse().ok()).collect::<Option<_>>()?;
+    match (n.as_slice(), delen.first().map(|x| x.len())) {
+        ([j, m, d], Some(4)) => geldig(*j as i32, *m, *d),
+        ([d, m, j], _) if *j >= 1900 => geldig(*j as i32, *m, *d),
+        ([d, m, j], _) if *j < 100 => geldig(2000 + *j as i32, *m, *d),
+        ([d, m], _) => zonder_jaar(*d, *m, vandaag, &geldig),
+        _ => None,
+    }
+}
+
+fn zonder_jaar(d: u32, m: u32, vandaag: (i32, u32, u32), geldig: &dyn Fn(i32, u32, u32) -> Option<String>) -> Option<String> {
+    // al geweest dit jaar? dan volgend jaar
+    let jaar = if (m, d) < (vandaag.1, vandaag.2) { vandaag.0 + 1 } else { vandaag.0 };
+    geldig(jaar, m, d)
+}
+
+/// Slimme tijdinvoer: `1500` → `15:00`, `930` → `09:30`, `15` → `15:00`, `15.30`/`15:30`/`15u30` → `15:30`.
+/// Leeg blijft leeg.
+pub fn slimme_tijd(invoer: &str) -> Option<String> {
+    let s = invoer.trim();
+    if s.is_empty() {
+        return Some(String::new());
+    }
+    let (u, m): (u32, u32) = if s.chars().all(|c| c.is_ascii_digit()) {
+        match s.len() {
+            1 | 2 => (s.parse().ok()?, 0),
+            3 => (s[0..1].parse().ok()?, s[1..3].parse().ok()?),
+            4 => (s[0..2].parse().ok()?, s[2..4].parse().ok()?),
+            _ => return None,
+        }
+    } else {
+        let (a, b) = s.split_once([':', '.', 'u', 'h'])?;
+        (a.trim().parse().ok()?, if b.trim().is_empty() { 0 } else { b.trim().parse().ok()? })
+    };
+    (u < 24 && m < 60).then(|| format!("{u:02}:{m:02}"))
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -1590,6 +1705,8 @@ pub struct SkirmNieuw {
     pub prijs: Option<f64>,
     pub url: Option<String>,
     pub notitie: String,
+    /// Afwijkende veiligheidsregels van het veld (worden per veld bewaard).
+    pub regels: Option<VeldRegels>,
 }
 
 /// `POST /api/team/skirms/{id}/stem`: eigen keuze (alleen de velden die meekomen veranderen).
@@ -1620,4 +1737,189 @@ pub struct SkirmStatusVraag {
     pub status: String,
     /// Bij bevestigen: bericht naar alle telefoons (ATAK-chat) en kaartpakket van het veld klaarzetten.
     pub melden: bool,
+}
+
+// ======================= Mission Maker en kaartacties =======================
+
+/// Soorten stappen in een missie. Elke stap verschijnt pas op de kaart als hij aan de beurt is.
+pub const MISSIE_SOORTEN: [&str; 6] = ["doel", "poi", "marker", "route", "opfor", "fob"];
+/// Soorten routes met hun kleur (ARGB voor ATAK).
+pub const ROUTE_SOORTEN: [(&str, u32); 3] = [("aanval", 0xFFE53935), ("verdediging", 0xFF1E88E5), ("escorte", 0xFF43A047)];
+
+/// Een voorbereid tactisch plan: doelen, POI's, markers, routes, verwachte opfor en een voorgestelde FOB,
+/// elk op een tijd na de start of met de hand aan te zetten.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Missie {
+    pub id: String,
+    pub naam: String,
+    pub notitie: String,
+    /// TAK-groep die de missie ziet; leeg = iedereen.
+    pub groep: String,
+    /// Starttijd (RFC 3339) als de missie loopt; `None` = niet gestart.
+    pub gestart: Option<String>,
+    pub stappen: Vec<MissieStap>,
+    /// Ingebouwde missie voor losse markers met een timer van de kaart (niet bewerken in de Mission Maker).
+    pub kaart: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MissieStap {
+    pub id: String,
+    /// Een van [`MISSIE_SOORTEN`].
+    pub soort: String,
+    pub naam: String,
+    pub opmerking: String,
+    /// Punten (lat, lon): één voor een marker of doel, meer voor een route.
+    pub punten: Vec<[f64; 2]>,
+    /// Bij een route: een van [`ROUTE_SOORTEN`]. Bij een marker: het CoT-type.
+    pub route: String,
+    /// Minuten na de start; `None` = alleen met de hand.
+    pub na_min: Option<u32>,
+    /// Hoe lang hij blijft staan (minuten); `None` = tot het einde van de missie.
+    pub duur_min: Option<u32>,
+    /// Met de hand aangezet.
+    pub hand: bool,
+    /// Afgerond (bij een doel: het volgende doel wordt het huidige).
+    pub klaar: bool,
+    /// Bij een marker van de kaart: `enkel`, `vasthouden` of `start-eind` (alleen voor de tekst).
+    pub timer: String,
+    /// Wie hem plaatste (kaartmarkers).
+    pub door: String,
+}
+
+impl MissieStap {
+    /// Staat deze stap nu op de kaart? `min` = minuten sinds de start van de missie (`None` = niet gestart).
+    pub fn actief(&self, min: Option<f64>) -> bool {
+        let Some(min) = min else { return false };
+        if self.klaar {
+            return false;
+        }
+        if self.hand {
+            return true;
+        }
+        let Some(na) = self.na_min else { return false };
+        let na = na as f64;
+        min >= na && self.duur_min.is_none_or(|d| min < na + d as f64)
+    }
+}
+
+impl Missie {
+    /// Het huidige doel: het laatste actieve doel in de volgorde van de missie.
+    /// `min` = minuten sinds de start (`None` als de missie niet loopt).
+    pub fn huidig_doel(&self, min: Option<f64>) -> Option<&MissieStap> {
+        self.stappen.iter().filter(|s| s.soort == "doel" && s.actief(min)).last()
+    }
+}
+
+/// `GET /api/missies/status`: wat er nu voor deze speler op de kaart staat.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MissieLopend {
+    pub id: String,
+    pub naam: String,
+    pub gestart: Option<String>,
+    /// Alleen de stappen die nu actief zijn (het plan zelf blijft geheim tot het nodig is).
+    pub actief: Vec<MissieStap>,
+    pub doel: Option<MissieStap>,
+    /// Aantal stappen dat nog komt (zonder te zeggen wat).
+    pub nog: usize,
+}
+
+/// `POST /api/me/marker`: een speler zet een marker of pingt een plek.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpelerMarker {
+    pub naam: String,
+    pub cot_type: String,
+    pub lat: f64,
+    pub lon: f64,
+    pub opmerking: String,
+    /// `team` (eigen groepen), `iedereen` of `dichtbij`.
+    pub naar: String,
+    /// Straal in meters bij `dichtbij` (standaard 250).
+    pub straal_m: Option<f64>,
+    /// Ook een chatbericht met de positie sturen (ping).
+    pub ping: bool,
+    /// Timer: `""` (geen), `enkel`, `vasthouden` of `start-eind`.
+    pub timer: String,
+    /// Minuten tot hij verschijnt (bij `start-eind`).
+    pub over_min: u32,
+    /// Hoe lang hij blijft staan (minuten).
+    pub duur_min: u32,
+}
+
+/// `POST /api/me/route`: route- of flanklijn tekenen.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpelerRoute {
+    pub naam: String,
+    /// Een van [`ROUTE_SOORTEN`].
+    pub soort: String,
+    pub punten: Vec<[f64; 2]>,
+    /// `team` of `iedereen`.
+    pub naar: String,
+    /// Hoe lang hij blijft staan (minuten, standaard 60).
+    pub duur_min: u32,
+}
+
+/// `POST /api/me/sos`: snel het team waarschuwen.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpelerSos {
+    /// `vuur` (onder vuur/onderdrukt) of `geraakt`.
+    pub soort: String,
+    pub lat: Option<f64>,
+    pub lon: Option<f64>,
+    pub intrekken: bool,
+}
+
+#[cfg(test)]
+mod ian_tests {
+    use super::*;
+
+    #[test]
+    fn slimme_datum_en_tijd() {
+        let v = (2026, 12, 25);
+        assert_eq!(slimme_datum("20270101", v).as_deref(), Some("2027-01-01"));
+        assert_eq!(slimme_datum("2027-1-1", v).as_deref(), Some("2027-01-01"));
+        assert_eq!(slimme_datum("1-1-2027", v).as_deref(), Some("2027-01-01"));
+        assert_eq!(slimme_datum("01012027", v).as_deref(), Some("2027-01-01"));
+        assert_eq!(slimme_datum("140227", v).as_deref(), Some("2027-02-14"));
+        assert_eq!(slimme_datum("1/1", v).as_deref(), Some("2027-01-01"));
+        assert_eq!(slimme_datum("31-12", v).as_deref(), Some("2026-12-31"));
+        assert_eq!(slimme_datum("2027-02-30", v), None);
+        assert_eq!(slimme_datum("hallo", v), None);
+        assert_eq!(slimme_tijd("1500").as_deref(), Some("15:00"));
+        assert_eq!(slimme_tijd("930").as_deref(), Some("09:30"));
+        assert_eq!(slimme_tijd("9").as_deref(), Some("09:00"));
+        assert_eq!(slimme_tijd("15.30").as_deref(), Some("15:30"));
+        assert_eq!(slimme_tijd("15u").as_deref(), Some("15:00"));
+        assert_eq!(slimme_tijd("").as_deref(), Some(""));
+        assert_eq!(slimme_tijd("2500"), None);
+    }
+
+    #[test]
+    fn missiestappen_op_tijd() {
+        let s = MissieStap { soort: "doel".into(), na_min: Some(10), duur_min: Some(5), ..Default::default() };
+        assert!(!s.actief(None));
+        assert!(!s.actief(Some(9.9)));
+        assert!(s.actief(Some(10.0)));
+        assert!(!s.actief(Some(15.0)));
+        let hand = MissieStap { soort: "doel".into(), hand: true, ..Default::default() };
+        assert!(hand.actief(Some(0.0)));
+        let m = Missie { stappen: vec![MissieStap { id: "a".into(), na_min: Some(0), ..s.clone() }, MissieStap { id: "b".into(), na_min: Some(12), duur_min: None, ..s }], ..Default::default() };
+        assert_eq!(m.huidig_doel(Some(1.0)).map(|s| s.id.as_str()), Some("a"));
+        assert_eq!(m.huidig_doel(Some(13.0)).map(|s| s.id.as_str()), Some("b"));
+    }
+
+    #[test]
+    fn regels_samenvatting() {
+        let r = VeldRegels { max_bb: Some(0.25), max_joule: Some(1.2), ..Default::default() };
+        assert!(r.afwijkend());
+        assert_eq!(r.samenvatting(false), "max 0,25 g BB · max 1,2 J");
+        assert!(!VeldRegels::default().afwijkend());
+        assert_eq!(korte_locatie("Combat City, Spijkenisse"), "Combat City");
+    }
 }
