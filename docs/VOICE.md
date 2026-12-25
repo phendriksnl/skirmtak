@@ -24,8 +24,11 @@ you log in with your SkirmTAK callsign and password.
 - **Settings:** turn on **push-to-talk** (Mumla: Settings → Audio → Push to talk). In the field you can use a
   Bluetooth PTT button or the volume button.
 
-Voice runs over the same TCP connection as everything else (tunnelled). So no UDP is needed: it works behind any
-NAT and on 4G.
+Voice goes over **UDP** when that works (less delay, no TCP head-of-line blocking on a bad 4G link), encrypted
+with OCB2-AES128 like every Mumble server. If UDP doesn't get through (a firewall, a strict NAT, a TCP-only port
+forward), the app notices by itself and sends voice through the TCP connection instead (tunnelled). So UDP is
+optional but better: **open port 64738 for both TCP and UDP** in your firewall or port forward. Mumla's
+*TCP only* option keeps working too.
 
 ## Channels
 
@@ -62,7 +65,8 @@ Web app → ⚙ Settings → **🎧 Voice (Mumble)**, or in `skirmtak.toml`:
 ```toml
 [mumble]
 enabled = true
-listen = "0.0.0.0:64738"
+listen = "0.0.0.0:64738"   # TCP and UDP on the same port
+udp = true                 # voice over UDP when possible; false = TCP tunnel only (as before)
 welcome = "Welcome to SkirmTAK."
 kanalen = ["Algemeen"]       # fixed channels for everyone ("Algemeen" = built-in, shown as "General" in English)
 commandopost = true
@@ -78,13 +82,24 @@ is refreshed every 2 seconds. Everyone who is logged in sees this tab, ordinary 
 
 ## Technical details
 
-- **Protocol:** Mumble 1.4 (control via TLS and protobuf, voice as `UDPTunnel` in the legacy format). Mumble
-  1.5 clients fall back to that automatically.
+- **Protocol:** Mumble 1.4: control via TLS and protobuf; voice in the legacy packet format, either over UDP
+  (encrypted, `CryptSetup` with a random key and nonces per session, OCB2-AES128 including Mumble's XEX*
+  countermeasure) or as `UDPTunnel` over TLS. The server announces itself as 1.4, so Mumble 1.5 clients use the
+  legacy format as well (the 1.5 protobuf UDP format isn't needed). The unencrypted UDP ping for the client's
+  server list (users, bandwidth) is answered too.
+- **UDP or tunnel:** a client is recognised by its UDP source address (an unknown address is matched by trying
+  the keys of sessions without a UDP address, like murmur). Voice to a player goes over UDP while that player
+  recently sent a valid UDP packet; once the player sends voice through the tunnel (or Mumla's *TCP only*
+  signal), it goes back to the tunnel. With `udp = false` the server sends no `CryptSetup` and everything stays
+  on TCP. If the UDP port can't be opened, the server logs a warning and continues TCP-only.
 - **Opus:** the server forwards players' voice unchanged, without decoding. Only the PMR audio is
   encoded: 8 kHz mono, 20 ms per packet. For that the server uses `unsafe-libopus`, libopus translated to
   Rust, so no C toolchain is needed for musl/aarch64.
 - **Tested:**
   - `cargo test`: login, channel permissions, forwarding and PMR audio (Opus) up to and including decoding at the client.
+  - `cargo test`: OCB2-AES128 against Mumble's own test suite (the draft-krovetz-ocb-00 vectors, all lengths,
+    XEX* attack, lost/late/replayed packets, tampering), and encrypted UDP voice between two clients with
+    fallback to the tunnel, nonce resync and replay rejection.
   - With the real client library pymumble: connecting, the channel tree, receiving PMR audio, two players who
     hear each other in Team Blauw, and logging in with a capital letter.
 - **Not yet:** whispering to targets (VoiceTarget), recording, and a talk button in the web app.
@@ -95,4 +110,5 @@ is refreshed every 2 seconds. Everyone who is logged in sees this tab, ordinary 
 |---|---|---|
 | Mumble | `tak.example.org:64738` | `skirmtak-demo.barfu.nl:18738` |
 
-The demo's public host forwards the port as raw TCP to the container.
+Open 64738 for **TCP and UDP**. The demo's public host forwards the port as raw TCP only to the container, so
+there voice falls back to the tunnel.

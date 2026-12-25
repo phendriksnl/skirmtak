@@ -756,8 +756,10 @@ pub struct MeshSend {
 #[serde(default)]
 pub struct Mumble {
     pub enabled: bool,
-    /// TCP (spraak gaat getunneld over TCP; UDP is niet nodig).
+    /// Adres voor TCP én UDP (zelfde poort). Spraak gaat over UDP als dat werkt, anders getunneld over TCP.
     pub listen: String,
+    /// Spraak ook over UDP (versleuteld, OCB2-AES128). Uit: alleen de TCP-tunnel, zoals vroeger.
+    pub udp: bool,
     pub welcome: String,
     /// Vaste kanalen voor iedereen.
     pub kanalen: Vec<String>,
@@ -780,6 +782,7 @@ impl Default for Mumble {
         Self {
             enabled: true,
             listen: "0.0.0.0:64738".into(),
+            udp: true,
             welcome: "Welkom bij SkirmTAK. Kies je teamkanaal; onder PMR446 hoor je de portofoons live mee.".into(),
             kanalen: vec!["Algemeen".into()],
             commandopost: true,

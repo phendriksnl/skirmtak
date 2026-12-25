@@ -220,7 +220,7 @@ impl App {
                             tabel_rij(ui, p, "8443 (HTTPS/mTLS)", "Marti-API: data packages, uploads, plugin-updateserver");
                             tabel_rij(ui, p, "8446 (HTTPS)", "Certificaat-inschrijving (enrollment via QR/wachtwoord)");
                             tabel_rij(ui, p, "8883 (MQTT/TLS)", "Ingebouwde MQTT-broker met TLS (aan te zetten via [mqtt] listen_tls)");
-                            tabel_rij(ui, p, "64738 (TCP/TLS)", "Ingebouwde Mumble-spraakserver (zelfde SkirmTAK-accounts)");
+                            tabel_rij(ui, p, "64738 (TCP/TLS + UDP)", "Ingebouwde Mumble-spraakserver (zelfde SkirmTAK-accounts)");
                             tabel_rij(ui, p, "1935 / 8554 / 8189", "Video via MediaMTX (RTMP, RTSP, WebRTC-TCP)");
                         });
                     });

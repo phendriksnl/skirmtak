@@ -4,6 +4,10 @@
 > **Geen geheimen, wachtwoorden of persoonsgegevens.** Nieuwste entry bovenaan.
 
 ## 25-12-2026
+- **Mumble over UDP (branch `mumble-udp`):** native UDP-spraak naast de TCP-tunnel (`[mumble] udp = true`,
+  zelfde poort): `CryptSetup` + resync, OCB2-AES128 (`mumble/crypt.rs`, getest met Mumbles eigen
+  OCB2-testvectoren en TestCrypt-gevallen), adreskoppeling zoals murmur, serverlijst-ping, automatische
+  terugval op de tunnel. Docs `VOICE.md`/`SPRAAK.md`: 64738 TCP én UDP openzetten. Nog niet getest met echte clients.
 - **Opgeschoond voor publiek:** interne adressen, hostnamen, containernummers en thuispaden uit de docs gehaald
   (`OVERDRACHT.md`, `LOG.md`, `API.md`, `VOICE.md`/`SPRAAK.md`, …). `skirmtak-lcd` leest zijn adres nu uit
   `SKIRMTAK_LCD_URL` / `SKIRMTAK_LCD_ADRESSEN` (voorbeeldunit `crates/skirmtak-lcd/skirmtak-lcd.service`).

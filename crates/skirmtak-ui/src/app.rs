@@ -4012,7 +4012,10 @@ impl App {
                 ui.label(RichText::new(t("Ingebouwde Mumble-server: Mumla (Android) en Mumble (iPhone/pc) loggen in met het SkirmTAK-account.")).weak());
                 crate::stijl::schakelaar(ui, &mut c.mumble.enabled, t("spraakserver aan"));
                 egui::Grid::new("cfg-mumble").num_columns(2).show(ui, |ui| {
-                    veld(ui, t("poort"), t("ip:poort, standaard 0.0.0.0:64738 (TCP; spraak gaat over dezelfde verbinding)"), &mut c.mumble.listen);
+                    veld(ui, t("poort"), t("ip:poort, standaard 0.0.0.0:64738 (TCP en UDP op dezelfde poort)"), &mut c.mumble.listen);
+                    ui.label("UDP");
+                    crate::stijl::schakelaar(ui, &mut c.mumble.udp, t("spraak over UDP als dat lukt (minder vertraging), anders via TCP; zet 64738 TCP én UDP open"));
+                    ui.end_row();
                     veld(ui, t("welkomsttekst"), t("Zien spelers na het verbinden"), &mut c.mumble.welcome);
                     let tx = self.config_tekst.entry("mumble_kanalen").or_default();
                     veld(ui, t("vaste kanalen"), t("Komma-gescheiden, voor iedereen (bijv. Algemeen, Briefing)"), tx);
