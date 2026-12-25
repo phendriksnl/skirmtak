@@ -207,9 +207,12 @@ pub const T: &[(&str, &str)] = &[
     // bestanden
     ("Bestanden en data packages", "Files and data packages"),
     ("🗺 Kaartpakketten", "🗺 Map packages"),
+    ("3D-velden & terreinen", "3D fields & terrain"),
+    ("Alle 3D-velden ↗", "All 3D fields ↗"),
+    ("De 3D-velden vragen een apart wachtwoord. Blood Bounds: de Safe Zone volgt de gescande schuur. Andere punten op de schets kunnen 10–15 m afwijken.", "The 3D fields require a separate password. Blood Bounds: the Safe Zone matches the scanned barn. Other points on the sketch may be off by 10–15 m."),
     (
-        "Per veld één data package: offline luchtfoto (PDOK 8 cm), de geprinte veldkaart als overlay, objecten en spawns (KML) en de PDOK-kaartlagen.",
-        "One data package per field: offline aerial photo (PDOK 8 cm), the printed field map as overlay, objects and spawns (KML) and the PDOK map layers.",
+        "Per veld een offline luchtfoto en kaartlagen. Objecten, spawns en de geprinte veldkaart zijn alleen inbegrepen als ze beschikbaar zijn.",
+        "Each field includes offline aerial imagery and map layers. Objects, spawns and the printed field map are included when available.",
     ),
     ("Andere velden ({}, alleen grens en luchtfoto)", "Other fields ({}, boundary and aerial photo only)"),
     ("📦 Bestanden op de server", "📦 Files on the server"),

@@ -93,4 +93,4 @@ Voorkeur voor **alles in één Rust-binary** zonder C++/`nonfree/`-code:
 - **`boringtun`** (BSD-3, Cloudflare's **WireGuard** in Rust): lichte ingebouwde VPN-tunnel zonder extern programma.
 - **`libzt` (ZeroTier in Rust porten):** wél haalbaar op Linux/Pi/CoreMP135 als groot side project, maar op een kale
   ESP32 te zwaar (en je blijft achter ZeroTierOne C++ / `nonfree/` aanlopen). Voor ESP32-props blijft
-  *lokale veldrouter/wifi → SkirmTAK UDP/MQTT-ingest* de beste route.
+  *lokale veldrouter/wifi → SkirmTAK MQTT of HTTP-ingest* de beste route.

@@ -39,8 +39,8 @@
 <header class="nav"><div class="binnen">
   <a class="logo" href="https://skirmtak.com/">SKIRM<span>TAK</span></a>
   <nav>
-    <a href="#overview" class="hier">Roadmap</a><a href="#flows">Flows</a><a href="#app">Web app</a><a href="#cp">Command post</a><a href="#events">Events</a><a href="#telephony">Telephony</a><a href="#binary">One binary</a><a href="#auth">Login</a>
-    <a href="#fieldnode">Field node</a><a href="#radio">Radio</a><a href="#ai">AI</a><a href="#help">Get involved</a>
+    <a href="#overview" class="hier">Roadmap</a><a href="/roadmap/tree/">🌳 Idea tree</a><a href="#flows">Flows</a><a href="#app">Web app</a><a href="#cp">Command post</a><a href="#events">Events</a><a href="#telephony">Telephony</a><a href="#binary">One binary</a><a href="#auth">Login</a>
+    <a href="#fieldnode">Field node</a><a href="#radio">Radio</a><a href="#meshtolk">LoRa stack</a><a href="#ai">AI</a><a href="#help">Get involved</a>
   </nav>
   <a class="gh" href="https://github.com/phendriksnl/skirmtak">GitHub ↗</a>
 </div></header>
@@ -60,6 +60,8 @@
     <span><span class="stand s-idee">idea</span> worked out on paper</span>
   </div>
 
+  <p class="klein" style="margin-top:14px">Want every direction at once, including choice points and what depends on what?
+    See the <a href="/roadmap/tree/"><b>idea tree</b></a>: 120+ ideas in 12 branches, filterable by status.</p>
   <div class="baan">
     <div class="kolom nu"><h3>Now · 0.1.13</h3>
       <div class="item">Live topology graph &amp; Live Queries<small>Node graph in Connections, nearest-to-SOS badges, SurrealQL Query-Builder (MIT/Apache-2.0)</small></div>
@@ -82,6 +84,7 @@
     <div class="kolom later"><h3>Later · 0.3+</h3>
       <a class="item" href="#fieldnode">Field node image<small>Pi 5 first, then Flipper One–class</small></a>
       <a class="item" href="#radio">Own radio in Mumble with PTT<small>USB audio + Kenwood plug</small></a>
+      <a class="item" href="#meshtolk">meshtolk: one LoRa stack for all meshes<small>side project · Meshtastic + MeshCore + Reticulum → CoT, own firmware later</small></a>
       <a class="item" href="#flows">SkirmTAK nodes + example flows<small>siren, scoreboard, geofence</small></a>
       <a class="item" href="#cp">Replay heatmap, guest accounts<small>field map editor, public map</small></a>
       <a class="item" href="#auth">LDAP and single sign-on<small>club accounts, OIDC, groups → teams</small></a>
@@ -96,6 +99,7 @@
       <a class="item" href="#study">CoreMP135 demo field node<small>320×240 touchscreen menu</small></a>
       <a class="item" href="#study">Association root server (NABV)<small>fields, teams &amp; OIDC sign-up API</small></a>
       <a class="item" href="#study">Modernised ATAK-CIV client<small>long-term idea, Apache-2.0 source</small></a>
+      <a class="item" href="#side">Airsoft side projects<small>PewPatrol, Veldlab, AirsoftOS, CS2 field maps, edge deck and more</small></a>
     </div>
   </div>
 </section>
@@ -330,7 +334,8 @@
     <div class="kaart"><h3>🧰 External hardware &amp; field props <span class="stand s-idee">idea</span></h3>
       <p>Connected over built-in MQTT (TLS 8883) and Flows: ESP32 capture points, objective bomb props, medic/respawn stations,
         tripwires, field weather &amp; chrono links, Shelly sirens/beacons, trackers, smartwatch glances, LED-matrix/e-ink team
-        boards and a waterproof Pelicase field-in-a-box. Notes (Dutch): <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/HARDWARE.md">docs/nl/HARDWARE.md</a>.</p>
+        boards and a waterproof Pelicase field-in-a-box. Also under study: a 3D printer for vest mounts, bag organizer frames
+        and custom enclosures (see <a href="/roadmap/tree/#3d-printer">idea tree</a>). Notes (Dutch): <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/nl/HARDWARE.md">docs/nl/HARDWARE.md</a>.</p>
       <img src="/img/roadmap/hardware-props.webp" alt="Concept: capture point box, bomb prop with countdown and a Pelicase field-in-a-box" style="width:100%;height:auto;border-radius:8px;margin-top:8px;border:1px solid var(--rand)" loading="lazy"></div>
   </div>
   <div class="let"><b>Transmitting:</b> on PMR446 only a type-approved PMR446 radio (fixed antenna, 0.5 W) may transmit.
@@ -338,6 +343,63 @@
   <div class="twee">
     <figure class="scherm"><img src="/img/roadmap/screen-radio.png" alt="PMR446 screen with 16 channels" loading="lazy" width="768" height="432"><figcaption>PMR446 on the field node screen.</figcaption></figure>
     <figure class="scherm"><img src="/img/roadmap/screen-link.png" alt="Radio link screen via USB audio" loading="lazy" width="768" height="432"><figcaption>Radio link: USB audio, levels, PTT, bridge to Mumble.</figcaption></figure>
+  </div>
+</section>
+
+<section id="meshtolk">
+  <h2>meshtolk: one LoRa stack for every mesh <span class="stand s-test">side project · phase 0 done</span></h2>
+  <div class="tekst">
+    <p>On a field you will soon find three kinds of LoRa radios that cannot understand each other: <b>Meshtastic</b>
+      (TAK server built into the app), <b>MeshCore</b> (MeshCore Open TAK, which SkirmTAK supports since Sprint 37) and
+      <b>Reticulum/LXMF</b>. They all use the same 250 kHz of the 868 MHz band. <b>meshtolk</b> ("tolk" is Dutch for
+      interpreter) is a Rust side project that understands all three and turns position, SOS and hit/respawn into CoT
+      for ATAK and SkirmTAK. It is inspired by browser-flashed custom radio firmware like OpenUV5R.</p>
+    <p>It grows in steps, and each step can move into SkirmTAK without a rewrite, because the licences match (MIT/Apache-2.0).
+      A future Meshtastic adapter will be a separate GPL-3.0 crate and stays out of the main build.</p>
+  </div>
+  <div class="raster">
+    <div class="kaart"><h3>0 · Core <span class="stand s-klaar">done</span></h3><p>Shared message model, 12-byte compact position, LoRa airtime, duty-cycle budget with reserve for SOS, de-duplication across protocols, bridge rules (positions first, never back to the source) and CoT conversion. The core is <code>no_std</code> and builds for the nRF52840.</p></div>
+    <div class="kaart"><h3>1 · MeshCore gateway <span class="stand s-idee">next</span></h3><p>A standalone Rust gateway next to the field server: MeshCore companion radio over USB/TCP → CoT over TLS. This is the Sprint 39 option, if a phone as the gateway is not enough.</p></div>
+    <div class="kaart"><h3>2 · More meshes <span class="stand s-idee">idea</span></h3><p>Meshtastic through a companion radio, Reticulum through Reticulum-rs and an RNode (after a licence review). Positions bridged between meshes.</p></div>
+    <div class="kaart"><h3>3 · Own firmware <span class="stand s-idee">idea</span></h3><p>Embassy on nRF52840 + SX1262 (Heltec T114, RAK4631, T1000-E), later ESP32-S3. Hit/respawn and SOS buttons; later two radios in one node, because one LoRa chip can only listen to one channel at a time.</p></div>
+    <div class="kaart"><h3>4 · Into SkirmTAK <span class="stand s-idee">idea</span></h3><p>Core and CoT crates in the workspace, <code>[[meshtolk]]</code> in the config, status under <i>Mesh &amp; LoRa</i>, and a <b>web flasher</b> on skirmtak.com that puts the team preset into a node from the browser.</p></div>
+  </div>
+  <p class="klein">Honest notes: real simultaneous use of several protocols needs two radios, because the default Meshtastic and
+    MeshCore channels overlap in frequency. Bridging only works for channels whose key the team enters itself, and keys
+    never go to the server. Transmit only within the 868 MHz limits (sub-band P: 500 mW ERP, 10 % duty cycle).
+    Design and details (Dutch): <a href="https://meshtolk.barfu.nl">meshtolk.barfu.nl</a>.</p>
+</section>
+
+<section id="side">
+  <h2>Airsoft side projects <span class="stand s-test">around SkirmTAK</span></h2>
+  <div class="tekst">
+    <p>SkirmTAK grew out of one airsoft team, and a few other projects grow next to it. Some are experiments, some are
+      tools for one field or one team. What proves itself can move into SkirmTAK; everything is also in the
+      <a href="/roadmap/tree/#side"><b>idea tree</b></a> under <i>Airsoft side projects</i>.</p>
+  </div>
+  <div class="raster">
+    <div class="kaart"><h3>PewPatrol <span class="stand s-klaar">team</span></h3><p>The airsoft team from the Netherlands that started SkirmTAK. Team site, fields and how the team runs its own server. SkirmTAK was split off from the team repo in December 2026.</p><p class="klein"><a href="https://pewpatrol.nl/en/">pewpatrol.nl</a> · <a href="https://github.com/phendriksnl/pewpatrol">GitHub</a></p></div>
+    <div class="kaart"><h3>Veldlab <span class="stand s-test">field lab</span></h3><p>3D scans of fields, field maps from open data (PDOK aerial photos, AHN height), GPS measuring, a searchable wiki and a PDF field book, all from one source. The field pages are shared with the fields themselves, not public.</p><p class="klein"><a href="https://hendriks.pm/projecten/veldlab/">About Veldlab</a></p></div>
+    <div class="kaart"><h3>AirsoftOS <span class="stand s-test">first version</span></h3><p>NixOS for the field: a laptop from a USB stick, or a Pi, becomes the field server with SkirmTAK, a Wi-Fi hotspot for the phones, radio and mesh tools and offline maps. No internet needed. Not yet tested on real hardware.</p></div>
+    <div class="kaart"><h3>Real fields as a CS2 map <span class="stand s-idee">research</span></h3><p>Turn the 3D scan of a field into a Counter-Strike 2 practice map, to learn routes and corners before a game day. Terrain, cover, buildings from AHN and textures baked from the scan exist; the Hammer import is next.</p></div>
+    <div class="kaart"><h3>Tactical Edge Deck <span class="stand s-test">test</span></h3><p>A modular NixOS edge gateway on a handheld: ZeroTier, Zenoh, EdgeLinkd and Caddy in one profile, later the same base on the Flipper One.</p><p class="klein"><a href="https://hendriks.pm/projecten/spil-en-edge/">About the edge deck</a></p></div>
+    <div class="kaart"><h3>ptt-zenoh &amp; veldsysteem <span class="stand s-idee">idea</span></h3><p>Push-to-talk and presence over Zenoh with a bridge to Mumble, and a small Milk-V board running Linux and an RTOS side by side with a LoRa/HaLow/GNSS card.</p><p class="klein"><a href="https://hendriks.pm/projecten/zenoh-architectuur/">Zenoh architecture</a></p></div>
+    <div class="kaart"><h3>Where it began <span class="stand s-klaar">done</span></h3><p><b>ATAK research</b>: can ATAK and the Meshtastic plugin run on an old rugged phone? It grew into a team TAK server and live dashboard. <b>meshbrug</b> links a solar Meshtastic node to MQTT; <b>vertoon</b> is narrowcasting for wallboards. <a href="#meshtolk">meshtolk</a> has its own section above.</p><p class="klein"><a href="https://hendriks.pm/projecten/atak/">ATAK</a> · <a href="https://hendriks.pm/projecten/meshtastic/">meshbrug</a> · <a href="https://hendriks.pm/projecten/vertoon/">vertoon</a> · <a href="https://github.com/phendriksnl/edgelinkd/tree/skirmtak">EdgeLinkd fork</a></p></div>
+  </div>
+</section>
+
+<section id="tree">
+  <h2>The idea tree <span class="stand s-klaar">new</span></h2>
+  <div class="tekst">
+    <p>This roadmap shows what we are building. The <a href="/roadmap/tree/"><b>idea tree</b></a> shows <i>everywhere we could go</i>:
+      thirteen branches (core, web app, flows, events, voice, LoRa and mesh, field node, clients, drones, platform, AI, 3D fields,
+      and the <a href="#side">airsoft side projects</a>),
+      with <b>⑂ choice points</b> such as "phone or Rust gateway?", "SQLite or SurrealDB?" and "which hardware route for meshtolk?".
+      Options we drop stay in the tree, parked with the reason, so nobody has to rediscover why.</p>
+    <p>Every idea says what it <b>requires</b> and what it <b>enables</b>, and links the git branch where the work happened.
+      New explorations get their own <code>idee/&lt;id&gt;</code> branch. The tree is generated from one file,
+      <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/idea-tree.json"><code>docs/idea-tree.json</code></a>; the
+      Markdown version with a mind map is <a href="https://github.com/phendriksnl/skirmtak/blob/main/docs/IDEA-TREE.md"><code>docs/IDEA-TREE.md</code></a>.</p>
   </div>
 </section>
 

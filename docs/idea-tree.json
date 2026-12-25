@@ -1,0 +1,1070 @@
+{
+ "titel": "SkirmTAK idea tree",
+ "kort": "SkirmTAK",
+ "taal": "en",
+ "repo": "https://github.com/phendriksnl/skirmtak",
+ "css": "/style.css",
+ "terug": {
+  "href": "/roadmap/",
+  "tekst": "Roadmap"
+ },
+ "intro": "Every direction SkirmTAK can grow in, as one tree. Branches are directions; ⑂ marks a choice point where we pick a path, and the paths we dropped stay visible with the reason. Arrows show what an idea requires and what it enables. Git branches are linked where the work happened (most are merged into main); new explorations get an idee/<id> branch.",
+ "open_diepte": 0,
+ "takken": [
+  {
+   "id": "core",
+   "titel": "TAK server core",
+   "status": "klaar",
+   "tekst": "The part every team uses on game day.",
+   "kinderen": [
+    {
+     "id": "tls-enroll",
+     "titel": "TLS, enrollment and QR pairing",
+     "status": "klaar",
+     "tekst": "ATAK, iTAK and WinTAK; own CA; connection packages."
+    },
+    {
+     "id": "teams-gameday",
+     "titel": "Teams, game day and field kits",
+     "status": "klaar",
+     "tekst": "Own fields from data/velden; ATAK data packages per field.",
+     "doc": "docs/MAPS.md"
+    },
+    {
+     "id": "replay",
+     "titel": "Replay",
+     "status": "klaar",
+     "tekst": "Time slider over everything that happened in a game."
+    },
+    {
+     "id": "integrations",
+     "titel": "MQTT, webhooks and API",
+     "status": "klaar",
+     "tekst": "Built-in MQTT/TLS broker on 8883, webhooks, REST API.",
+     "doc": "docs/API.md"
+    },
+    {
+     "id": "excheck",
+     "titel": "ExCheck live checklists",
+     "status": "klaar",
+     "tekst": "Sprint 33.",
+     "branch": "sprint33-excheck-gps"
+    },
+    {
+     "id": "browser-gps",
+     "titel": "Browser GPS (Track Location)",
+     "status": "klaar",
+     "tekst": "WebTAK-style own position from the browser.",
+     "branch": "sprint33-excheck-gps"
+    },
+    {
+     "id": "lifestate",
+     "titel": "LifeState (alive / hit / respawn / out)",
+     "status": "klaar",
+     "branch": "sprint27-lifestate"
+    },
+    {
+     "id": "sos-tasks",
+     "titel": "SOS tasks",
+     "status": "klaar",
+     "tekst": "Persistent SOS tasks, separate from the device signal.",
+     "branch": "sprint22-sos"
+    },
+    {
+     "id": "missions",
+     "titel": "Mission planning editor and mission packages",
+     "status": "volgende",
+     "tekst": "Waypoints, objectives, phases, briefing; one-click .zip with MANIFEST.",
+     "vereist": [
+      "teams-gameday"
+     ]
+    },
+    {
+     "id": "geocam",
+     "titel": "Geo-tagged photos",
+     "status": "volgende",
+     "tekst": "Upload photos with a GPS point and a live preview pin."
+    },
+    {
+     "id": "webtak-tools",
+     "titel": "WebTAK tools: drawing, range rings, routes",
+     "status": "idee",
+     "tekst": "Plus IN / OUT / BOTH group directions."
+    },
+    {
+     "id": "db-mag",
+     "titel": "Full permission enforcement and privacy audit",
+     "status": "volgende",
+     "tekst": "Db::mag() on every endpoint; iCal notes and anonymous /todo edits."
+    },
+    {
+     "id": "simulation",
+     "titel": "Built-in simulation mode",
+     "status": "idee",
+     "tekst": "Isolated test channel with 30 / 150 / 300 simulated devices."
+    }
+   ]
+  },
+  {
+   "id": "webapp",
+   "titel": "Web app and command post",
+   "status": "test",
+   "kinderen": [
+    {
+     "id": "fastframe",
+     "titel": "FastFrame UI, looks and themes",
+     "status": "klaar",
+     "tekst": "4 looks, 30+ colour themes, toolbars, dialogs.",
+     "doc": "docs/nl/FASTFRAME.md",
+     "branch": "sprint24-fastframe-next"
+    },
+    {
+     "id": "wallboard",
+     "titel": "Wallboards",
+     "status": "klaar",
+     "tekst": "TV at the command post; projects saved on the server, kiosk URL.",
+     "branch": "sprint26-wallboards-api"
+    },
+    {
+     "id": "topology",
+     "titel": "Live topology graph",
+     "status": "klaar",
+     "branch": "sprint12-topologie"
+    },
+    {
+     "id": "egui",
+     "titel": "egui/eframe 0.38 (wgpu)",
+     "status": "klaar",
+     "branch": "egui-038"
+    },
+    {
+     "id": "mesh-topology",
+     "titel": "Mesh topology view",
+     "status": "idee",
+     "tekst": "LoRa nodes and links in the topology graph.",
+     "vereist": [
+      "egui",
+      "topology"
+     ]
+    },
+    {
+     "id": "splitview",
+     "titel": "Command post SplitView",
+     "status": "volgende",
+     "tekst": "Channel list left, messages with date markers right."
+    },
+    {
+     "id": "table-toolbar",
+     "titel": "Tables with attached toolbars",
+     "status": "idee",
+     "tekst": "Certificates, connections and files."
+    },
+    {
+     "id": "vertoon",
+     "titel": "vertoon editor integration",
+     "status": "idee",
+     "tekst": "Richer wallboard slides and multi-screen management.",
+     "vereist": [
+      "wallboard"
+     ]
+    },
+    {
+     "id": "chat-tabs",
+     "titel": "Chat in tabs",
+     "status": "idee",
+     "tekst": "All, per team, per group and private, with unread counters."
+    },
+    {
+     "id": "offline-map",
+     "titel": "Offline map in the browser",
+     "status": "idee",
+     "tekst": "The aerial tiles already downloaded per field, now in the web app.",
+     "vereist": [
+      "teams-gameday"
+     ]
+    },
+    {
+     "id": "clustering",
+     "titel": "Clustering with SOS badges",
+     "status": "idee"
+    },
+    {
+     "id": "heatmap",
+     "titel": "Replay heatmap",
+     "status": "idee",
+     "vereist": [
+      "replay"
+     ]
+    },
+    {
+     "id": "map-editor",
+     "titel": "Field map editor",
+     "status": "idee",
+     "tekst": "Drag spawns, objectives and zones; saved to the field kit.",
+     "vereist": [
+      "teams-gameday"
+     ]
+    },
+    {
+     "id": "guests",
+     "titel": "Guest accounts by QR",
+     "status": "idee",
+     "tekst": "Walk-ins scan, pick a callsign, play; cleaned up afterwards."
+    },
+    {
+     "id": "public-map",
+     "titel": "Public live map, privately",
+     "status": "idee",
+     "tekst": "Counts per sector or delayed positions, never callsigns.",
+     "vereist": [
+      "clustering"
+     ]
+    },
+    {
+     "id": "albums",
+     "titel": "Team photo albums on the replay timeline",
+     "status": "idee",
+     "vereist": [
+      "replay"
+     ]
+    },
+    {
+     "id": "matrix-bridge",
+     "titel": "Matrix bridge",
+     "status": "geparkeerd",
+     "tekst": "Only if people ask for it."
+    }
+   ]
+  },
+  {
+   "id": "automation",
+   "titel": "Flows and automation",
+   "status": "test",
+   "kinderen": [
+    {
+     "id": "flows",
+     "titel": "Flows: Node-RED style, built in (EdgeLink)",
+     "status": "test",
+     "tekst": "Drag blocks in the browser; runs inside the server.",
+     "branch": "flows",
+     "doc": "docs/FLOWS.md"
+    },
+    {
+     "id": "rhai",
+     "titel": "Rhai scripts and hooks",
+     "status": "klaar",
+     "branch": "sprint19-rhai-en-slim",
+     "doc": "docs/nl/RHAI.md"
+    },
+    {
+     "id": "skirm-nodes",
+     "titel": "SkirmTAK nodes and example flows",
+     "status": "idee",
+     "tekst": "Medic → siren, objective → scoreboard, game timer, geofence.",
+     "vereist": [
+      "flows"
+     ]
+    },
+    {
+     "id": "edgelinkd-fork",
+     "titel": "EdgeLinkd fork",
+     "status": "bezig",
+     "tekst": "github.com/phendriksnl/edgelinkd, branch skirmtak.",
+     "vereist": [
+      "flows"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "events",
+   "titel": "Events and federation",
+   "status": "test",
+   "kinderen": [
+    {
+     "id": "federation",
+     "titel": "Federation with store-and-forward",
+     "status": "klaar",
+     "branch": "sprint28-federatie-uitval",
+     "doc": "docs/FEDERATION.md"
+    },
+    {
+     "id": "three-server",
+     "titel": "Live three-server / OpenMANET field test",
+     "status": "volgende",
+     "tekst": "2 team servers + 1 event server over a real network, 90 s packet loss.",
+     "vereist": [
+      "federation"
+     ]
+    },
+    {
+     "id": "event-mode",
+     "titel": "Event mode: one server per field, teams link theirs",
+     "status": "idee",
+     "doc": "docs/EVENTS.md",
+     "vereist": [
+      "federation"
+     ]
+    },
+    {
+     "id": "sides",
+     "titel": "Sides across teams (red vs blue)",
+     "status": "idee",
+     "vereist": [
+      "event-mode"
+     ]
+    },
+    {
+     "id": "scoreboard",
+     "titel": "Shared scoreboard",
+     "status": "idee",
+     "vereist": [
+      "event-mode"
+     ]
+    },
+    {
+     "id": "command",
+     "titel": "Command structure and roles (root / field / team)",
+     "status": "idee",
+     "vereist": [
+      "event-mode"
+     ]
+    },
+    {
+     "id": "nabv",
+     "titel": "Association root server (NABV)",
+     "status": "onderzoek",
+     "tekst": "Fields, teams and OIDC sign-up API.",
+     "doc": "docs/nl/NABV.md",
+     "vereist": [
+      "command"
+     ]
+    },
+    {
+     "id": "transport",
+     "titel": "Link transport between servers",
+     "status": "onderzoek",
+     "soort": "keuze",
+     "kinderen": [
+      {
+       "id": "tls-direct",
+       "titel": "Plain TLS federation",
+       "status": "klaar",
+       "tekst": "What works today."
+      },
+      {
+       "id": "zenoh",
+       "titel": "ZeroTier and Zenoh",
+       "status": "onderzoek",
+       "tekst": "Optional overlay network and data bus.",
+       "branch": "sprint9-zenoh",
+       "doc": "docs/nl/ZEROTIER-ZENOH.md"
+      },
+      {
+       "id": "iroh",
+       "titel": "iroh (QUIC, hole punching)",
+       "status": "onderzoek",
+       "branch": "sprint8-iroh"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "voice",
+   "titel": "Voice and radio",
+   "status": "test",
+   "kinderen": [
+    {
+     "id": "mumble",
+     "titel": "Built-in Mumble server",
+     "status": "klaar",
+     "doc": "docs/VOICE.md"
+    },
+    {
+     "id": "pmr-sdr",
+     "titel": "PMR446 via SDR: all 16 channels",
+     "status": "klaar",
+     "tekst": "FM, squelch and CTCSS in Rust; recordings; live to Mumble."
+    },
+    {
+     "id": "pmr-speak",
+     "titel": "Speak into PMR channels from Mumble",
+     "status": "klaar",
+     "branch": "sprint36-pmr-toggle-live",
+     "vereist": [
+      "mumble"
+     ]
+    },
+    {
+     "id": "own-radio-ptt",
+     "titel": "Own radio in Mumble with hardware PTT",
+     "status": "bezig",
+     "tekst": "USB audio + Kenwood plug works; PTT button on the field node next.",
+     "vereist": [
+      "mumble"
+     ]
+    },
+    {
+     "id": "rtl-usb",
+     "titel": "Direct RTL-SDR over USB",
+     "status": "idee",
+     "tekst": "Pure-Rust USB (nusb), no rtl_tcp daemon.",
+     "vereist": [
+      "pmr-sdr"
+     ]
+    },
+    {
+     "id": "rt950",
+     "titel": "RT-950 PRO and custom radio firmware",
+     "status": "idee",
+     "tekst": "APRS positions, channel lists, SOS beacon, compass to objectives.",
+     "doc": "docs/nl/RADIO-RT950.md"
+    },
+    {
+     "id": "telephony",
+     "titel": "Telephony on the field (SIP)",
+     "status": "idee",
+     "doc": "docs/TELEPHONY.md",
+     "kinderen": [
+      {
+       "id": "sos-call",
+       "titel": "SOS phone round to marshals",
+       "status": "idee",
+       "vereist": [
+        "sos-tasks"
+       ]
+      },
+      {
+       "id": "dect",
+       "titel": "Marshals on DECT handsets",
+       "status": "idee"
+      },
+      {
+       "id": "dial-channel",
+       "titel": "Dial into a Mumble channel",
+       "status": "idee",
+       "vereist": [
+        "mumble"
+       ]
+      },
+      {
+       "id": "speakers",
+       "titel": "SIP loudspeakers at spawns",
+       "status": "idee",
+       "vereist": [
+        "skirm-nodes"
+       ]
+      },
+      {
+       "id": "field-phone",
+       "titel": "Field telephone as objective",
+       "status": "idee",
+       "vereist": [
+        "scoreboard"
+       ]
+      },
+      {
+       "id": "speech-chat",
+       "titel": "Call in a report → GeoChat",
+       "status": "idee",
+       "vereist": [
+        "radio-text"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "mesh",
+   "titel": "LoRa and mesh",
+   "status": "test",
+   "tekst": "Positions without mobile coverage.",
+   "kinderen": [
+    {
+     "id": "meshtastic",
+     "titel": "Meshtastic gateway (MQTT, phones as gateways)",
+     "status": "klaar",
+     "doc": "docs/MESHTASTIC.md"
+    },
+    {
+     "id": "meshcore",
+     "titel": "MeshCore Open TAK gateway",
+     "status": "test",
+     "tekst": "Sprint 37, beta: positions only, opt-in gateway account per team.",
+     "branch": "sprint37-meshcore",
+     "doc": "docs/nl/MESHCORE-OPEN-TAK.md"
+    },
+    {
+     "id": "meshcore-s38",
+     "titel": "Team chat, SOS, roles and markers via MeshCore",
+     "status": "volgende",
+     "tekst": "Sprint 38, only after a successful field test.",
+     "vereist": [
+      "meshcore"
+     ]
+    },
+    {
+     "id": "preset-guide",
+     "titel": "Meshtastic preset guide in Docs",
+     "status": "idee",
+     "tekst": "EU_868, TAK vs TAK_TRACKER vs ROUTER, MEDIUM_FAST."
+    },
+    {
+     "id": "gateway-choice",
+     "titel": "Who carries the mesh-to-server link?",
+     "status": "onderzoek",
+     "soort": "keuze",
+     "kinderen": [
+      {
+       "id": "gw-phone",
+       "titel": "A phone with MeshCore Open TAK / Meshtastic app",
+       "status": "test",
+       "tekst": "No extra hardware; what Sprint 37 tests.",
+       "vereist": [
+        "meshcore"
+       ]
+      },
+      {
+       "id": "gw-rust",
+       "titel": "Standalone Rust gateway on the field server",
+       "status": "idee",
+       "tekst": "Sprint 39, only if the phone is not enough. Becomes meshtolk phase 1.",
+       "vereist": [
+        "meshtolk-core"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "reticulum",
+     "titel": "Reticulum / LXMF",
+     "status": "onderzoek",
+     "tekst": "Licence terms and radio rules first."
+    },
+    {
+     "id": "meshtolk",
+     "titel": "meshtolk: one LoRa stack for every mesh",
+     "status": "test",
+     "tekst": "Side project: Meshtastic + MeshCore + Reticulum → CoT, own firmware later.",
+     "doc": "https://meshtolk.barfu.nl/boom/",
+     "kinderen": [
+      {
+       "id": "meshtolk-core",
+       "titel": "Phase 0: no_std core and CoT",
+       "status": "klaar",
+       "tekst": "Message model, airtime, duty-cycle budget, de-duplication, bridge rules, simulator."
+      },
+      {
+       "id": "meshtolk-gw",
+       "titel": "Phase 1: MeshCore companion → CoT over TLS",
+       "status": "volgende",
+       "vereist": [
+        "meshtolk-core"
+       ]
+      },
+      {
+       "id": "meshtolk-more",
+       "titel": "Phase 2: Meshtastic and Reticulum adapters",
+       "status": "idee",
+       "vereist": [
+        "meshtolk-gw"
+       ]
+      },
+      {
+       "id": "meshtolk-hw",
+       "titel": "Hardware route",
+       "status": "onderzoek",
+       "soort": "keuze",
+       "kinderen": [
+        {
+         "id": "mt-route-a",
+         "titel": "A: gateway + stock radios",
+         "status": "volgende",
+         "vereist": [
+          "meshtolk-gw"
+         ]
+        },
+        {
+         "id": "mt-route-b",
+         "titel": "B: node with two SX1262 radios",
+         "status": "idee",
+         "vereist": [
+          "meshtolk-fw"
+         ]
+        },
+        {
+         "id": "mt-route-c",
+         "titel": "C: one radio, time-sliced",
+         "status": "onderzoek",
+         "tekst": "Misses packets; a playground.",
+         "vereist": [
+          "meshtolk-fw"
+         ]
+        }
+       ]
+      },
+      {
+       "id": "meshtolk-fw",
+       "titel": "Phase 3: own firmware (Embassy, nRF52840 + SX1262)",
+       "status": "idee",
+       "tekst": "Hit/respawn and SOS buttons on the node.",
+       "vereist": [
+        "meshtolk-core"
+       ]
+      },
+      {
+       "id": "meshtolk-in",
+       "titel": "Phase 4: crates in SkirmTAK + web flasher",
+       "status": "idee",
+       "vereist": [
+        "meshtolk-fw",
+        "meshtolk-gw"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fieldnode",
+   "titel": "Field node and hardware",
+   "status": "idee",
+   "kinderen": [
+    {
+     "id": "coremp135",
+     "titel": "CoreMP135 demo field node",
+     "status": "klaar",
+     "tekst": "armv7 static build + 320×240 touchscreen menu.",
+     "doc": "docs/nl/COREMP135.md"
+    },
+    {
+     "id": "image",
+     "titel": "Field node image with hotspot and uplink failover",
+     "status": "idee",
+     "tekst": "Raspberry Pi 5 first."
+    },
+    {
+     "id": "display-app",
+     "titel": "Display app on a 256×144 screen",
+     "status": "idee",
+     "vereist": [
+      "image"
+     ]
+    },
+    {
+     "id": "hw-platform",
+     "titel": "Hardware platform",
+     "status": "onderzoek",
+     "soort": "keuze",
+     "kinderen": [
+      {
+       "id": "pi5",
+       "titel": "Raspberry Pi 5",
+       "status": "volgende"
+      },
+      {
+       "id": "flipper-one",
+       "titel": "Flipper One–class handheld",
+       "status": "idee",
+       "tekst": "No device yet; not affiliated."
+      },
+      {
+       "id": "veldsysteem",
+       "titel": "Milk-V Duo S with Linux + NuttX (veldsysteem)",
+       "status": "onderzoek",
+       "tekst": "Separate project, shares the 12-byte compact position with meshtolk."
+      },
+      {
+       "id": "edge-deck",
+       "titel": "Steam Deck (Tactical Edge Deck)",
+       "status": "onderzoek"
+      }
+     ]
+    },
+    {
+     "id": "props",
+     "titel": "Field props over MQTT",
+     "status": "idee",
+     "tekst": "ESP32 capture points, bomb props, medic stations, Shelly sirens, LED boards.",
+     "doc": "docs/nl/HARDWARE.md",
+     "vereist": [
+      "integrations"
+     ]
+    },
+    {
+     "id": "3d-printer",
+     "titel": "3D printer for enclosures and mounts",
+     "status": "onderzoek",
+     "tekst": "Vest mounts, bag organizer frames for loose gear, and custom enclosures for embedded and airsoft hardware (PETG, TPU, ABS/ASA).",
+     "doc": "docs/nl/HARDWARE.md"
+    },
+    {
+     "id": "nomodem",
+     "titel": "NoModem ESP32",
+     "status": "onderzoek",
+     "doc": "docs/nl/NOMODEM-ESP32.md"
+    }
+   ]
+  },
+  {
+   "id": "clients",
+   "titel": "Phones and clients",
+   "status": "idee",
+   "kinderen": [
+    {
+     "id": "atak-itak",
+     "titel": "ATAK, iTAK, WinTAK",
+     "status": "klaar"
+    },
+    {
+     "id": "client-choice",
+     "titel": "Own client?",
+     "status": "onderzoek",
+     "soort": "keuze",
+     "kinderen": [
+      {
+       "id": "mobile-app",
+       "titel": "Own mobile app (UniFFI, shared Rust core)",
+       "status": "onderzoek",
+       "tekst": "Android with Compose + MapLibre first; BLE/USB LoRa, Mumble, LifeState button.",
+       "branch": "sprint20-mobiele-app-poc",
+       "doc": "docs/nl/MOBIELE-APP.md"
+      },
+      {
+       "id": "atak-modern",
+       "titel": "Modernised ATAK-CIV client",
+       "status": "idee",
+       "tekst": "Long term, Apache-2.0 source."
+      },
+      {
+       "id": "stay-atak",
+       "titel": "Stay with stock ATAK/iTAK + plugins",
+       "status": "klaar",
+       "tekst": "Today's choice."
+      }
+     ]
+    },
+    {
+     "id": "watch",
+     "titel": "Garmin / TAKWatch at the wrist",
+     "status": "idee"
+    }
+   ]
+  },
+  {
+   "id": "drones",
+   "titel": "Drones",
+   "status": "test",
+   "tekst": "Only with field permission and under EU/NL drone rules.",
+   "kinderen": [
+    {
+     "id": "mavlink",
+     "titel": "MAVLink → CoT bridge",
+     "status": "klaar",
+     "branch": "sprint31-mavlink-udp",
+     "doc": "docs/nl/SPRINT29-MAVLINK.md"
+    },
+    {
+     "id": "dji-rtmp",
+     "titel": "DJI live video via RTMP",
+     "status": "idee",
+     "doc": "docs/VIDEO.md"
+    },
+    {
+     "id": "remote-id",
+     "titel": "OpenDroneID / Remote ID receiver",
+     "status": "idee",
+     "tekst": "Passive ESP32 Wi-Fi/BLE receiver → drone and pilot as CoT."
+    },
+    {
+     "id": "dji-cloud",
+     "titel": "DJI Cloud API (MQTT → CoT)",
+     "status": "idee",
+     "vereist": [
+      "integrations"
+     ]
+    },
+    {
+     "id": "uas-tool",
+     "titel": "ATAK UAS Tool plugin",
+     "status": "onderzoek"
+    }
+   ]
+  },
+  {
+   "id": "platform",
+   "titel": "Platform, storage and login",
+   "status": "klaar",
+   "kinderen": [
+    {
+     "id": "static-binary",
+     "titel": "Everything in one static binary",
+     "status": "klaar",
+     "tekst": "musl, x86_64 + aarch64 (+ armv7 demo)."
+    },
+    {
+     "id": "docker",
+     "titel": "Docker / Podman / Unraid / Kubernetes",
+     "status": "klaar",
+     "doc": "docs/nl/DOCKER.md"
+    },
+    {
+     "id": "wasm-lean",
+     "titel": "Smaller web app (wasm-opt, pre-gzipped)",
+     "status": "klaar",
+     "tekst": "15.2 MB → 4.5 MB over the wire.",
+     "branch": "perf-lean"
+    },
+    {
+     "id": "storage",
+     "titel": "Storage",
+     "status": "onderzoek",
+     "soort": "keuze",
+     "kinderen": [
+      {
+       "id": "sqlite",
+       "titel": "SQLite",
+       "status": "klaar",
+       "tekst": "Stays leading."
+      },
+      {
+       "id": "surreal",
+       "titel": "SurrealDB with live queries",
+       "status": "onderzoek",
+       "tekst": "BSL-1.1, so outside the MIT/Apache main build; 7-day calendar comparison planned.",
+       "branch": "sprint13-live-queries"
+      }
+     ]
+    },
+    {
+     "id": "auth",
+     "titel": "LDAP and single sign-on (OIDC)",
+     "status": "idee",
+     "tekst": "Club accounts; groups → teams. ldap3 and openidconnect, both MIT/Apache."
+    },
+    {
+     "id": "tokio-audit",
+     "titel": "Architecture / tokio audit",
+     "status": "klaar",
+     "branch": "arch-tokio-audit",
+     "doc": "docs/nl/ARCHITECTUUR-AUDIT.md"
+    }
+   ]
+  },
+  {
+   "id": "ai",
+   "titel": "Local AI",
+   "status": "idee",
+   "tekst": "Nothing to the cloud; recording only when all players know.",
+   "kinderen": [
+    {
+     "id": "radio-text",
+     "titel": "Radio to text",
+     "status": "idee",
+     "vereist": [
+      "pmr-sdr"
+     ]
+    },
+    {
+     "id": "keywords",
+     "titel": "Keyword alerts (medic, contact, ENDEX)",
+     "status": "idee",
+     "vereist": [
+      "radio-text"
+     ]
+    },
+    {
+     "id": "debrief",
+     "titel": "Debrief next to the replay",
+     "status": "idee",
+     "vereist": [
+      "radio-text",
+      "replay"
+     ]
+    },
+    {
+     "id": "fieldkit-ai",
+     "titel": "AI map-package guide",
+     "status": "test",
+     "doc": "docs/nl/VELDPAKKET-AI.md"
+    }
+   ]
+  },
+  {
+   "id": "fields3d",
+   "titel": "Fields in 3D and field data",
+   "status": "onderzoek",
+   "kinderen": [
+    {
+     "id": "splat",
+     "titel": "3D field with Gaussian splatting",
+     "status": "onderzoek",
+     "tekst": "Fly through the field in the browser.",
+     "branch": "idee-3d-veldscan"
+    },
+    {
+     "id": "ba-poc",
+     "titel": "Balls & Arrows Lelystad map data POC",
+     "status": "onderzoek",
+     "tekst": "50 existing GeoJSON objects, website and video analysis.",
+     "doc": "docs/nl/BALLS-AND-ARROWS-POC.md"
+    },
+    {
+     "id": "ahn-overlay",
+     "titel": "2.5D AHN/PDOK overlay with reference pins",
+     "status": "idee",
+     "tekst": "After permission.",
+     "vereist": [
+      "ba-poc"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "side",
+   "titel": "Airsoft side projects",
+   "status": "test",
+   "tekst": "Projects around SkirmTAK from the same airsoft work: the team that started it, the field lab, a field distro, maps and hardware experiments. Code that proves itself can move into SkirmTAK.",
+   "kinderen": [
+    {
+     "id": "pewpatrol",
+     "titel": "PewPatrol: the team that started SkirmTAK",
+     "status": "klaar",
+     "doc": "https://pewpatrol.nl/en/",
+     "tekst": "Airsoft team from the Netherlands. Team site, fields and deployment; SkirmTAK was split off from this repo in December 2026."
+    },
+    {
+     "id": "veldlab",
+     "titel": "Veldlab: field lab, wiki and field book",
+     "status": "test",
+     "doc": "https://hendriks.pm/projecten/veldlab/",
+     "tekst": "3D field scans, field maps and GPS measuring, plus one source for a searchable wiki, a PDF field book and the shared idea tree. The field pages are shared with fields, not public."
+    },
+    {
+     "id": "veldmap-cs2",
+     "titel": "Real fields as a Counter-Strike 2 practice map",
+     "status": "onderzoek",
+     "tekst": "Turn the 3D scan of a field into a playable CS2 map to practise routes and corners before a game day. Blockout, buildings from AHN and textures baked from the scan exist; Hammer import is next.",
+     "vereist": [
+      "splat"
+     ]
+    },
+    {
+     "id": "airsoftos",
+     "titel": "AirsoftOS: NixOS for the field",
+     "status": "test",
+     "tekst": "A laptop from a USB stick (or a Pi) becomes the field server: SkirmTAK, a Wi-Fi hotspot for the phones, radio and mesh tools and offline maps, all without internet. First version; not yet tested on real hardware.",
+     "vereist": [
+      "static-binary"
+     ]
+    },
+    {
+     "id": "atak-research",
+     "titel": "ATAK research: old rugged phones and Meshtastic",
+     "status": "klaar",
+     "doc": "https://hendriks.pm/projecten/atak/",
+     "tekst": "Where it began: can ATAK and the Meshtastic plugin run on an old rugged phone? (No.) It grew into a team TAK server, a LoRa link for fields without 4G and a live dashboard, the roots of SkirmTAK."
+    },
+    {
+     "id": "meshbrug",
+     "titel": "meshbrug: Meshtastic node over BLE to MQTT",
+     "status": "klaar",
+     "doc": "https://hendriks.pm/projecten/meshtastic/",
+     "tekst": "Rust service that links a solar Meshtastic node over Bluetooth LE to MQTT and Home Assistant. Practice ground for the LoRa and MQTT parts of SkirmTAK."
+    },
+    {
+     "id": "vertoon-project",
+     "titel": "vertoon: narrowcasting for wallboards",
+     "status": "test",
+     "doc": "https://hendriks.pm/projecten/vertoon/",
+     "tekst": "Narrowcasting in Rust: browser editor, server and players for screens. Candidate for command post wallboards and scoreboards at the field."
+    },
+    {
+     "id": "ted",
+     "titel": "Tactical Edge Deck",
+     "status": "test",
+     "doc": "https://hendriks.pm/projecten/spil-en-edge/",
+     "tekst": "Modular NixOS edge gateway on a handheld: ZeroTier, Zenoh, EdgeLinkd and Caddy in one profile.",
+     "kinderen": [
+      {
+       "id": "ted-basis",
+       "titel": "Base profile: ZeroTier, Zenoh, EdgeLinkd, Caddy",
+       "status": "test"
+      },
+      {
+       "id": "ted-flipper",
+       "titel": "Same base on the Flipper One",
+       "status": "idee",
+       "vereist": [
+        "ted-basis"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "ptt",
+     "titel": "ptt-zenoh: push-to-talk over Zenoh",
+     "status": "idee",
+     "doc": "https://hendriks.pm/projecten/zenoh-architectuur/",
+     "tekst": "Push-to-talk and presence over Zenoh, for teams where a central voice server is not wanted.",
+     "kinderen": [
+      {
+       "id": "ptt-control",
+       "titel": "Phase 0: text channels and presence (control plane)",
+       "status": "klaar"
+      },
+      {
+       "id": "ptt-voice",
+       "titel": "Voice (Opus) over Zenoh",
+       "status": "idee",
+       "vereist": [
+        "ptt-control"
+       ]
+      },
+      {
+       "id": "ptt-mumble",
+       "titel": "Bridge to Mumble in SkirmTAK",
+       "status": "idee",
+       "vereist": [
+        "ptt-voice",
+        "mumble"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "vs",
+     "titel": "veldsysteem board (Milk-V Duo S)",
+     "status": "idee",
+     "doc": "https://hendriks.pm/projecten/zenoh-architectuur/",
+     "tekst": "Linux and an RTOS side by side on one small board, with a plug-in card for LoRa, HaLow and GNSS. See also the veldsysteem node under LoRa and mesh.",
+     "kinderen": [
+      {
+       "id": "vs-proto",
+       "titel": "veld-proto: compact position, RPMsg, Zenoh keys",
+       "status": "klaar"
+      },
+      {
+       "id": "vs-m2",
+       "titel": "M.2 plug-in card V1 with LoRa, HaLow, GNSS",
+       "status": "idee",
+       "vereist": [
+        "vs-proto"
+       ]
+      },
+      {
+       "id": "vs-nuttx",
+       "titel": "NuttX firmware next to Linux (AMP)",
+       "status": "idee",
+       "vereist": [
+        "vs-proto"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

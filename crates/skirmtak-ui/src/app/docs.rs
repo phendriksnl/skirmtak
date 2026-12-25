@@ -180,15 +180,12 @@ impl App {
                 DocPagina::Ingest => {
                     crate::stijl::kaartje(ui, Some(p.accent), |ui| {
                         ui.strong("Aparte ingest & interne routering");
-                        ui.label(RichText::new("Externe apparaten (ESP32 capture point, bom-prop, chronograaf, scorebord) praten via HTTP, UDP of TCP met SkirmTAK, dat intern routeert naar Wallboard, MQTT, Chat of CoT.").color(p.zacht));
+                        ui.label(RichText::new("Externe apparaten (ESP32 capture point, bom-prop, chronograaf, scorebord) zetten via HTTP een live variabele voor Wallboard, Flows en scripts.").color(p.zacht));
                         ui.add_space(6.0);
                         egui::Grid::new("doc-ingest-grid").striped(true).num_columns(2).show(ui, |ui| {
                             tabel_rij(ui, p, "GET /api/ingest/vars", "Actuele live variabelen voor Wallboard & Flows");
                             tabel_rij(ui, p, "POST /api/ingest/{key}", "Admin zet één live variabele (body = waarde)");
-                            tabel_rij(ui, p, "doel = wallboard", "Live {{sleutel}} op Wallboard & Builder");
-                            tabel_rij(ui, p, "doel = mqtt", "Publiceert op <prefix>/ingest/<naam>/<sleutel>");
-                            tabel_rij(ui, p, "doel = chat", "Direct als bericht naar GeoChat");
-                            tabel_rij(ui, p, "doel = cot", "Ruwe CoT XML direct de Hub-bus op");
+                            tabel_rij(ui, p, "{{sleutel}}", "Live op Wallboard & Builder");
                         });
                         ui.add_space(8.0);
                         code_blok(

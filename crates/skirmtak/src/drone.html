@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="robots" content="noindex"><title>✈ {{NAAM}} · SkirmTAK</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#e3e7ea;font:14px system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#balk{position:absolute;left:0;right:0;top:0;padding:6px 10px;background:linear-gradient(#000d,#0000);display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;z-index:2}
+.b{padding:2px 7px;border-radius:6px;background:#2a3238;font-size:12px}.ok{background:#2f6b3a}.rood{background:#9b2c2c}.geel{background:#8a6a12}
+#knoppen{position:absolute;left:0;right:0;bottom:0;padding:8px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;background:linear-gradient(#0000,#000d);z-index:2}
+button{font:inherit;padding:9px 12px;border:0;border-radius:8px;background:#f2a541;color:#1a1205;touch-action:manipulation}
+button:disabled{opacity:.35}#nood{background:#e0412f;color:#fff;font-weight:700}#claim{background:#6fb3f2}
+.stick{position:absolute;bottom:64px;width:min(34vw,34vh,190px);aspect-ratio:1;touch-action:none;z-index:1;opacity:.85}
+#links{left:12px}#rechts{right:12px}
+#hulp{position:absolute;right:10px;top:40px;font-size:12px;color:#9aa6ae;text-align:right;z-index:1;text-shadow:0 0 3px #000}
+#melding{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);padding:10px 16px;border-radius:10px;background:#000b;display:none;z-index:3;text-align:center}
+</style></head><body>
+<video id="v" autoplay muted playsinline></video>
+<div id="balk"><b>✈ {{NAAM}}</b><span id="s_drone" class="b">…</span><span id="s_link" class="b"></span><span id="s_arm" class="b"></span><span id="s_piloot" class="b"></span><span id="s_fs" class="b"></span><span id="s_rtt" class="b"></span><span id="s_beeld" class="b"></span></div>
+<div id="hulp">Toetsen: W/S gas · A/D draaien · pijlen vooruit/opzij<br>T opstijgen · L landen · gamepad (mode 2)</div>
+<div id="melding"></div>
+<canvas id="links" class="stick" width="200" height="200"></canvas><canvas id="rechts" class="stick" width="200" height="200"></canvas>
+<div id="knoppen">
+<button id="claim">Besturing overnemen</button>
+<button id="arm" disabled>Wapenen (houd 1 s)</button>
+<button data-r="takeoff" disabled>Opstijgen</button>
+<button data-r="land" disabled>Landen</button>
+<button id="nood" data-r="stop" disabled>NOODSTOP</button>
+<button id="snel" disabled>Snelheid 30%</button>
+<button id="head" disabled>Headless uit</button>
+<button data-r="calibrate" disabled>Kalibreren</button>
+<button data-r="lens front" disabled>Voor</button>
+<button data-r="lens bottom" disabled>Onder</button>
+</div>
+<script>
+'use strict';
+const NAAM='{{NAAM}}', q=new URLSearchParams(location.search), TOKEN=q.get('token')||'', T=q.get('t')||'';
+const $=id=>document.getElementById(id), v=$('v');
+let ws=null, mijnId=0, magVliegen=false, staat={}, pilootId=0, rtt=null, videoNaam=null, pc=null, opnieuw=null;
+const SNEL=[45,60,127], SNEL_N=['30%','60%','100%']; let snel=0, headless=false;
+const ikPiloot=()=>mijnId&&pilootId===mijnId;
+function melding(t,ms=2500){const m=$('melding');m.textContent=t;m.style.display='block';clearTimeout(melding.t);melding.t=setTimeout(()=>m.style.display='none',ms)}
+function zend(r){if(ws&&ws.readyState===1)ws.send(r)}
+function zet(id,tekst,klas){const e=$(id);e.textContent=tekst;e.className='b '+(klas||'')}
+function teken(){
+  const d=staat;
+  zet('s_drone',d.verbonden?'telefoon verbonden':'telefoon niet verbonden',d.verbonden?'ok':'rood');
+  zet('s_link',d.link?('drone'+(d.model?' · model '+d.model:'')):'geen drone',d.link?'ok':'rood');
+  zet('s_arm',d.gewapend?'GEWAPEND':'niet gewapend',d.gewapend?'geel':'');
+  zet('s_piloot',d.piloot?('piloot: '+d.piloot+(ikPiloot()?' (jij)':'')):(d.toegestaan?'geen piloot':'besturing niet toegestaan op telefoon'),d.toegestaan?'':'rood');
+  zet('s_fs','failsafe: '+(d.failsafe||'ok'),d.failsafe&&d.failsafe!=='ok'?'rood':'');
+  zet('s_rtt',rtt==null?'':'server '+rtt+' ms');
+  const kan=ikPiloot()&&d.toegestaan&&d.verbonden;
+  document.querySelectorAll('#knoppen button:not(#claim)').forEach(b=>b.disabled=!kan);
+  $('arm').textContent=d.gewapend?'Ontwapenen':'Wapenen (houd 1 s)';
+  $('claim').textContent=ikPiloot()?'Besturing vrijgeven':'Besturing overnemen';
+  $('claim').disabled=!magVliegen||(!!d.piloot&&!ikPiloot())||!d.verbonden;
+  const vn=d.video||NAAM; if(vn!==videoNaam){videoNaam=vn;beeld()}
+}
+// ---- verbinding met skirmtak
+function verbind(){
+  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/drone/'+NAAM+'/pilot'+(TOKEN?'?token='+encodeURIComponent(TOKEN):''));
+  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}
+    if(m.t==='hallo'){mijnId=m.id;magVliegen=m.mag_vliegen}
+    else if(m.t==='staat'){const was=ikPiloot();staat=m.drone;pilootId=m.piloot_id;if(was&&!ikPiloot())melding('Besturing vrijgegeven');teken()}
+    else if(m.t==='echo'){rtt=Math.round(performance.now()-Number(m.n));teken()}
+    else if(m.t==='regel'&&/^(error|failsafe (neutral|landing))/.test(m.tekst))melding(m.tekst)};
+  ws.onclose=()=>{zet('s_drone','verbinding met skirmtak weg…','rood');setTimeout(verbind,2000)};
+}
+setInterval(()=>zend('echo '+performance.now().toFixed(0)),2000);
+// ---- beeld (WHEP via skirmtak)
+function later(s){clearTimeout(opnieuw);opnieuw=setTimeout(beeld,s*1000)}
+async function beeld(){
+  if(pc)try{pc.close()}catch{}
+  pc=new RTCPeerConnection();pc.addTransceiver('video',{direction:'recvonly'});
+  pc.ontrack=e=>{if(v.srcObject!==e.streams[0])v.srcObject=e.streams[0];const r=e.receiver;if('jitterBufferTarget' in r)r.jitterBufferTarget=0};
+  pc.onconnectionstatechange=()=>{const s=pc.connectionState;zet('s_beeld',s==='connected'?'beeld live':'beeld: '+s,s==='connected'?'ok':'');if(s==='failed'||s==='disconnected')later(3)};
+  try{
+    await pc.setLocalDescription(await pc.createOffer());
+    await new Promise(r=>{if(pc.iceGatheringState==='complete')return r();pc.onicegatheringstatechange=()=>pc.iceGatheringState==='complete'&&r();setTimeout(r,1500)});
+    const res=await fetch('/video/'+videoNaam+'/whep?t='+encodeURIComponent(T),{method:'POST',headers:{'Content-Type':'application/sdp'},body:pc.localDescription.sdp});
+    if(!res.ok){zet('s_beeld',res.status===404||res.status===400?'nog geen beeld':'beeld: fout '+res.status,'rood');return later(4)}
+    await pc.setRemoteDescription({type:'answer',sdp:await res.text()});
+  }catch(e){zet('s_beeld','beeld: '+e,'rood');later(5)}
+}
+// ---- sticks (muis/touch)
+function stick(el){
+  const s={x:0,y:0,el},c=el.getContext('2d');
+  s.teken=()=>{const w=el.width,r=w/2-8;c.clearRect(0,0,w,w);c.strokeStyle='#f2a541aa';c.lineWidth=4;c.beginPath();c.arc(w/2,w/2,r,0,7);c.moveTo(8,w/2);c.lineTo(w-8,w/2);c.moveTo(w/2,8);c.lineTo(w/2,w-8);c.stroke();c.fillStyle='#f2a541dd';c.beginPath();c.arc(w/2+s.x*r,w/2-s.y*r,r/4,0,7);c.fill()};
+  const zetp=e=>{const b=el.getBoundingClientRect(),r=b.width/2;let x=(e.clientX-b.left-r)/r,y=(b.top+r-e.clientY)/r;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}s.x=x;s.y=y;s.actief=true;s.teken()};
+  el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);zetp(e)};el.onpointermove=e=>{if(el.hasPointerCapture(e.pointerId))zetp(e)};
+  el.onpointerup=el.onpointercancel=()=>{s.x=0;s.y=0;s.actief=false;s.teken()};
+  s.teken();return s;
+}
+const L=stick($('links')), R=stick($('rechts'));
+const toets=new Set();
+addEventListener('keydown',e=>{if(e.repeat)return;toets.add(e.code);if(!ikPiloot())return;if(e.code==='KeyT')zend('takeoff');if(e.code==='KeyL')zend('land');if(e.code.startsWith('Arrow'))e.preventDefault()});
+addEventListener('keyup',e=>toets.delete(e.code));
+addEventListener('blur',()=>toets.clear());
+const as=(a,b)=>(toets.has(a)?1:0)-(toets.has(b)?1:0);
+let vorigeKnop=[];
+function gamepad(){
+  const g=[...(navigator.getGamepads?navigator.getGamepads():[])].find(Boolean);if(!g)return null;
+  const dz=x=>Math.abs(x)<.08?0:x, k=i=>g.buttons[i]&&g.buttons[i].pressed, nieuw=i=>k(i)&&!vorigeKnop[i];
+  if(ikPiloot()){if(k(4)&&k(5))zend('stop');else{if(nieuw(9))zend('takeoff');if(nieuw(8))zend('land')}}
+  vorigeKnop=g.buttons.map(b=>b.pressed);
+  return {yaw:dz(g.axes[0]),thr:-dz(g.axes[1]),roll:dz(g.axes[2]||0),pitch:-dz(g.axes[3]||0)};
+}
+const waarde=(x,max)=>Math.max(1,Math.min(255,Math.round(128+x*max)));
+const klem=x=>Math.max(-1,Math.min(1,x));
+let verborgenGeland=false;
+setInterval(()=>{
+  const gp=gamepad();
+  if(!ikPiloot())return;
+  if(document.hidden){if(!verborgenGeland&&staat.gewapend){zend('land');verborgenGeland=true}return}
+  verborgenGeland=false;
+  const max=SNEL[snel];
+  const yaw=klem(L.x+as('KeyD','KeyA')+(gp?gp.yaw:0)), thr=klem(L.y+as('KeyW','KeyS')+(gp?gp.thr:0));
+  const roll=klem(R.x+as('ArrowRight','ArrowLeft')+(gp?gp.roll:0)), pitch=klem(R.y+as('ArrowUp','ArrowDown')+(gp?gp.pitch:0));
+  let y=waarde(yaw,127);if(y>104&&y<152)y=128;
+  zend('sticks '+waarde(roll,max)+' '+waarde(pitch,max)+' '+waarde(thr,127)+' '+y);
+},50);
+// ---- knoppen
+document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>zend(b.dataset.r));
+$('claim').onclick=()=>zend(ikPiloot()?'release':'claim');
+$('snel').onclick=()=>{snel=(snel+1)%3;$('snel').textContent='Snelheid '+SNEL_N[snel]};
+$('head').onclick=()=>{headless=!headless;zend('headless '+(headless?'on':'off'));$('head').textContent='Headless '+(headless?'aan':'uit')};
+let armTimer=null;
+$('arm').onpointerdown=()=>{if(staat.gewapend){zend('disarm');return}armTimer=setTimeout(()=>{zend('arm');melding('Gewapend')},1000)};
+$('arm').onpointerup=$('arm').onpointerleave=()=>clearTimeout(armTimer);
+addEventListener('pagehide',()=>{if(ikPiloot())zend('release')});
+verbind();teken();
+</script></body></html>

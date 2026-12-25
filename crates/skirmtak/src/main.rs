@@ -8,6 +8,7 @@
 mod ca;
 mod config;
 mod cot;
+mod drone;
 mod db;
 mod evenement;
 mod events;
@@ -33,6 +34,7 @@ mod blok;
 mod gpsd;
 mod metrics;
 mod profiel;
+mod redqueen;
 mod scripts;
 mod sos;
 mod mavlink;
@@ -90,7 +92,7 @@ pub struct App {
     pub evenement: evenement::EvenementRegels,
     /// Tijdelijke gast-uitnodigingen (QR bij de poort, F8).
     pub gasten: gast::GastBeheer,
-    /// Aparte ingest-variabelen (UDP/TCP/HTTP → Wallboard, MQTT, Chat, CoT).
+    /// Live variabelen voor Wallboard, Flows en scripts (`POST /api/ingest/{key}`).
     pub ingest: ingest::IngestStore,
     /// Gedeeld shutdown-signaal voor achtergrondtaken (`true` = netjes stoppen).
     pub shutdown: tokio::sync::watch::Sender<bool>,

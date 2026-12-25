@@ -1,0 +1,19 @@
+# Sessielog (SkirmTAK & veldprojecten)
+
+> Kort, chronologisch log zodat meerdere sessies elkaar niet voor de voeten lopen.
+> **Geen geheimen, wachtwoorden of persoonsgegevens.** Nieuwste entry bovenaan.
+
+## 23-12-2026
+- **Veldlab-project:** portaal verhuisd van `bloodbounds-3d/site-veldlab` naar repo `~/projecten/veldlab` (`voorkant/`), samen met het interne projectoverzicht (airsoft.barfu.nl, Kanidm), **Het Veldboek** (PDF, 109 blz., `boek/`) en de samengevoegde ideeënboom. Alles op dezelfde veldlab-container. Generator blijft `scripts/idea-tree.py` hier.
+- **Veldlab uitgebreid (lokaal + CT 143):** GPS-inmeetpakket voor de voorjaarsscan in 3 delen (6 GCP’s + 7 POI’s, GPX/CSV) en 2,5D AHN/PDOK-kaartset + ATAK Data Package (`ballsandarrows-25d-concept.zip`, open data) voor Balls & Arrows Lelystad (660 × 740 m, 50 GeoJSON-objecten).
+- **Ideeënboom:** `docs/idea-tree.json` → `docs/IDEA-TREE.md` + `site/roadmap/tree/` (roadmap.skirmtak.com/tree/) via `scripts/idea-tree.py`; sectie *The idea tree* op de roadmap; afspraak `idee/<id>`-branches. meshtolk heeft dezelfde boom (meshtolk.barfu.nl/boom/).
+- **Overdracht & Balls & Arrows POC (`d4bb5b3`):** `docs/nl/OVERDRACHT.md` bijgewerkt naar `v0.2.1` / Sprint 37; `docs/nl/BALLS-AND-ARROWS-POC.md` toegevoegd (50 bestaande GeoJSON-objecten, website-overzicht, wintervideo-analyse, POC-plan).
+- **Veldlab-portaal:** alle veldscan- en ATAK-bevindingen (Blood Bounds + Balls & Arrows POC) gebundeld op een besloten portaalsubdomein (lokaal beheerd buiten deze publieke repo).
+- **Sprint 37 (`d3d6429`, `3a89c71`):** opt-in MeshCore Open TAK-gateway (β, alleen posities, `[[meshcore]]`, `MC.<event>.<group>.<key4>`, `/api/meshcore`, **Mesh & LoRa**-paneel, `scripts/meshcore-e2e.sh`). Op beta ingericht in geïsoleerde testgroep `MCTest`; wacht op echte telefoon + companion-radio’s.
+- **Sprint 36 + Mumble-codecfix (`cbe49c1`, `9d8476b`):** live PMR-spraak-toggle per kanaal + expliciete proto2-codecvelden (`beta=0`) voor Mumla. Op beta en productie uitgerold.
+- **Branch `idee-3d-veldscan` (`ecd1c59`, `69a1af9`):** ontwerp en voortgang 3D-veldscan met Gaussian splatting (`docs/nl/3D-VELDSCAN.md`).
+
+## Open
+- MeshCore beta-proef met echte Android-telefoon + 2 companion-radio’s.
+- Drie-serveruitvalproef (90 s), Mission Planning Editor, geo-getagde foto’s, Commandopost `SplitView`.
+- Balls & Arrows: 2,5D AHN/PDOK-overlay + referentiepins na toestemming.

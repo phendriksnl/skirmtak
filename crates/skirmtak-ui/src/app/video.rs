@@ -4,6 +4,23 @@ use super::{App, Tab};
 use crate::i18n::t;
 use egui::{Color32, RichText};
 
+/// Open een versleepbaar venster boven de kaart (`window.skirmtakVenster` in index.html); anders een nieuw tabblad.
+fn venster(ctx: &egui::Context, url: &str, titel: &str) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        use wasm_bindgen::JsCast;
+        if let Some(w) = web_sys::window() {
+            if let Ok(f) = js_sys::Reflect::get(&w, &"skirmtakVenster".into()).and_then(|f| f.dyn_into::<js_sys::Function>()) {
+                if f.call2(&w, &url.into(), &titel.into()).is_ok() {
+                    return;
+                }
+            }
+        }
+    }
+    let _ = titel;
+    ctx.open_url(egui::OpenUrl::new_tab(url));
+}
+
 impl App {
     pub(super) fn video_tab(&mut self, ui: &mut egui::Ui) {
         let nu = ui.input(|i| i.time);
@@ -75,6 +92,48 @@ impl App {
                                 }
                                 if ui.add_enabled(s.live || s.op_afroep, egui::Button::new(format!("{} {}", egui_phosphor::regular::PLAY, t("Bekijken")))).clicked() {
                                     ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url(&s.speler)));
+                                }
+                                if ui
+                                    .add_enabled(s.live || s.op_afroep, egui::Button::new(format!("{} {}", egui_phosphor::regular::PICTURE_IN_PICTURE, t("Venster"))))
+                                    .on_hover_text(t("Versleepbaar venster boven de kaart"))
+                                    .clicked()
+                                {
+                                    venster(ui.ctx(), &self.net.url(&s.speler), &format!("🎥 {}", s.naam));
+                                }
+                            });
+                        });
+                    });
+                    ui.add_space(6.0);
+                }
+            }
+            if !o.drones.is_empty() {
+                ui.add_space(10.0);
+                ui.heading(t("Drones"));
+                ui.label(RichText::new(t("Gekoppelde drones. Eén piloot tegelijk; de telefoon bij de drone moet besturing toestaan. Bij wegvallen van de verbinding landt de drone vanzelf.")).small().weak());
+                ui.add_space(4.0);
+                for d in &o.drones {
+                    let accent = if d.piloot.is_some() { p.rood } else if d.link { p.accent } else { p.rand };
+                    crate::stijl::kaartje(ui, Some(accent), |ui| {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(RichText::new(format!("{} {}", egui_phosphor::regular::DRONE, d.naam)).strong().color(p.tekst));
+                            if d.link {
+                                crate::stijl::badge(ui, &format!("{} {}", t("VERBONDEN"), d.model.as_deref().map(|m| format!("· {m}")).unwrap_or_default()), Color32::WHITE, p.groen);
+                            } else {
+                                crate::stijl::badge(ui, t("GEEN DRONE"), p.zacht, p.vlak2);
+                            }
+                            if d.gewapend {
+                                crate::stijl::badge(ui, t("GEWAPEND"), Color32::WHITE, p.rood);
+                            }
+                            if let Some(pl) = &d.piloot {
+                                crate::stijl::badge(ui, &format!("{} {pl}", egui_phosphor::regular::STEERING_WHEEL), p.tekst, p.vlak2);
+                            } else if !d.toegestaan {
+                                crate::stijl::badge(ui, t("besturing uit op telefoon"), p.zacht, p.vlak2);
+                            }
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let label = if me.2 { t("Meekijken") } else { t("Vliegen / meekijken") };
+                                if ui.button(format!("{} {label}", egui_phosphor::regular::AIRPLANE_TILT)).clicked() {
+                                    let url = self.net.url_token(&format!("/drone/{}/?t={}", d.naam, o.token));
+                                    venster(ui.ctx(), &url, &format!("✈ {}", d.naam));
                                 }
                             });
                         });

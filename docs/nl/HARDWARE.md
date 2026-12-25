@@ -47,3 +47,23 @@
 1. **ESP32 capture point** (knop + LED-ring + MQTT).
 2. **Shelly-zwaailicht / sirene** aangestuurd via een SkirmTAK Flow.
 3. **Pelicase field-in-a-box** (bouwt voort op [CoreMP135](COREMP135.md)).
+
+## 5. 3D-printer & maatwerk-behuizingen
+
+> Stand: **onderzoek**. Er is nog geen printer gekozen.
+
+Voor de embedded en airsoftprojecten staat een eigen 3D-printer op de lijst om uit te zoeken, gericht op
+stevige, praktische onderdelen:
+
+- **Bevestigingen op een vest:** houders, clips en klemmen voor losse modules (zoals een LoRa-node, knoppen of kabels).
+- **Losse apparaten bundelen in een tas:** frames, inzetbakjes of behuizingen om accu, radio, node en kabels netjes
+  bij elkaar te houden.
+- **Behuizingen voor embedded projecten:** doosjes op maat voor eigen schakelingen, veldnodes en sensoren.
+
+Aandachtspunten bij de keuze:
+
+- **Materialen:** PLA is prima om pasvormen te testen, maar vervormt snel in warmte en breekt makkelijker. Voor
+  veldgebruik zijn PETG, TPU (flexibel/schokdempend) en ABS/ASA (hitte- en UV-bestendig) relevanter.
+- **Gesloten kast:** nodig voor ABS/ASA, en houdt stof en tocht weg.
+- **Bouwvolume & gebruiksgemak:** groot genoeg voor tasframes en behuizingen, betrouwbaar zonder veel sleutelen.
+- **Open vragen:** eerste onderdeel, benodigd bouwvolume, geluid/ventilatie en prijs-kwaliteit.

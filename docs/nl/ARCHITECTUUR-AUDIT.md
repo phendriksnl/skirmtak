@@ -14,7 +14,7 @@
 
 1. **`/tegels/veld/{slug}/{z}/{x}/{y}` → `spawn_blocking`:** SQLite MBTiles lezen blokkeert de async axum-executor niet meer.
 2. **`clippy::await_holding_lock` geverifieerd:** 0 plekken waar een lock over een `.await` wordt vastgehouden.
-3. **Gedeeld shutdown-signaal (`tokio::sync::watch::Sender<bool>` op `App`):** `iroh_net`, `zenoh_bus` en `ingest::spawn_listener` sluiten netjes af bij Ctrl-C/restart (nul `std::future::pending()` meer!).
+3. **Gedeeld shutdown-signaal (`tokio::sync::watch::Sender<bool>` op `App`):** `iroh_net` en `zenoh_bus` (de nooit aangesloten `ingest::spawn_listener` is op 24-12-2026 verwijderd) sluiten netjes af bij Ctrl-C/restart (nul `std::future::pending()` meer!).
 
 ## Mooi voor een later moment
 

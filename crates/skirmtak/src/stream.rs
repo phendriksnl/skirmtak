@@ -101,6 +101,7 @@ where
         let _ = wr.shutdown().await;
     });
 
+    let mut rq = crate::redqueen::Session::new(&app.cfg.data_dir, transport, user.as_deref());
     let mut user = user;
     let mut split = Splitter::default();
     let mut lezer = takproto::Lezer::default();
@@ -176,7 +177,7 @@ where
                             }
                             continue; // onderhandeling is per verbinding, nooit doorsturen
                         }
-                        if !verwerk(&app, id, &user, x, &mut welkom) {
+                        if !verwerk(&app, id, &user, x, &mut welkom, &mut rq) {
                             break 'lees;
                         }
                     }
@@ -192,7 +193,7 @@ where
                 match lezer.volgende(max) {
                     Ok(Some(m)) => {
                         if let Some(x) = takproto::naar_xml(&m) {
-                            if !x.contains("t-x-takp-") && !verwerk(&app, id, &user, x, &mut welkom) {
+                            if !x.contains("t-x-takp-") && !verwerk(&app, id, &user, x, &mut welkom, &mut rq) {
                                 break 'lees;
                             }
                         }
@@ -212,7 +213,7 @@ where
 }
 
 /// Eén binnengekomen CoT-bericht (XML) afhandelen. `false` = verbinding sluiten (geblokkeerde telefoon).
-fn verwerk(app: &App, id: u64, user: &Option<String>, x: String, welkom: &mut bool) -> bool {
+fn verwerk(app: &App, id: u64, user: &Option<String>, x: String, welkom: &mut bool, rq: &mut crate::redqueen::Session) -> bool {
     let Some(ev) = Event::parse(&x) else {
         tracing::debug!("connection {id}: invalid CoT");
         return true;
@@ -230,6 +231,9 @@ fn verwerk(app: &App, id: u64, user: &Option<String>, x: String, welkom: &mut bo
             *welkom = true;
             welkom_sturen(app, id, &ev);
         }
+    }
+    if rq.handle(app, id, &ev) {
+        return true;
     }
     let groups = app.hub.client(id).map(|c| c.groups).unwrap_or_default();
     app.hub.publish(Envelope { from: Some(id), sender: user.clone(), groups, event: ev, xml: x.into() });

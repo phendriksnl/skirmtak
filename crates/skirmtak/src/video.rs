@@ -332,6 +332,7 @@ async fn overzicht(State(app): State<Arc<App>>, Auth(_u): Auth) -> Response {
         _ => {}
     }
     o.token = t;
+    o.drones = crate::drone::lijst_voor_video();
     Json(o).into_response()
 }
 

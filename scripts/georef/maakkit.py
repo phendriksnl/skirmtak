@@ -1,5 +1,5 @@
 import json, math, os, sys, cv2, numpy as np
-V = os.path.expanduser("~/projecten/skirmtak/kaarten/velden")
+V = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../kaarten/velden"))
 def georef(kaart):
     g = json.load(open(kaart + ".georef.json")); M = np.array(g["M"]); m = g["meta"]; z = m["z"]
     def ll(x, y):
@@ -15,6 +15,9 @@ def schrijf(slug, kaart, png, objecten, wh):
     for naam, soort, pts in objecten:
         if isinstance(pts[0], (int, float)):
             geom = {"type": "Point", "coordinates": ll(*pts)}
+            if slug == "blood-bounds-lutjebroek" and soort == "safezone":
+                # Midden van de schuur in de 3D-scan (RD 142706.414, 522945.382).
+                geom["coordinates"] = [5.2053656, 52.6937897]
         else:
             ring = [ll(*p) for p in pts]; ring.append(ring[0]); geom = {"type": "Polygon", "coordinates": [ring]}
         feats.append({"type": "Feature", "geometry": geom, "properties": {"naam": naam, "soort": soort}})

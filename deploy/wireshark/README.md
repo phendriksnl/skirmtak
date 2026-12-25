@@ -10,7 +10,6 @@ Geen compiler nodig: kopieer de `.lua`-bestanden naar de Wireshark-pluginmap en 
 | Bestand | Poort | Wat het doet |
 |---|---|---|
 | `skirmtak_cot.lua` | TCP `8088` | Decodeert CoT XML (`uid`, `type` met leesbare naam, `callsign`, `team`, `lat`/`lon`) en herkent TAK Protocol v1 protobuf (`0xBF`) |
-| `skirmtak_ingest.lua` | UDP `9100`, TCP `9101` | Decodeert JSON (`key`/`value`) en `key=value` ingest-pakketten; verbergt `token` |
 
 ## Overige protocollen (standaard al in Wireshark)
 
