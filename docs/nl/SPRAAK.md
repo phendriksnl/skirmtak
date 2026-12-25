@@ -24,8 +24,11 @@ je logt in met je SkirmTAK-callsign en -wachtwoord.
 - **Instellingen:** zet **push-to-talk** aan (Mumla: Instellingen → Audio → Push to talk). Op het veld kun je een
   bluetooth-PTT-knop of de volumeknop gebruiken.
 
-SkirmTAK gebruikt voor spraak Opus via de bestaande TCP/TLS-verbinding. Zet in Mumla onder
-**Instellingen → Algemeen → Netwerk** de optie **Alleen TCP** aan en verbind opnieuw.
+Spraak (Opus) gaat over **UDP** als dat werkt (minder vertraging, geen haperende TCP-verbinding op slechte 4G),
+versleuteld met OCB2-AES128 zoals bij elke Mumble-server. Komt UDP er niet door (firewall, strenge NAT, een
+port-forward voor alleen TCP), dan merkt de app dat zelf en gaat spraak via de bestaande TCP/TLS-verbinding
+(getunneld). UDP is dus optioneel maar beter: **zet poort 64738 open voor TCP én UDP**. Wil je toch alles over
+TCP, zet dan in Mumla onder **Instellingen → Algemeen → Netwerk** de optie **Alleen TCP** aan en verbind opnieuw.
 Test in **Algemeen** om de beurt met PTT. Controleer of Android microfoontoegang toestaat en of
 Mumla tijdens het indrukken aangeeft dat je spreekt. Een geslaagde aanmelding of kanaalwissel
 bevestigt alleen de besturingsverbinding.
@@ -69,7 +72,8 @@ Webapp → ⚙ Instellingen → **🎧 Spraak (Mumble)**, of in `skirmtak.toml`:
 ```toml
 [mumble]
 enabled = true
-listen = "0.0.0.0:64738"
+listen = "0.0.0.0:64738"   # TCP en UDP op dezelfde poort
+udp = true                 # spraak over UDP als het kan; false = alleen de TCP-tunnel (zoals vroeger)
 welcome = "Welkom bij SkirmTAK."
 kanalen = ["Algemeen"]       # vaste kanalen voor iedereen
 commandopost = true
@@ -85,13 +89,25 @@ wordt elke 2 seconden bijgewerkt. Iedereen die is ingelogd ziet dit tabblad, ook
 
 ## Techniek
 
-- **Protocol:** Mumble 1.4 (control via TLS en protobuf, spraak als `UDPTunnel` in het legacy-formaat). Mumble
-  1.5-clients schakelen daar vanzelf op terug.
+- **Protocol:** Mumble 1.4: control via TLS en protobuf; spraak in het legacy-pakketformaat, óf over UDP
+  (versleuteld, `CryptSetup` met per sessie een willekeurige sleutel en nonces, OCB2-AES128 inclusief Mumbles
+  XEX*-tegenmaatregel) óf als `UDPTunnel` over TLS. De server meldt zich als 1.4, dus ook Mumble 1.5-clients
+  gebruiken het legacy-formaat (het protobuf-UDP-formaat van 1.5 is niet nodig). De onversleutelde UDP-ping
+  voor de serverlijst in de app (gebruikers, bandbreedte) krijgt ook antwoord.
+- **UDP of tunnel:** een client wordt herkend aan zijn UDP-bronadres (een onbekend adres koppelen we door het
+  pakket te ontsleutelen met de sleutels van sessies zonder UDP-adres, zoals murmur). Spraak naar een speler gaat
+  via UDP zolang die recent een geldig UDP-pakket stuurde; stuurt hij spraak door de tunnel (of het *Alleen
+  TCP*-signaal van Mumla), dan gaat het weer door de tunnel. Met `udp = false` stuurt de server geen
+  `CryptSetup` en blijft alles op TCP. Lukt het openen van de UDP-poort niet, dan logt de server een
+  waarschuwing en draait hij alleen met TCP.
 - **Opus:** de server stuurt spraak van spelers ongewijzigd door, zonder te decoderen. Alleen de PMR-audio wordt
   gecodeerd: 8 kHz mono, 20 ms per pakket. Daarvoor gebruikt de server `unsafe-libopus`, libopus omgezet naar
   Rust, zodat er geen C-toolchain nodig is voor musl/aarch64.
 - **Getest:**
   - `cargo test`: inloggen, kanaalrechten, doorsturen en PMR-audio (Opus) tot en met het decoderen bij de client.
+  - `cargo test`: OCB2-AES128 tegen Mumbles eigen testsuite (de vectoren uit draft-krovetz-ocb-00, alle lengtes,
+    XEX*-aanval, verloren/late/herhaalde pakketten, geknoei), en versleutelde UDP-spraak tussen twee clients met
+    terugval op de tunnel, nonce-resync en het weigeren van herhaalde pakketten.
   - Met de echte clientbibliotheek pymumble: verbinden, de kanaalboom, PMR-audio ontvangen, twee spelers die
     elkaar horen in Team Blauw, en inloggen met een hoofdletter.
 - **Nog niet:** fluisteren naar doelen (VoiceTarget), opnemen, en een spraakknop in de webapp.
@@ -102,4 +118,5 @@ wordt elke 2 seconden bijgewerkt. Iedereen die is ingelogd ziet dit tabblad, ook
 |---|---|---|
 | Mumble | `tak.example.org:64738` | `skirmtak-demo.barfu.nl:18738` |
 
-De publieke host van de demo stuurt de poort als ruwe TCP door naar de container.
+Zet 64738 open voor **TCP én UDP**. De publieke host van de demo stuurt de poort alleen als ruwe TCP door naar
+de container; daar valt spraak dus terug op de tunnel.
