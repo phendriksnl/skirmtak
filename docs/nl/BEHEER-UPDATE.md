@@ -18,7 +18,7 @@ stiekeme achterdeur.
 
 **Belangrijke transparantie-regels:**
 - **Opt-in en zichtbaar:** staat bij de organisatie in *Instellingen → Onderhoud* als duidelijke schakelaar
-  (*"Beheer op afstand door Patrick toestaan"*). De eigenaar kan het met één klik uitzetten.
+  (*"Beheer op afstand door de SkirmTAK-beheerder toestaan"*). De eigenaar kan het met één klik uitzetten.
 - **Auditlog:** elke actie van een `superadmin` (inloggen, configwijziging, update, herstart) staat met tijd en
   gebruiker in het logboek.
 - **Geen meelezen in privéchat zonder noodzaak:** focus op techniek, updates en storingen.

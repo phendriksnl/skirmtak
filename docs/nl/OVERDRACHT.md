@@ -1,20 +1,20 @@
 # Overdracht & actuele stand (23-12-2026 — v0.2.1 / Sprint 37)
 
 > Actueel overzicht zodat elke volgende sessie direct verder kan. Alle code staat op GitHub (`phendriksnl/skirmtak`).
-> De homelab-repo en veldscan-werkmap (`~/projecten/bloodbounds-3d`) blijven uitsluitend lokaal.
+> Interne uitroldetails (hosts, SSH-doelen, paden, veldscan-werkmap) staan bewust niet in deze publieke repo.
 
 ## 1. Wat draait er live?
 
 | Omgeving | Versie / inhoud | Status |
 |---|---|---|
-| **Prod (`app.pewpatrol.nl`, CT 142)** | **`skirmtak v0.2.1`** (`9d8476b`, **Sprints 1–36** + Mumble-codecfix): FastFrame v0.20.0 UI, Wallboards, LifeState, SOS-taken, `PrioriteitOutbox`, MAVLink, checklists, browser-GPS, live PMR-spraak-toggle per kanaal (`/api/mumble/pmr_spreken`), Mumla codec-fix | `active`, HTTPS `200`, backup `/usr/local/bin/pewpatrol.vorig` |
-| **Beta (`beta.pewpatrol.nl`, CT 147)** | **`skirmtak v0.2.1`** (`d3d6429`, incl. **Sprint 37 MeshCore Open TAK-gateway β** in aparte groep `MCTest` met `mc-test` + `mc-ontvanger`, en Meshtastic ATAK Plugin `1.1.42`) | `active`, HTTP `200`, backup `/usr/local/bin/pewpatrol.voor-meshcore` |
+| **Prod (`app.pewpatrol.nl`)** | **`skirmtak v0.2.1`** (`9d8476b`, **Sprints 1–36** + Mumble-codecfix): FastFrame v0.20.0 UI, Wallboards, LifeState, SOS-taken, `PrioriteitOutbox`, MAVLink, checklists, browser-GPS, live PMR-spraak-toggle per kanaal (`/api/mumble/pmr_spreken`), Mumla codec-fix | `active`, HTTPS `200`, backup `/usr/local/bin/pewpatrol.vorig` |
+| **Beta (`beta.pewpatrol.nl`)** | **`skirmtak v0.2.1`** (`d3d6429`, incl. **Sprint 37 MeshCore Open TAK-gateway β** in aparte groep `MCTest` met `mc-test` + `mc-ontvanger`, en Meshtastic ATAK Plugin `1.1.42`) | `active`, HTTP `200`, backup `/usr/local/bin/pewpatrol.voor-meshcore` |
 | **GitHub Release** | **[`v0.2.1`](https://github.com/phendriksnl/skirmtak/releases/tag/v0.2.1)** (tag `4ade871`) | `Latest` |
 | **GitHub `main`** | **`a959c8f`** (bevat **Sprint 34–37** + Mumble-fix + MeshCore beta-docs + meshtolk-roadmap) — **90/90 servertests**, **3/3 API-/vertaaltests**, `rooktest.sh` & `meshcore-e2e.sh` groen | gepusht |
-| **CoreMP135 (`10.10.10.132:8085`)** | `skirmtak-demo` (23 MB static `armv7`, `--no-default-features`) + `skirmtak-lcd` (`320×240` touchscreen) | `active` |
-| **PMR-radio (`bee`)** | `pmr-audio.service` (TCP 7355) + `pmr-tx.service` (TCP 7356 met `flock -F -w 0.4` fix `ed95c51` tegen USB-conflict) | `active` |
+| **CoreMP135 (demo-veldnode, `:8085`)** | `skirmtak-demo` (23 MB static `armv7`, `--no-default-features`) + `skirmtak-lcd` (`320×240` touchscreen) | `active` |
+| **PMR-radio (aparte host)** | `pmr-audio.service` (TCP 7355) + `pmr-tx.service` (TCP 7356 met `flock -F -w 0.4` fix `ed95c51` tegen USB-conflict) | `active` |
 | **Actiepunten-site** | `https://actiepunten.pewpatrol.nl/` (rapporten, pdf’s, klikmodel — loopt nog achter op Sprint 36/37) | HTTP `200`, `noindex, noarchive` |
-| **3D-veldscan lab (CT 143)** | `bloodbounds.barfu.nl` (achter wachtwoord, `noindex`): Blood Bounds 3D-viewer, AHN-georeferentie, gatenkaart, 2D-baseline opvulling, 7 klikbare zomer-referentiepins (`@FoggyGogglesNL`, met toestemming) & ATAK Data Package (`bloodbounds-atak-concept.zip`). Wachtwoord: `BLOODBOUNDS_WEB` in `geheimen.env`. | `active`, `401` zonder / `200` met wachtwoord |
+| **3D-veldscan lab** | besloten portaal (achter wachtwoord, `noindex`): Blood Bounds 3D-viewer, AHN-georeferentie, gatenkaart, 2D-baseline opvulling, 7 klikbare zomer-referentiepins (`@FoggyGogglesNL`, met toestemming) & ATAK Data Package (`bloodbounds-atak-concept.zip`). | `active`, `401` zonder / `200` met wachtwoord |
 
 > **Let op:** De MeshCore-gateway op beta is synthetisch end-to-end getest over TLS (`pewpatrol-demo.barfu.nl:18089`). Voor productie geldt altijd eerst afzonderlijke toestemming.
 
@@ -48,7 +48,7 @@
 - **Sprint 36 (`cbe49c1`) + Mumble-codecfix (`9d8476b`):** live schakelaar **Spraak aan / Alleen luisteren** per PMR-kanaal (`/api/mumble/pmr_spreken`), expliciete proto2-codecvelden (`beta=0`) en TCP-controleberichtfix voor Mumla; tweerichtings-Opus getest en op beta + productie uitgerold.
 - **Sprint 37 (`d3d6429`, `3a89c71`):** opt-in **MeshCore Open TAK-gateway** (β, alleen posities, `[[meshcore]]`, `MC.<event>.<group>.<key4>`, `/api/meshcore`, **Mesh & LoRa**-paneel, beheerderskaart, `scripts/meshcore-e2e.sh`). Op beta ingericht met aparte testgroep `MCTest` (`mc-test` + `mc-ontvanger`). Zie [MESHCORE-OPEN-TAK.md](MESHCORE-OPEN-TAK.md).
 - **Veldscans & ATAK Data Packages (23-12-2026):**
-  - **Blood Bounds Area (Lutjebroek):** lokale werkmap `~/projecten/bloodbounds-3d` (niet in publieke repo) + afgeschermde site CT 143 (`bloodbounds.barfu.nl`) met AHN-georeferentie, gatenkaart (9% gat / 15% dun), CPU-opschoonmeting (6,1–6,3% weg), 2D-baseline opvulling met masker (75,7% gemeten / 24,2% buur / 0,1% PDOK), 7 klikbare zomer-referentiepins (`@FoggyGogglesNL`, met toestemming) in de 3D-viewer en `bloodbounds-atak-concept.zip`.
+  - **Blood Bounds Area (Lutjebroek):** lokale werkmap (niet in deze publieke repo) + afgeschermde site met AHN-georeferentie, gatenkaart (9% gat / 15% dun), CPU-opschoonmeting (6,1–6,3% weg), 2D-baseline opvulling met masker (75,7% gemeten / 24,2% buur / 0,1% PDOK), 7 klikbare zomer-referentiepins (`@FoggyGogglesNL`, met toestemming) in de 3D-viewer en `bloodbounds-atak-concept.zip`.
   - **[Balls & Arrows Lelystad POC](BALLS-AND-ARROWS-POC.md):** overzicht van bestaande `objecten.geojson` (50 objecten) + website-info + video-analyse (`x4_JTREMOoQ`, `@airsoft-imre-nl`, kale winter) + Facebook als latere optie.
 
 ---
@@ -69,7 +69,7 @@
 3. **Sprint 39 — offline veldproef, MediaMesh-onderzoek, eventueel zelfstandige Rust-gateway** (USB/TCP-companion op de veldserver), alleen als de telefoon als gateway onvoldoende blijkt. Die gateway wordt fase 1 van het zijproject **meshtolk** (zie hieronder).
 
 ### meshtolk — zijproject gecombineerde LoRa-stack (gestart 23-12-2026)
-Repo `~/projecten/meshtolk` (privé), ontwerp en uitleg op **https://meshtolk.barfu.nl**. Eén Rust-stack, later eigen firmware, die Meshtastic, MeshCore en Reticulum verstaat en positie/SOS/LifeState als CoT aan SkirmTAK geeft. Licentie MIT/Apache zoals SkirmTAK; een Meshtastic-adapter wordt een aparte GPL-3.0-crate.
+Repo `meshtolk` (privé), ontwerp en uitleg op **https://meshtolk.barfu.nl**. Eén Rust-stack, later eigen firmware, die Meshtastic, MeshCore en Reticulum verstaat en positie/SOS/LifeState als CoT aan SkirmTAK geeft. Licentie MIT/Apache zoals SkirmTAK; een Meshtastic-adapter wordt een aparte GPL-3.0-crate.
 1. **Fase 0 (klaar):** `meshtolk-kern` (`no_std`, bouwt voor nRF52840): berichtmodel, compacte positie van 12 bytes (gelijk aan `veld-proto` van veldsysteem), LoRa-zendtijd, duty-cycle-budget, ontdubbelen, brugregels; `meshtolk-cot`; `meshtolk-poort sim` stuurt nepspelers als CoT naar een TAK-server (handig om de kaart met veel meshspelers te testen op beta).
 2. **Fase 1 = kandidaat voor Sprint 39 (zelfstandige Rust-gateway):** MeshCore-companion over USB/TCP → CoT via TLS, met dezelfde gatewayregels als Sprint 37.
 3. **Fase 2-3:** Meshtastic (companion) en Reticulum (`Reticulum-rs`, eerst licentiecheck), daarna eigen firmware (Embassy, nRF52840 + SX1262; later twee radio's per node).
@@ -79,7 +79,7 @@ Zie `meshtolk/docs/SKIRMTAK.md` voor de afspraken (UID `MT.<MT|MC|RNS>.<node>`, 
 ### Ideeënboom en idee-branches (23-12-2026)
 Alle richtingen staan nu ook als **boom**: bron [`docs/idea-tree.json`](../idea-tree.json) (125 ideeën, 12 takken), gegenereerd met `scripts/idea-tree.py` naar [`docs/IDEA-TREE.md`](../IDEA-TREE.md) (met Mermaid-mindmap) en de interactieve pagina **https://roadmap.skirmtak.com/tree/** (filter op status, zoeken, *vereist* / *maakt mogelijk*, keuzepunten ⑂ met ook de geparkeerde opties). `site/build.sh` genereert hem opnieuw.
 - **Afspraak:** een nieuw idee eerst als knoop in `idea-tree.json`; verken je het in code, dan op een branch **`idee/<id>`** (en `branch` in de knoop). Afgevallen opties niet weggooien maar `geparkeerd` met de reden.
-- Eén generator: `scripts/idea-tree.py` (hier). meshtolk (`scripts/ideeenboom.sh`, https://meshtolk.barfu.nl/boom/) en het airsoft-overzicht (airsoft.barfu.nl/boom/, samengevoegde boom via `"bronnen"`) roepen dit script aan.
+- Eén generator: `scripts/idea-tree.py` (hier). meshtolk (`scripts/ideeenboom.sh`, https://meshtolk.barfu.nl/boom/) en het interne airsoft-overzicht (samengevoegde boom via `"bronnen"`) roepen dit script aan.
 
 ### Middellang (architectuur & veldproeven)
 1. **Live drie-server / OpenMANET veldproef** (2 teamservers + 1 evenementserver over echt netwerk met 90 s pakketverlies).
@@ -106,4 +106,4 @@ Alle richtingen staan nu ook als **boom**: bron [`docs/idea-tree.json`](../idea-
 ## 4. Open blokkades / aandachtspunten
 - **Android-toolchain** (`adb`, `gradle`, `kotlinc`, `java`) nog niet geïnstalleerd op de werkplek.
 - **TAK.gov-plugincatalogus** vereist eigen login; productieplugins en MX-records vereisen expliciete toestemming.
-- **Productie/beta SSH:** beta = `root@10.10.20.147` (CT 147), prod = `root@10.10.20.142` (CT 142), servicenaam `pewpatrol`, DB `/var/lib/pewpatrol/data/pewpatrol.db`.
+- **Productie/beta:** servicenaam `pewpatrol`, DB `/var/lib/pewpatrol/data/pewpatrol.db`; uitrollen met de scripts in de PewPatrol-repo (doelen staan lokaal in `deploy.env`, niet in git).

@@ -95,4 +95,4 @@ is refreshed every 2 seconds. Everyone who is logged in sees this tab, ordinary 
 |---|---|---|
 | Mumble | `tak.example.org:64738` | `skirmtak-demo.barfu.nl:18738` |
 
-Hetzner forwards the port as raw TCP to the container (deploy/tak in the homelab repo).
+The demo's public host forwards the port as raw TCP to the container.

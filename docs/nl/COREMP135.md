@@ -12,6 +12,11 @@
 | `skirmtak-lcd.service` (`crates/skirmtak-lcd/`) | **426 KB** statisch `armv7` (`embedded-graphics` + `qrcode`) | **0,74 MB** | `active` (`/dev/fb1` 320×240 + `EP0110M09` touch: tabs **STATUS**, **QR**, **POORT**, **INFO**) |
 | Totaal | ~23,4 MB | **~12,4 MB** | **321 / 441 MB RAM vrij** |
 
+Het adres op het schermpje (QR-code, statuskaart, tab POORT) komt uit de omgeving: `SKIRMTAK_LCD_URL`
+(bijv. `http://192.0.2.10:8085/`) en `SKIRMTAK_LCD_ADRESSEN` (bijv. `VPN=192.0.2.10,LAN=198.51.100.20`, maximaal
+twee). Zonder die variabelen toont het het IP van de interface met de standaardroute. Voorbeeldunit met
+`EnvironmentFile=-/etc/default/skirmtak-lcd`: `crates/skirmtak-lcd/skirmtak-lcd.service`.
+
 Het idee: de M5Stack CoreMP135 meenemen naar speeldagen en demo's (bijvoorbeeld bij de organisatie) als
 zelfstandige SkirmTAK-veldnode met een eigen touchscreen-menu op het ingebouwde LCD-scherm.
 
@@ -20,7 +25,7 @@ zelfstandige SkirmTAK-veldnode met een eigen touchscreen-menu op het ingebouwde 
 - **Hardware:** M5Stack CoreMP135 (`armv7` / STM32MP135, Debian).
   - Ingebouwd LCD-scherm: **`/dev/fb1`** (`fb_ili9342c`, 320×240, 16 bpp RGB565). `/dev/fb0` is HDMI/DPI (1280×720).
   - Touchscreen: **`/dev/input/event0`** (`EP0110M09`, FT6x36-compatibel).
-- **Herbruikbare code (MIT):** in Patrick's eigen `p2000`-repo staan al werkende, kleine modules:
+- **Herbruikbare code (MIT):** in de `p2000`-repo van de maintainer (MIT) staan al werkende, kleine modules:
   - `src/fb.rs` (101 regels): RGB565-framebuffer-backend voor `embedded-graphics` op `/dev/fb1`.
   - `src/touch.rs` (82 regels): touch-lezer voor `EP0110M09`.
 - **In SkirmTAK zelf:** `qrcode` zit al in `crates/skirmtak/Cargo.toml`, dus een QR-code voor ATAK/iTAK of

@@ -102,4 +102,4 @@ wordt elke 2 seconden bijgewerkt. Iedereen die is ingelogd ziet dit tabblad, ook
 |---|---|---|
 | Mumble | `tak.example.org:64738` | `skirmtak-demo.barfu.nl:18738` |
 
-Hetzner stuurt de poort als ruwe TCP door naar de container (deploy/tak in de homelab-repo).
+De publieke host van de demo stuurt de poort als ruwe TCP door naar de container.

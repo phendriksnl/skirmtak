@@ -1,0 +1,18 @@
+# Example unit for the touchscreen menu on a CoreMP135 (/usr/local/bin/skirmtak-lcd).
+# Optional settings in /etc/default/skirmtak-lcd, for example:
+#   SKIRMTAK_LCD_URL=http://192.0.2.10:8085/
+#   SKIRMTAK_LCD_ADRESSEN=VPN=192.0.2.10,LAN=198.51.100.20
+# Without them the menu shows the IP of the interface with the default route.
+[Unit]
+Description=SkirmTAK 320x240 touchscreen-menu op /dev/fb1 (CoreMP135)
+After=skirmtak-demo.service
+Wants=skirmtak-demo.service
+
+[Service]
+EnvironmentFile=-/etc/default/skirmtak-lcd
+ExecStart=/usr/local/bin/skirmtak-lcd
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
