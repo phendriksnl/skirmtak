@@ -5087,7 +5087,7 @@ impl eframe::App for App {
                 }
             });
         self.nieuwe_marker_veld(&ctx);
-        self.pip_venster(&ctx);
+        self.pip_auto(&ctx);
         self.credentials_venster(&ctx);
         self.koppel_venster(&ctx);
         self.bulk_venster(&ctx);
@@ -5389,9 +5389,7 @@ impl eframe::App for App {
             m.areas().visible_layer_ids().iter().any(|l| l.id != toast_id && matches!(l.order, egui::Order::Middle | egui::Order::Foreground))
         });
         self.flows_iframe(&ctx, venster_open);
-        // beeld-in-beeld: alleen verbergen als er een modaal venster of keuzelijst open is
-        let bedekt = ctx.memory(|m| m.areas().visible_layer_ids().iter().any(|l| l.id != toast_id && l.order == egui::Order::Foreground));
-        self.pip_iframe(&ctx, bedekt);
+
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {

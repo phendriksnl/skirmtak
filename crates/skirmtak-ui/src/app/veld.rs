@@ -1,7 +1,7 @@
 //! Kaart als veldscherm (branch `ian`, feedback van Ian v0.1): LifeState en browser-GPS op de kaart, snel naar
 //! veld/doel/speler/POI, het huidige missiedoel volgen (bloodhound-lijn), markers met ping en timer, route- en
 //! flanklijnen, de teamleider altijd in beeld, SOS (onder vuur, geraakt), spraak dempen/stil en een
-//! verplaatsbaar beeld-in-beeld van een live drone- of camerastream.
+//! videovenster dat vanzelf opent als een drone- of camerastream live gaat.
 
 use super::{App, Msg, NieuweMarker, Tab, MARKERSOORTEN};
 use crate::i18n::{t, tf};
@@ -38,10 +38,8 @@ pub struct VeldUi {
     pub spraak: (bool, bool),
     /// Laatst gestuurde SOS (om in te trekken).
     pub sos: Option<String>,
-    /// Streams die de gebruiker in het beeld-in-beeld heeft weggeklikt.
-    pub pip_gesloten: HashSet<String>,
-    /// Plek van de iframe dit frame (alleen op de kaart).
-    pub pip_vak: Option<egui::Rect>,
+    /// Live streams waarvoor al automatisch een videovenster is geopend.
+    pub pip_getoond: HashSet<String>,
     /// Actieknoppen ingeklapt (telefoon).
     pub balk_dicht: bool,
     pub missie: super::missie::MissieUi,
@@ -516,86 +514,21 @@ impl App {
         }
     }
 
-    /// Beeld-in-beeld van een live stream (drone, bodycam), verplaatsbaar; verschijnt vanzelf zodra er een
-    /// stream live gaat. De video zelf is een `<iframe>` (webspeler) boven het egui-canvas.
-    pub(super) fn pip_venster(&mut self, ctx: &egui::Context) {
-        self.veld.pip_vak = None;
+    /// Beeld-in-beeld: zodra er op de kaart een stream (drone, bodycam) live gaat, opent er vanzelf een
+    /// versleepbaar videovenster (`window.skirmtakVenster` uit index.html, zelfde als "Venster" in de Video-tab).
+    /// Elke stream één keer; gaat hij offline en later weer live, dan opnieuw.
+    pub(super) fn pip_auto(&mut self, ctx: &egui::Context) {
+        let Some(v) = &self.video else { return };
+        let live: Vec<(String, String)> = v.streams.iter().filter(|s| s.live).map(|s| (s.naam.clone(), self.net.url(&s.speler))).collect();
+        self.veld.pip_getoond.retain(|n| live.iter().any(|(l, _)| l == n));
         if self.v.tab != Tab::Kaart || self.terug.is_some() {
             return;
         }
-        let Some(s) = self.video.as_ref().and_then(|v| v.streams.iter().find(|s| s.live && !self.veld.pip_gesloten.contains(&s.naam))).cloned() else { return };
-        let mut open = true;
-        let w = if crate::stijl::smal(ctx) { 220.0 } else { 340.0 };
-        egui::Window::new(format!("🎥 {}", s.naam))
-            .id(egui::Id::unique("pip"))
-            .open(&mut open)
-            .collapsible(true)
-            .resizable(false)
-            .default_pos(ctx.content_rect().right_top() + egui::vec2(-w - 30.0, 120.0))
-            .show(ctx, |ui| {
-                let (vak, _) = ui.allocate_exact_size(egui::vec2(w, w * 9.0 / 16.0), egui::Sense::hover());
-                ui.painter().rect_filled(vak, 4.0, Color32::BLACK);
-                ui.painter().text(vak.center(), egui::Align2::CENTER_CENTER, t("laden…"), egui::FontId::proportional(13.0), Color32::GRAY);
-                self.veld.pip_vak = Some(vak);
-                ui.horizontal(|ui| {
-                    if ui.small_button(t("groot openen")).clicked() {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url(&s.speler)));
-                    }
-                    ui.label(RichText::new(tf("{} kijkers", &[&s.kijkers])).small().weak());
-                });
-            });
-        if !open {
-            self.veld.pip_gesloten.insert(s.naam.clone());
-        }
-        // stream weer weg en later terug: dan mag hij opnieuw verschijnen
-        if let Some(v) = &self.video {
-            let live: HashSet<&str> = v.streams.iter().filter(|s| s.live).map(|s| s.naam.as_str()).collect();
-            self.veld.pip_gesloten.retain(|n| live.contains(n.as_str()));
-        }
-        let _ = s;
-    }
-
-    /// Na het frame: de iframe van het beeld-in-beeld op zijn plek zetten (of weghalen).
-    pub(super) fn pip_iframe(&mut self, ctx: &egui::Context, bedekt: bool) {
-        let src = self.video.as_ref().and_then(|v| v.streams.iter().find(|s| s.live && !self.veld.pip_gesloten.contains(&s.naam))).map(|s| self.net.url(&s.speler));
-        let vak = self.veld.pip_vak.filter(|_| !bedekt);
-        #[cfg(target_arch = "wasm32")]
-        {
-            let Some(doc) = web_sys::window().and_then(|w| w.document()) else { return };
-            let bestaand = doc.get_element_by_id("skirmtak-pip");
-            let (Some(r), Some(src)) = (vak, src) else {
-                if let Some(el) = bestaand {
-                    // alleen verbergen als het venster even bedekt is; weg als er geen stream meer is
-                    if self.veld.pip_vak.is_some() {
-                        let _ = el.set_attribute("style", "display:none;");
-                    } else {
-                        el.remove();
-                    }
-                }
-                return;
-            };
-            let el = match bestaand {
-                Some(el) => el,
-                None => {
-                    let Ok(el) = doc.create_element("iframe") else { return };
-                    let _ = el.set_attribute("id", "skirmtak-pip");
-                    let _ = el.set_attribute("allow", "autoplay; fullscreen");
-                    let Some(body) = doc.body() else { return };
-                    let _ = body.append_child(&el);
-                    el
-                }
-            };
-            if el.get_attribute("src").as_deref() != Some(src.as_str()) {
-                let _ = el.set_attribute("src", &src);
-            }
-            let z = ctx.zoom_factor();
-            let stijl = format!("position:fixed;border:0;z-index:9;background:#000;left:{}px;top:{}px;width:{}px;height:{}px;", r.left() * z, r.top() * z, r.width() * z, r.height() * z);
-            if el.get_attribute("style").as_deref() != Some(stijl.as_str()) {
-                let _ = el.set_attribute("style", &stijl);
+        for (naam, url) in live {
+            if self.veld.pip_getoond.insert(naam.clone()) {
+                super::video::venster(ctx, &url, &format!("🎥 {naam}"));
             }
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        let _ = (ctx, vak, src);
     }
 }
 

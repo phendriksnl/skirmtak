@@ -59,8 +59,6 @@ pub const T: &[(&str, &str)] = &[
     ("✓ versturen", "✓ send"),
     ("✕ stoppen", "✕ stop"),
     ("route verstuurd", "route sent"),
-    ("groot openen", "open large"),
-    ("{} kijkers", "{} viewers"),
     ("Naar:", "To:"),
     ("mijn team", "my team"),
     ("spelers in de buurt", "nearby players"),

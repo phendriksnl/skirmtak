@@ -21,7 +21,7 @@ In de webapp staat rechtsboven en op de kaart een geel label **IAN-BRANCH** (con
 | 9 | Teamleider altijd aanwijzen | Iedereen weet waar de TL is | Speler met ATAK-rol *Team Lead* in je team: gouden ring, buiten beeld een pijl aan de rand met afstand | gebouwd |
 | 10 | SOS: onder vuur / onderdrukt, geraakt | Team snel waarschuwen | 🔥 Onder vuur, 💥 Geraakt (zet ook HIT); gaat als ATAK-noodmelding + chat naar je groep; ✓ intrekken | gebouwd |
 | 11 | Spraak: dempen en stil | Snel stil bij het sluipen | 🎙 dempen / 🔈 stil (werkt als je met Mumla/Mumble verbonden bent) | gebouwd |
-| 12 | Beeld-in-beeld van een drone- of camerastream | Dronebeeld naast de kaart | Start een stream (Video-tab); op de kaart verschijnt vanzelf een verplaatsbaar venster | gebouwd |
+| 12 | Beeld-in-beeld van een drone- of camerastream | Dronebeeld naast de kaart | Start een stream; op de kaart opent vanzelf een versleepbaar, schaalbaar videovenster (het venster uit `main`, zie Video → Venster en docs/nl/DRONE.md) | gebouwd |
 | — | SOS "verplaatsen" en "vasthouden", kanaal hoger/lager | volgens Ian waarschijnlijk niet nodig | — | niet gedaan |
 
 ### Teamagenda
