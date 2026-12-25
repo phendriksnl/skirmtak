@@ -347,6 +347,9 @@ pub struct Video {
     pub rtsp: String,
     /// WebRTC-media over TCP (de webapp); via de publieke ingang doorgestuurd.
     pub webrtc_tcp: String,
+    /// WebRTC-media over UDP, bijv. `0.0.0.0:8189`; leeg = uit (alleen TCP). Met UDP heeft de webspeler minder
+    /// vertraging en haperingen op mobiele netwerken; de browser valt vanzelf terug op TCP als UDP niet aankomt.
+    pub webrtc_udp: String,
     /// Naam of IP waarop spelers de server van buiten bereiken (URL's); leeg = `hostname`.
     pub publiek: String,
     /// IP-adressen die de browser voor WebRTC gebruikt (ICE); leeg = `publiek`.
@@ -364,6 +367,7 @@ impl Default for Video {
             rtmp: "0.0.0.0:1935".into(),
             rtsp: "0.0.0.0:8554".into(),
             webrtc_tcp: "0.0.0.0:8189".into(),
+            webrtc_udp: String::new(),
             publiek: String::new(),
             ice_hosts: vec![],
             api_poort: 9997,

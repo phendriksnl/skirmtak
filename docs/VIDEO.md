@@ -32,10 +32,12 @@ mediamtx = "/run/current-system/sw/bin/mediamtx"   # or just "mediamtx" in the P
 rtmp = "0.0.0.0:1935"
 rtsp = "0.0.0.0:8554"            # TCP only
 webrtc_tcp = "0.0.0.0:8189"      # media for the web player (ICE over TCP)
+webrtc_udp = "0.0.0.0:8189"      # optional: the same media over UDP (less delay on 4G); empty = off
 publiek = "tak.example.org"         # name used in the URLs
-ice_hosts = ["157.90.254.16"]    # public IP on which the browser reaches 8189
+ice_hosts = ["192.0.2.10"]       # public IP on which the browser reaches 8189
 ```
 
 On every start skirmtak writes `data/mediamtx.yml` and restarts MediaMTX if it stops. For every action MediaMTX
 asks skirmtak whether it is allowed (`POST /api/video/auth`). The web player (`/video/<naam>/?t=<kijktoken>`) forwards
-the WebRTC request (WHEP) via skirmtak; only the media go directly to port 8189.
+the WebRTC request (WHEP) via skirmtak; only the media go directly to port 8189: over UDP when `webrtc_udp` is set and UDP gets through, otherwise over TCP
+(the browser picks automatically). Behind a port forward, forward 8189 over TCP and, for `webrtc_udp`, also over UDP.

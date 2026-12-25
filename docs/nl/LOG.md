@@ -4,6 +4,9 @@
 > **Geen geheimen, wachtwoorden of persoonsgegevens.** Nieuwste entry bovenaan.
 
 ## 25-12-2026
+- **Video: WebRTC over UDP** (`[video] webrtc_udp`, standaard uit): MediaMTX krijgt dan ook `webrtcLocalUDPAddress`,
+  zodat de webspeler op 4G minder vertraging heeft; de browser valt vanzelf terug op TCP (`webrtc_tcp`). Ook het
+  voorbeeld-IP in `VIDEO.md` vervangen door een RFC 5737-adres.
 - **Opgeschoond voor publiek:** interne adressen, hostnamen, containernummers en thuispaden uit de docs gehaald
   (`OVERDRACHT.md`, `LOG.md`, `API.md`, `VOICE.md`/`SPRAAK.md`, …). `skirmtak-lcd` leest zijn adres nu uit
   `SKIRMTAK_LCD_URL` / `SKIRMTAK_LCD_ADRESSEN` (voorbeeldunit `crates/skirmtak-lcd/skirmtak-lcd.service`).
