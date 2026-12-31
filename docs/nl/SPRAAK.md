@@ -120,3 +120,22 @@ wordt elke 2 seconden bijgewerkt. Iedereen die is ingelogd ziet dit tabblad, ook
 
 Zet 64738 open voor **TCP én UDP**. De publieke host van de demo stuurt de poort alleen als ruwe TCP door naar
 de container; daar valt spraak dus terug op de tunnel.
+
+## Nederlandse transcriptie met TinyASR (experimenteel)
+
+Kies **TinyASR · NL** bij een opname of **TinyASR · WAV** voor een lokaal bestand
+van maximaal 32 MB. Klik op **Transcribeer in het Nederlands**. Gebruik HTTPS of
+localhost. De browser haalt bij de eerste herkenning circa 40 MB gecontroleerde
+modelbestanden en software van GitHub. GitHub ziet dit downloadverzoek. De audio
+blijft na het ophalen in de browser. Kopieer de tekst voor je het tabblad sluit.
+
+Voor het radiologboek moeten PMR-opnames aanstaan. Kies **TinyASR · Live** en
+**Start live transcriptie**. Laat het tabblad open. De browser controleert tussen
+herkenningen elke 1,5 seconde of er nieuwe afgeronde opnames zijn. Zoek in de laatste
+50 regels en luister terug om namen en getallen te controleren. Het lokale log verdwijnt
+bij sluiten. De server bewaart de originele opnames volgens de PMR-instellingen.
+
+Delen via [berichtstromen](API.md) staat standaard uit. Als een beheerder dit
+aanzet, kunnen kijkers, beheerders en gekoppelde systemen nieuwe transcripties
+ontvangen en bewaren. Stoppen trekt eerder gedeelde tekst niet terug. Verwerk en
+deel uitsluitend verkeer waarvoor je toestemming hebt.

@@ -3640,6 +3640,13 @@ impl App {
         let p = crate::stijl::Palet::van(ui);
         ui.horizontal(|ui| {
             crate::stijl::pagina_kop(ui, egui_phosphor::regular::RADIO, t("PMR446-ontvanger"), Some(t("16 PMR446-kanalen live meeluisteren via RTL-SDR (alleen ontvangst).")));
+            if ui.button("TinyASR · WAV").clicked() {
+                ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url("/tinyasr.html")));
+            }
+            if ui.button("TinyASR · Live").clicked() {
+                let token = self.net.token.as_deref().unwrap_or_default();
+                ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url(&format!("/tinyasr.html#live=1&token={token}"))));
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(egui_phosphor::regular::ARROW_CLOCKWISE).on_hover_text(t("Verversen")).clicked() {
                     self.ververs(Tab::Pmr);
@@ -3750,6 +3757,12 @@ impl App {
                     ui.horizontal(|ui| {
                         if ui.small_button("▶").clicked() {
                             ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url_token(&format!("/api/pmr/recordings/{}", r.name))));
+                        }
+                        if ui.small_button("TinyASR · NL").clicked() {
+                            // Keep the session out of HTTP request URLs and referrers.
+                            let token = self.net.token.as_deref().unwrap_or_default();
+                            let path = format!("/tinyasr.html#name={}&token={token}", r.name);
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url(&path)));
                         }
                         ui.label(tf(
                             "{} · kanaal {} · {} s{}",

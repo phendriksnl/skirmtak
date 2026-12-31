@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="nl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>SkirmTAK · TinyASR</title>
+<style>
+body {color-scheme:dark; background:#101923; color:#edf4fa; font:1rem/1.6 system-ui; max-width:42rem; margin:6vh auto; padding:1rem}
+button,input,textarea {font:inherit; max-width:100%}
+button,textarea {box-sizing:border-box; border:0; border-radius:.5rem; padding:.7rem; width:100%}
+button {background:#64daba; color:#102031; cursor:pointer; font-weight:bold}
+button:disabled {opacity:.55}
+audio {width:100%; margin:1rem 0}
+</style>
+<h1>PMR · Spraak naar tekst</h1>
+<p>De herkenning draait in deze browser. Bij de start haalt TinyASR circa 40 MB op van GitHub.
+Je audio en tekst gaan daar niet naartoe.</p>
+<section id="single">
+<p id="name"></p>
+<label>Lokale opname kiezen <input id="file" type="file" accept="audio/*"></label>
+<audio controls hidden></audio>
+<button disabled>Transcribeer in het Nederlands</button>
+<p role="status"></p>
+<label>Concept · controleer vooral namen en kanaalnummers
+<textarea rows="7"></textarea></label>
+</section>
+<section id="live" hidden>
+<h2>Live radiologboek</h2>
+<p>Na elke uitzending verschijnt hier de tekst. Laat dit tabblad open en zet PMR-opnames aan.
+De laatste 50 regels blijven alleen in dit tabblad. Controleer namen en getallen.</p>
+<p><label><input type="checkbox" id="share"> Deel nieuwe transcripties met SkirmTAK (beheerders, kijkers en gekoppelde systemen, waaronder webhooks).</label></p>
+<button id="toggle">Start live transcriptie</button>
+<p id="state" role="status"></p>
+<label>Filter op kanaal of tekst <input id="filter" type="search" placeholder="Kanaal 3 of medic"></label>
+<div id="entries"></div>
+</section>
+<script>
+const $ = selector => document.querySelector(selector);
+const params = new URLSearchParams(location.hash.slice(1));
+history.replaceState(null, "", location.pathname);
+const file = $("#file"), audio = $("audio"), start = $("button");
+const info = $("[role=status]"), result = $("textarea");
+let source;
+function select(blob, name) {
+  URL.revokeObjectURL(audio.src);
+  source = blob;
+  audio.src = URL.createObjectURL(blob);
+  audio.hidden = false;
+  $("#name").textContent = name;
+  result.value = info.textContent = "";
+  start.disabled = false;
+}
+file.onchange = () => {
+  if (file.files.length) select(file.files[0], file.files[0].name);
+};
+async function recording(name, token) {
+  file.disabled = true;
+  info.textContent = "Opname ophalen…";
+  try {
+    if (!/^[\w.-]+\.wav$/.test(name)) throw Error();
+    const response = await fetch("/api/pmr/recordings/" + encodeURIComponent(name), {
+      headers: token ? {Authorization: "Bearer " + token} : {},
+      cache: "no-store", redirect: "error"
+    });
+    if (!response.ok || !response.headers.get("content-type")?.startsWith("audio/")) throw Error();
+    select(await response.blob(), name);
+  } catch {
+    info.textContent = "Opname niet beschikbaar. Controleer je beheerderssessie of kies een lokaal bestand.";
+  } finally {
+    file.disabled = false;
+  }
+}
+if (params.has("live")) {
+  $("#single").hidden = true;
+  $("#live").hidden = false;
+  live(params.get("token"));
+} else if (params.has("name")) recording(params.get("name"), params.get("token"));
+params.delete("token");
+
+async function decode(blob) {
+  if (blob.size > 32 * 1024 * 1024) throw Error("Kies een opname van maximaal 32 MB.");
+  const decoded = await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await blob.arrayBuffer());
+  const pcm = new Float32Array(decoded.length);
+  for (let c = 0; c < decoded.numberOfChannels; c++) {
+    const channel = decoded.getChannelData(c);
+    for (let i = 0; i < pcm.length; i++) pcm[i] += channel[i] / decoded.numberOfChannels;
+  }
+  return pcm;
+}
+
+function live(token) {
+  const toggle = $("#toggle"), state = $("#state"), entries = $("#entries");
+  const share = $("#share"), filter = $("#filter");
+  let session;
+  function applyFilter() {
+    const query = filter.value.trim().toLowerCase();
+    for (const row of entries.children) row.hidden = !row.textContent.toLowerCase().includes(query);
+  }
+  filter.oninput = applyFilter;
+  function stop(message) {
+    session.controller.abort();
+    session.worker?.terminate();
+    clearTimeout(session.timer);
+    session = null;
+    state.textContent = message;
+    toggle.textContent = "Start live transcriptie";
+  }
+  toggle.onclick = () => {
+    if (session) return stop("Gestopt.");
+    if (!isSecureContext) {
+      state.textContent = "Gebruik HTTPS of localhost.";
+      return;
+    }
+    session = {controller: new AbortController()};
+    toggle.textContent = "Stop live transcriptie";
+    state.textContent = "Verbinden…";
+    follow(session);
+  };
+  async function follow(run) {
+    const {signal} = run.controller;
+    async function api(path, body) {
+      const headers = token ? {Authorization: "Bearer " + token} : {};
+      if (body) headers["Content-Type"] = "application/json";
+      const r = await fetch("/api/" + path, {signal, headers, redirect: "error", cache: "no-store",
+        method: body ? "POST" : "GET", body: body && JSON.stringify(body)});
+      if (!r.ok) throw Error(`HTTP ${r.status}`);
+      return r;
+    }
+    let since;
+    async function poll() {
+      try {
+        const query = since === undefined ? "limit=1" : `since=${since}&limit=2000`;
+        const events = await (await api("events/recent?types=pmr&" + query)).json();
+        if (signal.aborted) return;
+        if (since === undefined) since = events.at(-1)?.id ?? 0;
+        for (const e of events) {
+          if (e.id <= since) continue;
+          since = e.id;
+          if (e.active) continue;
+          if (!e.recording) {
+            state.textContent = "Geen opname ontvangen. Controleer PMR-opnames of wacht op een langere uitzending.";
+            continue;
+          }
+          await process(e);
+          if (signal.aborted) return;
+        }
+        if (state.textContent === "Verbinden…") state.textContent = "Live · wacht op een uitzending…";
+        run.timer = setTimeout(poll, 1500);
+      } catch {
+        if (!signal.aborted) stop("Verbinding verbroken. Controleer je sessie en start opnieuw.");
+      }
+    }
+    async function process(e) {
+      const publish = share.checked;
+      const row = document.createElement("article");
+      const title = document.createElement("h3"), line = document.createElement("p");
+      title.textContent = `${new Date(e.time).toLocaleTimeString("nl-NL")} · Kanaal ${e.channel} · ${e.duration_s?.toFixed(1)} s`;
+      row.append(title, line);
+      entries.prepend(row);
+      if (entries.childElementCount > 50) {
+        const old = entries.lastElementChild;
+        URL.revokeObjectURL(old.querySelector("audio")?.src);
+        old.remove();
+      }
+      applyFilter();
+      signal.addEventListener("abort", cancel, {once:true});
+      function cancel() { line.textContent ||= "Afgebroken."; }
+      try {
+        state.textContent = "Live · opname laden…";
+        const response = await api("pmr/recordings/" + encodeURIComponent(e.recording));
+        const blob = await response.blob();
+        if (signal.aborted) return;
+        const player = document.createElement("audio");
+        player.controls = true;
+        player.src = URL.createObjectURL(blob);
+        row.append(player);
+        const pcm = await decode(blob);
+        if (signal.aborted) return;
+        state.textContent = "Live · TinyASR laden…";
+        run.worker ??= new Worker("tinyasr.js");
+        const text = await new Promise((resolve, reject) => {
+          run.worker.onerror = reject;
+          run.worker.onmessage = ({data}) => {
+            if (data.status) state.textContent = "Live · " + data.status;
+            else if (data.error) reject(Error(data.error));
+            else resolve(data.text);
+          };
+          run.worker.postMessage(pcm, [pcm.buffer]);
+        });
+        if (signal.aborted) return;
+        line.textContent = text || "Geen spraak herkend.";
+        if (text && publish && share.checked) {
+          try {
+            await api("pmr/transcript", {source_id:e.id, text});
+            title.textContent += " · gedeeld";
+          } catch {
+            title.textContent += " · delen niet bevestigd";
+          }
+        }
+      } catch {
+        if (!signal.aborted) {
+          line.textContent = "Opname of model niet beschikbaar.";
+          run.worker?.terminate();
+          run.worker = null;
+        }
+      } finally {
+        signal.removeEventListener("abort", cancel);
+        if (!signal.aborted) state.textContent = "Live · wacht op een uitzending…";
+        applyFilter();
+      }
+    }
+    await poll();
+  }
+}
+
+start.onclick = async () => {
+  start.disabled = file.disabled = true;
+  result.value = "";
+  let worker;
+  function finish(message) {
+    worker?.terminate();
+    info.textContent = message;
+    start.disabled = file.disabled = false;
+  }
+  try {
+    if (!isSecureContext) return finish("Open deze pagina via HTTPS of localhost.");
+    if (source.size > 32 * 1024 * 1024) return finish("Kies een opname van maximaal 32 MB.");
+    info.textContent = "Audio omzetten…";
+    const pcm = await decode(source);
+    worker = new Worker("tinyasr.js");
+    worker.onerror = () => finish("TinyASR kon niet starten.");
+    worker.onmessage = ({data}) => {
+      if (data.status) info.textContent = data.status;
+      else if (data.error) finish(data.error);
+      else {
+        result.value = data.text;
+        finish(data.text ? "Klaar." : "Geen spraak herkend.");
+      }
+    };
+    info.textContent = "TinyASR en Nederlands model laden…";
+    worker.postMessage(pcm, [pcm.buffer]);
+  } catch {
+    finish("Kan deze opname niet verwerken. Probeer een kort WAV-bestand.");
+  }
+};
+</script>
+</html>

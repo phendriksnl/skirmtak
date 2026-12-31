@@ -116,6 +116,7 @@ Alles wat over de bus gaat, wordt een JSON-event:
 | `connected` | telefoon verbonden | `id`, `addr`, `transport`, `username`, `callsign`, `groups` |
 | `disconnected` | telefoon weg | `client_id`, `uid`, `callsign` |
 | `pmr` | PMR446-kanaal actief/stil | `channel`, `active`, `ctcss`, `level_db`, `duration_s`, `recording` |
+| `pmr_transcript` | Gedeelde Nederlandse transcriptie, privé | `source_id`, `channel`, `time`, `recording`, `duration_s`, `text`, `language`, `submitted_by` |
 | `cot` | al het andere | `cot_type`, `uid`, … |
 | `test` | `POST /api/webhooks/test` | `by`, `data` |
 
@@ -224,6 +225,7 @@ bij `msh/…`.
 | `skirmtak/delete` | | event `delete` (en de retained `position/marker/drawing` van die uid worden gewist) |
 | `skirmtak/client/connected`, `…/disconnected` | | telefoon verbonden/weg |
 | `skirmtak/pmr` | | PMR446-activiteit |
+| `skirmtak/pmr_transcript` | | Gedeelde transcripties (beheerder/kijker, zonder retain) |
 | `skirmtak/cot`, `skirmtak/test` | | overige CoT, test-events |
 
 Tekens als `/`, `+` en `#` in een uid worden `_`. Alleen skirmtak zelf publiceert onder `skirmtak/` (behalve
@@ -374,6 +376,13 @@ Een paar dingen die met events en opdrachten kunnen, zonder skirmtak zelf te ver
 - **LoRa-trackers en knoppen**: een Meshtastic-node met knop (detectiesensor) → tekst op het mesh → chat-event →
   Node-RED zet een marker "hulp nodig" op de plek van die node.
 - **PMR-verkeer**: `pmr`-events loggen; spraak op een kanaal van de tegenpartij → melding "Rood praat op kanaal 3".
+- **Trefwoordmelding**: zet delen aan in TinyASR Live, abonneer op `skirmtak/pmr_transcript`
+  en lees de JSON. Geef bijvoorbeeld een melding als `channel` gelijk is aan `3` en `text`
+  het woord ‘medic’ bevat. Luister de opname terug ter controle.
+  Een beheerder stuurt `{"source_id":123,"text":"..."}` naar `POST /api/pmr/transcript`.
+  De bron is een afgerond `pmr`-event met opname in de buffer van 2.000 events. De server
+  neemt de metadata over en accepteert per bron de eerste niet-lege tekst (maximaal 8192 UTF-8-bytes).
+  De tekst komt van de client en is ongecontroleerd.
 - **Discord/Teams**: noodmeldingen en eindstand naar het teamkanaal (Discord wil `{"content": "…"}`: zet er een
   function-node tussen).
 - **Veiligheid**: geen positie-update van een speler in 10 min tijdens een nachtspel → melding aan de spelleider.

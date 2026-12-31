@@ -112,3 +112,35 @@ is refreshed every 2 seconds. Everyone who is logged in sees this tab, ordinary 
 
 Open 64738 for **TCP and UDP**. The demo's public host forwards the port as raw TCP only to the container, so
 there voice falls back to the tunnel.
+
+## Dutch transcripts with TinyASR (experimental)
+
+In the PMR tab, administrators can open **TinyASR · NL** next to a recording.
+Use **TinyASR · WAV** for a local file, even with the receiver off.
+On HTTPS or localhost, press **Transcribeer in het Nederlands** to start.
+The first run downloads about 40 MB of pinned, integrity-checked
+[TinyASR](https://github.com/dkaraush/tinyasr) files from GitHub.
+GitHub sees the download request. Audio and transcripts stay in the browser
+after retrieval from the existing admin-only recording endpoint.
+The single-file view does not publish text or use the microphone.
+Copy any edits before closing the tab or choosing another file.
+
+To check a build, try a short Dutch WAV (32 MiB maximum), then an 8 kHz
+PMR recording. Compare the text with playback, especially callsigns and
+numbers. A missing recording or expired session should leave local file
+selection available. Unclear speech may produce incorrect words or no text.
+
+### Live log
+
+Enable PMR recording, open **TinyASR · Live** and press **Start live transcriptie**.
+Keep the tab open. The browser checks for completed transmissions every 1.5 seconds
+between recognition jobs. Each new recording gets an end time, channel, replay
+control and transcript. Search the last 50 entries by channel or text. Stop
+ends processing; closing the tab clears this local log. The server retains
+the original audio according to the PMR recording settings.
+
+Sharing is off by default. Administrators can enable it for new transmissions
+to send machine-generated text to [SkirmTAK events](API.md).
+Viewers, wildcard subscribers and connected systems may receive and store
+shared text. Stopping cannot recall those copies. Only record and share
+traffic you have permission to process.
