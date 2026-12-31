@@ -116,6 +116,7 @@ Everything that passes over the bus becomes a JSON event:
 | `connected` | phone connected | `id`, `addr`, `transport`, `username`, `callsign`, `groups` |
 | `disconnected` | phone gone | `client_id`, `uid`, `callsign` |
 | `pmr` | PMR446 channel active/quiet | `channel`, `active`, `ctcss`, `level_db`, `duration_s`, `recording` |
+| `pmr_transcript` | Optional Dutch transcript, private event | `source_id`, `channel`, `time`, `recording`, `duration_s`, `text`, `language`, `submitted_by` |
 | `cot` | everything else | `cot_type`, `uid`, … |
 | `test` | `POST /api/webhooks/test` | `by`, `data` |
 
@@ -225,6 +226,7 @@ only gives access to `msh/…`.
 | `skirmtak/delete` | | `delete` event (and the retained `position/marker/drawing` of that uid are cleared) |
 | `skirmtak/client/connected`, `…/disconnected` | | phone connected/gone |
 | `skirmtak/pmr` | | PMR446 activity |
+| `skirmtak/pmr_transcript` | | Shared transcripts (admin/viewer, not retained) |
 | `skirmtak/cot`, `skirmtak/test` | | other CoT, test events |
 
 Characters such as `/`, `+` and `#` in a uid become `_`. Only skirmtak itself publishes under `skirmtak/` (except
@@ -375,6 +377,13 @@ A few things you can do with events and commands, without changing skirmtak itse
 - **LoRa trackers and buttons**: a Meshtastic node with a button (detection sensor) → text on the mesh → chat event →
   Node-RED places a "help needed" marker at that node's location.
 - **PMR traffic**: log `pmr` events; voice on a channel of the opposing team → notification "Red is talking on channel 3".
+- **PMR keyword alert**: enable sharing in TinyASR Live, subscribe to `skirmtak/pmr_transcript`
+  and parse the JSON. For example, notify the operator when `channel` equals `3` and
+  `text` contains the word `medic` (case insensitive). Verify by replay before acting.
+  The admin-only `POST /api/pmr/transcript` accepts `{"source_id":123,"text":"..."}`.
+  Use the ID of a completed `pmr` event with a recording in the 2,000-event buffer.
+  The server copies its metadata and accepts the first nonempty text (up to 8192 UTF-8 bytes)
+  per source. Text is submitted by a client and is unverified.
 - **Discord/Teams**: emergencies and final score to the team channel (Discord wants `{"content": "…"}`: put a
   function node in between).
 - **Safety**: no position update from a player for 10 min during a night game → notification to the game master.

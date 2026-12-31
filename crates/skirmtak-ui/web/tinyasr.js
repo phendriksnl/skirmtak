@@ -1,4 +1,4 @@
-// Single-use worker: terminating it releases the model, file decoder and PCM.
+// One worker per listening session; reuse the model across transmissions.
 // TinyASR file ABI: https://github.com/dkaraush/tinyasr (Apache-2.0).
 const base = "https://raw.githubusercontent.com/dkaraush/tinyasr/c2e03f26442ab2e4b9e14c3919a85eede2f86d84/";
 
@@ -12,7 +12,7 @@ async function asset(path, digest) {
   return new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 }
 
-async function transcribe(pcm) {
+async function load() {
   const [wasm, model, vad] = await Promise.all([
     asset("web/tinyasr.wasm", "/q9nT4W2b/gCQzl/PBDxA9Xu+S/64ndJBgHqRa8usOc="),
     asset("models/nl-sv-no-da-is-af.tzf.gz", "85U+E7mGBxwR/DM65tnKlz/Apn6TZPtSA+SscILo0jQ="),
@@ -31,7 +31,16 @@ async function transcribe(pcm) {
   x.tinyasr_dealloc(m, model.byteLength);
   x.tinyasr_dealloc(v, vad.byteLength);
   if (!models) throw Error("model");
-  const file = x.tinyasr_file_new(models, copy(new TextEncoder().encode("nl\0")), 4, err, 512);
+  const language = copy(new TextEncoder().encode("nl\0"));
+  const chunk = 80000; // five seconds at 16 kHz
+  const ptr = x.tinyasr_alloc(chunk * 4);
+  return {x, models, language, err, chunk, ptr};
+}
+
+let engine;
+async function transcribe(pcm) {
+  const {x, models, language, err, chunk, ptr} = await (engine ??= load());
+  const file = x.tinyasr_file_new(models, language, 4, err, 512);
   if (!file) throw Error("decoder");
   const decoder = new TextDecoder();
   let text = "";
@@ -45,8 +54,6 @@ async function transcribe(pcm) {
       }
     }
   }
-  const chunk = 80000; // five seconds at 16 kHz
-  const ptr = x.tinyasr_alloc(chunk * 4);
   for (let i = 0; i < pcm.length; i += chunk) {
     postMessage({status: `Spraak herkennen… ${Math.floor(100 * i / pcm.length)}%`});
     const samples = pcm.subarray(i, i + chunk);
@@ -56,6 +63,7 @@ async function transcribe(pcm) {
   }
   x.tinyasr_file_finish(file);
   drain();
+  x.tinyasr_file_free(file);
   postMessage({text: text.trim()});
 }
 

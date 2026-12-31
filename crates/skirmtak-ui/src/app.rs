@@ -3605,6 +3605,10 @@ impl App {
             if ui.button("TinyASR · WAV").clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url("/tinyasr.html")));
             }
+            if ui.button("TinyASR · Live").clicked() {
+                let token = self.net.token.as_deref().unwrap_or_default();
+                ui.ctx().open_url(egui::OpenUrl::new_tab(self.net.url(&format!("/tinyasr.html#live=1&token={token}"))));
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(egui_phosphor::regular::ARROW_CLOCKWISE).on_hover_text(t("Verversen")).clicked() {
                     self.ververs(Tab::Pmr);

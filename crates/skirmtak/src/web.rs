@@ -229,6 +229,7 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/api/mumble/pmr_spreken", post(mumble_pmr_spreken))
         .route("/api/mesh/send", post(mesh_send))
         .route("/api/pmr/status", get(pmr_status))
+        .route("/api/pmr/transcript", post(pmr_transcript))
         .route("/api/pmr/recordings", get(pmr_recordings))
         .route("/api/pmr/recordings/{name}", get(pmr_recording).delete(pmr_delete))
         .route("/api/pmr/listen", get(pmr_listen))
@@ -2270,6 +2271,22 @@ async fn bulk_users(State(app): State<Arc<App>>, Admin(a): Admin, Json(list): Js
 
 async fn pmr_status(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<PmrStatus> {
     Json(app.pmr.status.read().unwrap().clone())
+}
+
+#[derive(serde::Deserialize)]
+struct Transcript {
+    source_id: u64,
+    text: String,
+}
+
+async fn pmr_transcript(State(app): State<Arc<App>>, Admin(user): Admin, Json(body): Json<Transcript>) -> Response {
+    if !user.is_admin() {
+        return err(StatusCode::FORBIDDEN, "alleen voor beheerders");
+    }
+    if !app.events.pmr_transcript(body.source_id, &body.text, &user.username) {
+        return bad("ongeldige tekst of verlopen PMR-uitzending");
+    }
+    ok()
 }
 
 async fn pmr_recordings(State(app): State<Arc<App>>, Admin(_): Admin) -> Json<Vec<PmrRecording>> {

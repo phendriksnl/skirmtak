@@ -78,6 +78,8 @@ pub struct Events {
     buffer: Mutex<VecDeque<Arc<Ev>>>,
     hostname: String,
     webhooks: Mutex<Vec<WebhookStatus>>,
+    // Two listening tabs may finish the same transmission at once.
+    transcribed: Mutex<VecDeque<u64>>,
 }
 
 impl Events {
@@ -94,6 +96,7 @@ impl Events {
             buffer: Mutex::new(VecDeque::with_capacity(BUFFER)),
             hostname: hostname.to_string(),
             webhooks: Mutex::default(),
+            transcribed: Mutex::default(),
         })
     }
 
@@ -135,6 +138,32 @@ impl Events {
     /// Events na `since` (voor bijlezen).
     pub fn since(&self, since: u64) -> Vec<Arc<Ev>> {
         self.buffer.lock().unwrap().iter().filter(|e| e.id > since).cloned().collect()
+    }
+
+    pub fn pmr_transcript(&self, source: u64, text: &str, user: &str) -> bool {
+        let text = text.trim();
+        if text.is_empty() || text.len() > 8192 {
+            return false;
+        }
+        let mut seen = self.transcribed.lock().unwrap();
+        if seen.contains(&source) {
+            return true;
+        }
+        let original = self.buffer.lock().unwrap().iter().find(|e| e.id == source && e.kind == "pmr").cloned();
+        let Some(event) = original else { return false };
+        let Ok(p) = serde_json::from_str::<skirmtak_api::PmrActivity>(&event.json) else { return false };
+        if p.active || p.recording.is_none() {
+            return false;
+        }
+        self.emit("pmr_transcript", None, vec![ALL.into()], true, false, vec![], json!({
+            "source_id": source, "channel": p.channel, "time": p.time, "recording": p.recording,
+            "duration_s": p.duration_s, "text": text, "language": "nl", "submitted_by": user
+        }));
+        seen.push_back(source);
+        if seen.len() > BUFFER {
+            seen.pop_front();
+        }
+        true
     }
 
     /// Bus-melding → event (of niets: pings, leesbevestigingen).
@@ -450,6 +479,31 @@ async fn test(State(app): State<Arc<App>>, Admin(a): Admin, body: String) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transcript_requires_recorded_activity_and_stays_private() {
+        let events = Events::new("test");
+        let mut p = skirmtak_api::PmrActivity {
+            channel: 3, active: false, ctcss: None, level_db: -30.0,
+            time: "2026-01-01T10:00:00Z".into(), duration_s: Some(2.0), recording: None,
+        };
+        let missing = events.from_notice(&Notice::Pmr(p.clone())).unwrap();
+        assert!(!events.pmr_transcript(missing.id, "test", "admin"));
+        p.recording = Some("test.wav".into());
+        let source = events.from_notice(&Notice::Pmr(p)).unwrap();
+        assert!(!events.pmr_transcript(source.id, "  ", "admin"));
+        assert!(!events.pmr_transcript(source.id, &"a".repeat(8193), "admin"));
+        assert!(events.pmr_transcript(source.id, " test ", "admin"));
+        assert!(events.pmr_transcript(source.id, "dubbel", "admin"));
+        let out = events.since(source.id);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].kind, "pmr_transcript");
+        assert!(!out[0].public && !out[0].visible(&["team".into()]));
+        let data: Value = serde_json::from_str(&out[0].json).unwrap();
+        assert_eq!(data["channel"], 3);
+        assert_eq!(data["text"], "test");
+        assert!(!events.pmr_transcript(out[0].id, "test", "admin"));
+    }
 
     /// Een achterlopende volger leest bij uit de ringbuffer: niets dubbel, niets kwijt, op volgorde.
     #[tokio::test]
