@@ -96,3 +96,19 @@ is refreshed every 2 seconds. Everyone who is logged in sees this tab, ordinary 
 | Mumble | `tak.example.org:64738` | `skirmtak-demo.barfu.nl:18738` |
 
 Hetzner forwards the port as raw TCP to the container (deploy/tak in the homelab repo).
+## Dutch transcripts with TinyASR (experimental)
+
+In the PMR tab, administrators can open **TinyASR · NL** next to a recording.
+Use **TinyASR · WAV** for a local file, even with the receiver off.
+On HTTPS or localhost, press **Transcribeer in het Nederlands** to start.
+The first run downloads about 40 MB of pinned, integrity-checked
+[TinyASR](https://github.com/dkaraush/tinyasr) files from GitHub.
+GitHub sees the download request. Audio and transcripts stay in the browser
+after retrieval from the existing admin-only recording endpoint.
+No microphone, automatic logging, radio transmission or live recognition is involved.
+Copy any edits before closing the tab or choosing another file.
+
+To check a build, try a short Dutch WAV (32 MiB maximum), then an 8 kHz
+PMR recording. Compare the text with playback, especially callsigns and
+numbers. A missing recording or expired session should leave local file
+selection available. Unclear speech may produce incorrect words or no text.

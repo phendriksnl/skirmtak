@@ -32,6 +32,7 @@ fi
 gzip -9 -c crates/skirmtak-ui/dist/skirmtak-ui_bg.wasm > crates/skirmtak-ui/dist/skirmtak-ui_bg.wasm.gz
 rm -f crates/skirmtak-ui/dist/skirmtak-ui_bg.wasm
 cp crates/skirmtak-ui/web/index.html crates/skirmtak-ui/dist/
+cp crates/skirmtak-ui/web/tinyasr.{html,js} crates/skirmtak-ui/dist/
 
 mkdir -p dist
 files=()
