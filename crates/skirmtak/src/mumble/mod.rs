@@ -5,10 +5,13 @@
 //!   leden en `*`), en onder "PMR446" één per PMR-kanaal. In een PMR-kanaal zit een bot die de live ontvangen
 //!   portofoonaudio uitzendt (Opus); een beheerder kan per lokaal kanaal spraak toestaan.
 //! - "Meeluisteren" (Mumble 1.4+): vanuit je teamkanaal ook een PMR-kanaal volgen.
-//! - Spraak gaat getunneld over de TLS-verbinding (`UDPTunnel`); zonder `CryptSetup` gebruiken Mumble en Mumla
-//!   vanzelf TCP. Eén poort, werkt door elke NAT/4G-verbinding.
+//! - Spraak gaat versleuteld over UDP (zelfde poort als TCP, OCB2-AES128, zie `crypt.rs` en `udp.rs`) als de
+//!   client dat kan; anders getunneld over de TLS-verbinding (`UDPTunnel`). Met `udp = false` sturen we geen
+//!   `CryptSetup`, dan gebruiken Mumble en Mumla vanzelf alleen TCP (werkt door elke NAT/4G-verbinding).
 
+pub mod crypt;
 pub mod proto;
+mod udp;
 
 use crate::db::Db;
 use crate::pmr::Audio;
@@ -24,6 +27,7 @@ use tokio::sync::{broadcast, mpsc};
 
 const MAX_BERICHT: usize = 1 << 20;
 const OPUS_FRAME: usize = 160; // 20 ms bij 8 kHz
+const MAX_GEBRUIKERS: u32 = 200;
 
 #[derive(Debug, Clone, PartialEq)]
 enum Toegang {
@@ -93,6 +97,8 @@ struct Sessie {
     spraak_in: u32,
     spraak_door: u32,
     spraak_weg: std::collections::BTreeMap<&'static str, u32>,
+    /// UDP-spraak van deze client (leeg voor bots en virtuele sprekers).
+    udp: udp::UdpStaat,
 }
 
 #[derive(Default)]
@@ -113,6 +119,8 @@ pub struct Mumble {
     stemmen: broadcast::Sender<Stem>,
     /// Teksten voor de clients (kanalen, meldingen) in het Engels (`language` van de server).
     en: bool,
+    /// UDP-socket voor spraak (alleen als `udp` aan staat en de bind lukte).
+    udp: std::sync::OnceLock<Arc<tokio::net::UdpSocket>>,
 }
 
 fn mag_in(s: &Sessie, k: &Kanaal) -> bool {
@@ -211,6 +219,7 @@ impl Mumble {
                         spraak_in: 0,
                         spraak_door: 0,
                         spraak_weg: Default::default(),
+                        udp: Default::default(),
                     },
                 );
                 st.pmr.insert(ch, (k, sessie));
@@ -224,7 +233,7 @@ impl Mumble {
             None => (None, None),
         };
         let (stemmen, _) = broadcast::channel(512);
-        Arc::new(Mumble { cfg, db, state: Mutex::new(st), zend: ztx, zend_rx: Mutex::new(zrx), stemmen, en })
+        Arc::new(Mumble { cfg, db, state: Mutex::new(st), zend: ztx, zend_rx: Mutex::new(zrx), stemmen, en, udp: Default::default() })
     }
 
     /// Spraak uit het zendkanaal (één keer op te halen, door de PMR-zender).
@@ -387,7 +396,9 @@ impl Mumble {
 
     pub async fn serve(self: Arc<Self>, addr: String, tls: Arc<rustls::ServerConfig>) -> anyhow::Result<()> {
         let l = tokio::net::TcpListener::bind(&addr).await?;
-        tracing::info!("Mumble on {addr} (TCP, voice tunneled)");
+        // UDP op hetzelfde adres en dezelfde poort; lukt dat niet, dan alleen de TCP-tunnel
+        let udp = self.cfg.udp && self.start_udp(l.local_addr()?).await.is_some();
+        tracing::info!("Mumble on {addr} ({})", if udp { "TCP + UDP voice" } else { "TCP, voice tunneled" });
         let acceptor = tokio_rustls::TlsAcceptor::from(tls);
         loop {
             let (s, peer) = l.accept().await?;
@@ -461,7 +472,7 @@ impl Mumble {
             let _ = schrijver.await;
             return Ok(());
         };
-        let id = self.aanmelden(&user, tx.clone());
+        let id = self.aanmelden(&user, tx.clone(), peer.ip());
         tracing::info!("Mumble: {} connected from {peer} (session {id})", user.username);
         let r2 = self.lus(id, &mut r, &tx).await;
         self.afmelden(id);
@@ -471,7 +482,7 @@ impl Mumble {
         r2
     }
 
-    fn aanmelden(&self, user: &skirmtak_api::User, tx: mpsc::Sender<Arc<[u8]>>) -> u32 {
+    fn aanmelden(&self, user: &skirmtak_api::User, tx: mpsc::Sender<Arc<[u8]>>, peer: std::net::IpAddr) -> u32 {
         let mut st = self.state.lock().unwrap();
         // dezelfde gebruiker opnieuw: oude sessie eruit
         let oud: Vec<u32> = st.sessies.iter().filter(|(_, s)| s.tx.is_some() && s.naam == user.username).map(|(i, _)| *i).collect();
@@ -495,7 +506,15 @@ impl Mumble {
         let id = st.volgende;
         st.volgende += 1;
         let start = st.kanalen.iter().find(|k| k.parent == Some(0) && k.toegang == Toegang::Iedereen).map(|k| k.id).unwrap_or(0);
+        let udp = udp::UdpStaat::nieuw(peer, self.udp.get().is_some());
         let mut uit: Vec<u8> = vec![];
+        // CryptSetup alleen met UDP: zonder dit bericht kiezen Mumble en Mumla zelf voor de TCP-tunnel
+        if let Some(c) = &udp.crypt {
+            uit.extend(msg(
+                t::CRYPT_SETUP,
+                &CryptSetup { key: Some(c.sleutel().to_vec()), client_nonce: Some(c.decrypt_iv.to_vec()), server_nonce: Some(c.encrypt_iv.to_vec()) },
+            ));
+        }
         uit.extend(msg(t::CODEC_VERSION, &CodecVersion { alpha: -2147483637, beta: 0, prefer_alpha: true, opus: Some(true) }));
         for k in &st.kanalen {
             uit.extend(msg(t::CHANNEL_STATE, &Self::channel_state(k)));
@@ -523,6 +542,7 @@ impl Mumble {
                 spraak_in: 0,
                 spraak_door: 0,
                 spraak_weg: Default::default(),
+                udp,
             },
         );
         if let Some(u) = Self::user_state(&st, id, self.en) {
@@ -543,7 +563,7 @@ impl Mumble {
                 allow_html: Some(true),
                 message_length: Some(5000),
                 image_message_length: Some(0),
-                max_users: Some(200),
+                max_users: Some(MAX_GEBRUIKERS),
             },
         ));
         let _ = tx.try_send(Arc::from(uit));
@@ -571,7 +591,8 @@ impl Mumble {
                     let p = Ping::decode(&body[..]).unwrap_or_default();
                     let _ = tx.try_send(Arc::from(msg(t::PING, &Ping { timestamp: p.timestamp, tcp_packets: None })));
                 }
-                t::UDP_TUNNEL => self.spraak(id, &body, tx),
+                t::UDP_TUNNEL => self.spraak(id, &body, false),
+                t::CRYPT_SETUP => self.crypt_setup(id, CryptSetup::decode(&body[..])?),
                 t::USER_STATE => self.user_state_van_client(id, UserState::decode(&body[..])?),
                 t::TEXT_MESSAGE => self.tekst(id, TextMessage::decode(&body[..])?),
                 t::PERMISSION_QUERY => {
@@ -592,19 +613,37 @@ impl Mumble {
         }
     }
 
-    fn spraak(&self, id: u32, p: &[u8], tx: &mpsc::Sender<Arc<[u8]>>) {
+    /// Spraakpakket van client `id` (legacy-formaat, onversleuteld): getunneld over TCP of (`via_udp`) over UDP.
+    /// Beide wegen gaan door dezelfde routering.
+    fn spraak(&self, id: u32, p: &[u8], via_udp: bool) {
         // Mumla/Humla enableForceTCP(): protobuf UDPTunnel { packet: [0; 3] }.
-        // De verbinding gebruikt al TCP. Dit signaal is geen CELT-spraakpakket.
-        if p == [0x0a, 0x03, 0, 0, 0] {
+        // Dit signaal is geen CELT-spraakpakket: de client wil alles over TCP, dus ook wij sturen niet meer via UDP.
+        if !via_udp && p == [0x0a, 0x03, 0, 0, 0] {
             tracing::debug!("Mumble: session {id} requested TCP tunneling");
+            if let Some(s) = self.state.lock().unwrap().sessies.get_mut(&id) {
+                s.udp.tunnelt();
+            }
             return;
         }
         let Some((codec, doel, rest)) = parse_voice(p) else { return };
+        let mut st = self.state.lock().unwrap();
         if codec == VOICE_PING {
-            let _ = tx.try_send(Arc::from(frame(t::UDP_TUNNEL, p)));
+            // terug langs de weg waarlangs hij kwam: zo merkt de client of UDP werkt
+            if let Some(s) = st.sessies.get_mut(&id) {
+                if via_udp {
+                    self.udp_stuur(s, p);
+                } else if let Some(tx) = &s.tx {
+                    let _ = tx.try_send(Arc::from(frame(t::UDP_TUNNEL, p)));
+                }
+            }
             return;
         }
-        let mut st = self.state.lock().unwrap();
+        if !via_udp {
+            // spraak door de tunnel: de client vindt UDP niet betrouwbaar (zoals murmur: aiUdpFlag = 0)
+            if let Some(s) = st.sessies.get_mut(&id) {
+                s.udp.tunnelt();
+            }
+        }
         let weg = |st: &mut State, r: &'static str| {
             if let Some(s) = st.sessies.get_mut(&id) {
                 s.spraak_in += 1;
@@ -634,16 +673,19 @@ impl Mumble {
                 let _ = z.send(ZendPakket { sessie: id, naam: me.naam.clone(), opus: opus.to_vec(), einde });
             }
         }
-        let uit: Arc<[u8]> = Arc::from(frame(t::UDP_TUNNEL, &voice_out(codec, 0, id, rest)));
+        let uit = voice_out(codec, 0, id, rest);
         if doel == 31 {
-            let _ = tx.try_send(uit); // loopback (testen in de client)
+            // loopback (testen in de client)
+            if let Some(s) = st.sessies.get_mut(&id) {
+                self.stuur_spraak(s, &uit, &mut None);
+            }
             return;
         }
         if doel != 0 {
             weg(&mut st, "fluisteren (doel ≠ 0)");
             return; // fluisteren naar doelen: (nog) niet
         }
-        let n = Self::naar_kanaal(&st, kanaal, Some(id), &uit);
+        let n = self.naar_kanaal(&mut st, kanaal, Some(id), &uit);
         if let Some(me) = st.sessies.get(&id) {
             let _ = self.stemmen.send(Stem { kanaal, spreker: me.naam.clone(), body: Arc::from(rest) });
         }
@@ -659,19 +701,17 @@ impl Mumble {
         }
     }
 
-    /// Naar iedereen in `kanaal` of die meeluistert, behalve `behalve` en wie zichzelf doof heeft gezet.
-    fn naar_kanaal(st: &State, kanaal: u32, behalve: Option<u32>, data: &Arc<[u8]>) -> usize {
+    /// Spraakpakket (legacy, onversleuteld) naar iedereen in `kanaal` of die meeluistert, behalve `behalve` en
+    /// wie zichzelf doof heeft gezet. Per luisteraar via UDP of door de tunnel (zie `stuur_spraak`).
+    fn naar_kanaal(&self, st: &mut State, kanaal: u32, behalve: Option<u32>, pakket: &[u8]) -> usize {
+        let mut tunnel = None;
         let mut n = 0;
-        for (sid, s) in &st.sessies {
+        for (sid, s) in st.sessies.iter_mut() {
             if Some(*sid) == behalve || s.self_deaf {
                 continue;
             }
-            if s.kanaal == kanaal || s.luistert.contains(&kanaal) {
-                if let Some(t) = &s.tx {
-                    if t.try_send(data.clone()).is_ok() {
-                        n += 1;
-                    }
-                }
+            if (s.kanaal == kanaal || s.luistert.contains(&kanaal)) && self.stuur_spraak(s, pakket, &mut tunnel) {
+                n += 1;
             }
         }
         n
@@ -941,6 +981,7 @@ impl Mumble {
                         spraak_in: 0,
                         spraak_door: 0,
                         spraak_weg: Default::default(),
+                        udp: Default::default(),
                     },
                 );
                 if let Some(u) = Self::user_state(&st, i, self.en) {
@@ -953,8 +994,8 @@ impl Mumble {
         if let Some(s) = st.sessies.get_mut(&id) {
             s.praat = Some(Instant::now());
         }
-        let uit: Arc<[u8]> = Arc::from(frame(t::UDP_TUNNEL, &voice_out(VOICE_OPUS, 0, id, body)));
-        Self::naar_kanaal(&st, kanaal, Some(id), &uit);
+        let uit = voice_out(VOICE_OPUS, 0, id, body);
+        self.naar_kanaal(&mut st, kanaal, Some(id), &uit);
     }
 
     // ---------------- PMR → Mumble ----------------
@@ -1010,8 +1051,8 @@ impl Mumble {
             b.praat = Some(Instant::now());
             let _ = self.stemmen.send(Stem { kanaal, spreker: b.naam.clone(), body: Arc::from(body) });
         }
-        let uit: Arc<[u8]> = Arc::from(frame(t::UDP_TUNNEL, &voice_out(VOICE_OPUS, 0, bot, body)));
-        Self::naar_kanaal(&st, kanaal, Some(bot), &uit);
+        let uit = voice_out(VOICE_OPUS, 0, bot, body);
+        self.naar_kanaal(&mut st, kanaal, Some(bot), &uit);
     }
 }
 
@@ -1251,6 +1292,126 @@ mod tests {
             let (_, audio) = luisteraar.tot(t::UDP_TUNNEL).await;
             assert_eq!(audio, voice_out(VOICE_OPUS, 0, id, &opus[1..]));
         }
+    }
+
+    /// Client-kant van UDP: eigen socket en CryptState uit de `CryptSetup` van de server.
+    struct UdpClient {
+        sock: tokio::net::UdpSocket,
+        crypt: crypt::CryptState,
+        server: std::net::SocketAddr,
+    }
+
+    impl UdpClient {
+        async fn nieuw(cs: &CryptSetup, server: std::net::SocketAddr) -> UdpClient {
+            let k = |v: &Option<Vec<u8>>| <[u8; 16]>::try_from(v.as_deref().unwrap()).unwrap();
+            // client: encrypt_iv = client_nonce, decrypt_iv = server_nonce
+            let crypt = crypt::CryptState::met(k(&cs.key), k(&cs.client_nonce), k(&cs.server_nonce));
+            UdpClient { sock: tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap(), crypt, server }
+        }
+        async fn stuur(&mut self, plain: &[u8]) {
+            let v = self.crypt.encrypt(plain);
+            self.sock.send_to(&v, self.server).await.unwrap();
+        }
+        async fn lees(&mut self) -> Vec<u8> {
+            let mut b = [0u8; 2048];
+            let (n, _) = tokio::time::timeout(Duration::from_secs(5), self.sock.recv_from(&mut b)).await.expect("niets via UDP").unwrap();
+            self.crypt.decrypt(&b[..n]).expect("UDP-pakket ontsleutelt niet")
+        }
+    }
+
+    /// Inloggen tot ServerSync; geeft sessie en de CryptSetup (als die kwam).
+    async fn sessie_met_crypt(c: &mut Client<tokio::io::DuplexStream>) -> (u32, Option<CryptSetup>) {
+        let (eerder, sync) = c.tot(t::SERVER_SYNC).await;
+        let cs = eerder.iter().find(|(t, _)| *t == t::CRYPT_SETUP).map(|(_, b)| CryptSetup::decode(&b[..]).unwrap());
+        (ServerSync::decode(&sync[..]).unwrap().session.unwrap(), cs)
+    }
+
+    #[tokio::test]
+    async fn udp_spraak_versleuteld_met_terugval_op_tunnel() {
+        // zonder UDP: geen CryptSetup (clients blijven bij de tunnel, zoals vroeger)
+        let zonder = server();
+        let mut c = verbind(&zonder, "viper", "geheim123").await;
+        assert!(sessie_met_crypt(&mut c).await.1.is_none());
+
+        let m = server();
+        let poort = m.start_udp("127.0.0.1:0".parse().unwrap()).await.unwrap();
+        let mut viper = verbind(&m, "viper", "geheim123").await;
+        let (viper_id, cs) = sessie_met_crypt(&mut viper).await;
+        let cs = cs.expect("CryptSetup na het inloggen");
+        assert_eq!((cs.key.as_ref().unwrap().len(), cs.client_nonce.as_ref().unwrap().len(), cs.server_nonce.as_ref().unwrap().len()), (16, 16, 16));
+        let mut viper_udp = UdpClient::nieuw(&cs, poort).await;
+        let mut hawk = verbind(&m, "hawk", "geheim123").await;
+        let (_, cs_h) = sessie_met_crypt(&mut hawk).await;
+        let cs_h = cs_h.unwrap();
+        assert_ne!(cs.key, cs_h.key, "sleutel per sessie");
+        let mut hawk_udp = UdpClient::nieuw(&cs_h, poort).await;
+
+        // serverlijst-ping (onversleuteld)
+        hawk_udp.sock.send_to(&[0, 0, 0, 0, 9, 8, 7, 6, 5, 4, 3, 2], poort).await.unwrap();
+        let mut b = [0u8; 64];
+        let (n, _) = tokio::time::timeout(Duration::from_secs(5), hawk_udp.sock.recv_from(&mut b)).await.unwrap().unwrap();
+        assert_eq!(n, 24);
+        assert_eq!(&b[4..12], &[9, 8, 7, 6, 5, 4, 3, 2]);
+        assert_eq!(u32::from_be_bytes(b[12..16].try_into().unwrap()), 2);
+
+        // viper praat via UDP (beiden in Algemeen); hawk heeft nog geen UDP → door de tunnel
+        let opus = |seq| {
+            let mut p = vec![VOICE_OPUS << 5];
+            p.extend(opus_body(seq, &[0xca, 0xfe], false));
+            p
+        };
+        viper_udp.stuur(&opus(1)).await;
+        let (_, v) = hawk.tot(t::UDP_TUNNEL).await;
+        assert_eq!(v, voice_out(VOICE_OPUS, 0, viper_id, &opus(1)[1..]));
+
+        // hawk pingt via UDP en krijgt de ping versleuteld terug: vanaf nu UDP naar hawk
+        let mut ping = vec![VOICE_PING << 5];
+        put_varint(&mut ping, 777);
+        hawk_udp.stuur(&ping).await;
+        assert_eq!(hawk_udp.lees().await, ping);
+        viper_udp.stuur(&opus(2)).await;
+        assert_eq!(hawk_udp.lees().await, voice_out(VOICE_OPUS, 0, viper_id, &opus(2)[1..]));
+
+        // hawk stapt over op de tunnel (spraak door TCP): dan krijgt hij weer alles door de tunnel
+        hawk.s.write_all(&frame(t::UDP_TUNNEL, &opus(1))).await.unwrap();
+        assert!(viper_udp.lees().await.ends_with(&[0xca, 0xfe])); // viper zelf zit wel op UDP
+        viper_udp.stuur(&opus(3)).await;
+        let (_, v) = hawk.tot(t::UDP_TUNNEL).await;
+        assert_eq!(v, voice_out(VOICE_OPUS, 0, viper_id, &opus(3)[1..]));
+
+        // resync: lege CryptSetup → huidige server_nonce; daarna nog steeds ontsleutelbaar
+        hawk.stuur(t::CRYPT_SETUP, &CryptSetup::default()).await;
+        let (_, b) = hawk.tot(t::CRYPT_SETUP).await;
+        let r = CryptSetup::decode(&b[..]).unwrap();
+        assert!(r.key.is_none());
+        assert_eq!(r.server_nonce.as_deref(), Some(&hawk_udp.crypt.decrypt_iv[..]));
+        // client zet zijn nonce opnieuw (bijv. na het herstarten van zijn teller)
+        hawk_udp.crypt.encrypt_iv = [7; 16];
+        hawk.stuur(t::CRYPT_SETUP, &CryptSetup { client_nonce: Some(vec![7; 16]), ..Default::default() }).await;
+        hawk.stuur(t::PING, &Ping::default()).await;
+        hawk.tot(t::PING).await;
+        hawk_udp.stuur(&opus(4)).await; // spraak via UDP: hawk weer op UDP
+        assert!(viper_udp.lees().await.ends_with(&[0xca, 0xfe]));
+        viper_udp.stuur(&opus(5)).await;
+        assert_eq!(hawk_udp.lees().await, voice_out(VOICE_OPUS, 0, viper_id, &opus(5)[1..]));
+
+        // herhaald pakket (replay) wordt genegeerd
+        let v = viper_udp.crypt.encrypt(&opus(6));
+        viper_udp.sock.send_to(&v, poort).await.unwrap();
+        viper_udp.sock.send_to(&v, poort).await.unwrap();
+        hawk_udp.lees().await;
+        let r = tokio::time::timeout(Duration::from_millis(300), hawk_udp.lees()).await;
+        assert!(r.is_err(), "herhaald pakket doorgestuurd");
+
+        // Mumla's TCP-signaal (enableForceTCP) zet hawk ook bij ons op de tunnel
+        hawk.s.write_all(&frame(t::UDP_TUNNEL, &[0x0a, 3, 0, 0, 0])).await.unwrap();
+        hawk.stuur(t::PING, &Ping::default()).await;
+        hawk.tot(t::PING).await;
+        viper_udp.stuur(&opus(7)).await;
+        let (_, v) = hawk.tot(t::UDP_TUNNEL).await;
+        assert_eq!(v, voice_out(VOICE_OPUS, 0, viper_id, &opus(7)[1..]));
+        let st = m.state.lock().unwrap();
+        assert_eq!(st.sessies[&viper_id].spraak_door, 6);
     }
 
     #[tokio::test]

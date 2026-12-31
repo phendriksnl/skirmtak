@@ -135,8 +135,8 @@ const NAV_GROEPEN_USER: [(&str, &[Tab]); 2] = [
     ("Radio & meer", &[Tab::Spraak, Tab::Video]),
 ];
 
-/// Label voor een proeftuin-build (branch `ian`). Bij overnemen naar `main`: `None`.
-pub const PROEFTUIN: Option<&str> = Some("IAN-BRANCH");
+/// Label voor een proeftuin-build (een testbranch); op `main`: `None`.
+pub const PROEFTUIN: Option<&str> = None;
 
 fn default_true() -> bool {
     true
@@ -259,7 +259,7 @@ pub enum Msg {
     /// Rechtenmatrix per rol (`Instellingen → Rollen & rechten`).
     Rollen(Res<Vec<serde_json::Value>>),
     RollenOpgeslagen(Res<Vec<serde_json::Value>>),
-    /// Ian-branch: lopende missies (alleen wat nu actief is).
+    /// Lopende missies (alleen wat nu actief is).
     MissieStatus(Res<Vec<MissieLopend>>),
     /// Mission Maker: alle missies (beheer).
     Missies(Res<Vec<Missie>>),
@@ -477,7 +477,7 @@ pub struct App {
     veld_koppel: (String, String, bool),
     rollen_data: Vec<serde_json::Value>,
     rollen_geladen: bool,
-    /// Ian-branch: veldscherm op de kaart en de Mission Maker.
+    /// Veldscherm op de kaart en de Mission Maker.
     veld: veld::VeldUi,
 }
 
@@ -752,7 +752,7 @@ impl App {
                 }
                 if let Some(label) = PROEFTUIN {
                     crate::stijl::badge(ui, label, Color32::BLACK, Color32::from_rgb(255, 196, 0))
-                        .on_hover_text(t("Dit is de proeftuin van Ian (branch ian, ian.beta.pewpatrol.nl), niet de gewone beta. Nieuwe functies uit Ians feedback v0.1 worden hier getest."));
+                        .on_hover_text(t("Dit is een proeftuin-build, niet de gewone beta. Nieuwe functies worden hier getest."));
                 }
                 if me.is_viewer() {
                     crate::stijl::badge(ui, t("👁 kijken"), p.geel, p.accent_bg)
@@ -4050,7 +4050,10 @@ impl App {
                 ui.label(RichText::new(t("Ingebouwde Mumble-server: Mumla (Android) en Mumble (iPhone/pc) loggen in met het SkirmTAK-account.")).weak());
                 crate::stijl::schakelaar(ui, &mut c.mumble.enabled, t("spraakserver aan"));
                 egui::Grid::new("cfg-mumble").num_columns(2).show(ui, |ui| {
-                    veld(ui, t("poort"), t("ip:poort, standaard 0.0.0.0:64738 (TCP; spraak gaat over dezelfde verbinding)"), &mut c.mumble.listen);
+                    veld(ui, t("poort"), t("ip:poort, standaard 0.0.0.0:64738 (TCP en UDP op dezelfde poort)"), &mut c.mumble.listen);
+                    ui.label("UDP");
+                    crate::stijl::schakelaar(ui, &mut c.mumble.udp, t("spraak over UDP als dat lukt (minder vertraging), anders via TCP; zet 64738 TCP én UDP open"));
+                    ui.end_row();
                     veld(ui, t("welkomsttekst"), t("Zien spelers na het verbinden"), &mut c.mumble.welcome);
                     let tx = self.config_tekst.entry("mumble_kanalen").or_default();
                     veld(ui, t("vaste kanalen"), t("Komma-gescheiden, voor iedereen (bijv. Algemeen, Briefing)"), tx);

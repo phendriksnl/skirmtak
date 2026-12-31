@@ -4,7 +4,7 @@
 //! - Streamen: RTMP (DJI Fly/RC, OBS, Larix) of RTSP met je eigen skirmtak-naam en -wachtwoord
 //!   (`rtmp://host:1935/drone?user=naam&pass=wachtwoord`). Kijkers mogen niet streamen.
 //! - Kijken: in de webapp (WebRTC; skirmtak stuurt de WHEP-aanvraag door, de media gaan over TCP-poort
-//!   `webrtc_tcp`), of met RTSP in ATAK/VLC (`rtsp://video:<kijktoken>@host:8554/drone`).
+//!   `webrtc_tcp` en, als `webrtc_udp` is ingesteld, ook over UDP), of met RTSP in ATAK/VLC (`rtsp://video:<kijktoken>@host:8554/drone`).
 //! - MediaMTX vraagt bij elke actie aan skirmtak of het mag (`authMethod: http` → `POST /api/video/auth`).
 
 use crate::web::{bad, err, Auth};
@@ -116,7 +116,7 @@ hls: false
 srt: false
 {moq}webrtc: true
 webrtcAddress: 127.0.0.1:{webrtc}
-webrtcLocalUDPAddress: ""
+webrtcLocalUDPAddress: "{wudp}"
 webrtcLocalTCPAddress: "{wtcp}"
 webrtcIPsFromInterfaces: false
 webrtcAdditionalHosts: {ice}
@@ -130,6 +130,7 @@ paths:
         rtmp = if v.rtmp.trim().is_empty() { ":1935" } else { v.rtmp.trim() },
         webrtc = v.webrtc_poort,
         wtcp = v.webrtc_tcp.trim(),
+        wudp = v.webrtc_udp.trim(),
         ice = lijst(&ice),
         // MoQ (sinds 1.19) luistert anders op alle adressen
         moq = if versie.is_some_and(|v| v >= (1, 19)) { "moq: false\n" } else { "" },
@@ -169,7 +170,7 @@ async fn draai(app: &App, yml: &std::path::Path) -> anyhow::Result<std::process:
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true)
         .spawn()?;
-    tracing::info!("video: MediaMTX started (RTMP {}, RTSP {}, WebRTC-TCP {})", app.cfg.video.rtmp, app.cfg.video.rtsp, app.cfg.video.webrtc_tcp);
+    tracing::info!("video: MediaMTX started (RTMP {}, RTSP {}, WebRTC-TCP {}, WebRTC-UDP {})", app.cfg.video.rtmp, app.cfg.video.rtsp, app.cfg.video.webrtc_tcp, if app.cfg.video.webrtc_udp.trim().is_empty() { "off" } else { app.cfg.video.webrtc_udp.trim() });
     *STATUS.write().unwrap() = (true, None);
     for s in [kind.stdout.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), kind.stderr.take().map(|s| Box::new(s) as _)]
         .into_iter()

@@ -72,3 +72,19 @@ beide richtingen.
   Virtuele Mumble-sprekers worden niet doorgegeven. Dubbelingen (zelfde bericht via twee wegen) vallen weg.
 - Verbinding weg: de veldserver probeert het opnieuw na 2, 4, 8 … 30 s; de centrale server haalt de spiegel van de
   Mumble-kanalen en de videostreams van dat veld weg.
+
+## iroh (experimenteel, P2P over QUIC)
+
+De release-binaries bevatten [iroh](https://github.com/n0-computer/iroh) (`--features iroh`). Het staat **standaard
+uit**; aangezet krijgt de server een vaste Node-ID (`data/iroh.key`, zie `GET /api/iroh` als beheerder) en is hij
+bereikbaar over QUIC met NAT-traversal, met de publieke relays van n0 als terugval. Voorlopig starten alleen het
+endpoint en gossip; de WebSocket-federatie hierboven blijft de manier waarop servers gegevens uitwisselen.
+
+```toml
+[iroh]
+enabled = true
+listen = "0.0.0.0:11204"         # UDP, ook IPv6 op dezelfde poort; leeg of poort 0 = willekeurige poort
+extern_adres = "192.0.2.10:11204"  # optioneel: publiek ip:poort achter een poortdoorsturing
+```
+
+Achter een poortdoorsturing: UDP 11204 doorsturen. Zonder doorsturing werkt iroh ook, via hole punching of de relays.

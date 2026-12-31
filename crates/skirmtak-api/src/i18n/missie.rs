@@ -1,10 +1,10 @@
-//! Engelse vertalingen (zie ../mod.rs) voor de Ian-branch: veldscherm op de kaart, Mission Maker en
-//! team-agenda (feedback van Ian v0.1). ("Nederlands", "English").
+//! Engelse vertalingen (zie ../mod.rs) voor het veldscherm op de kaart, de Mission Maker en
+//! de team-agenda (spelersfeedback v0.1). ("Nederlands", "English").
 
 pub const T: &[(&str, &str)] = &[
     // statusbalk / label
-    ("Dit is de proeftuin van Ian (branch ian, ian.beta.pewpatrol.nl), niet de gewone beta. Nieuwe functies uit Ians feedback v0.1 worden hier getest.", "This is Ian's test bed (branch ian, ian.beta.pewpatrol.nl), not the regular beta. New features from Ian's feedback v0.1 are tested here."),
-    ("Proeftuin van Ian (branch ian): deze knoppen zijn nieuw en nog in test.", "Ian's test bed (branch ian): these buttons are new and still being tested."),
+    ("Dit is een proeftuin-build, niet de gewone beta. Nieuwe functies worden hier getest.", "This is a test-bed build, not the regular beta. New features are tested here."),
+    ("Proeftuin-build: deze knoppen zijn nieuw en nog in test.", "Test-bed build: these buttons are new and still being tested."),
     // veld.rs: kaart als veldscherm
     ("⚔ aanval", "⚔ attack"),
     ("🛡 verdediging", "🛡 defend"),

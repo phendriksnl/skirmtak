@@ -1,6 +1,12 @@
 //! SkirmTAK 320×240 touchscreen-menu voor de M5Stack CoreMP135 (`/dev/fb1` + `/dev/input/event0`).
 //!
 //! Framebuffer-logica gebaseerd op `p2000/src/fb.rs` (MIT). Geen extra runtime-dependencies.
+//!
+//! Configuratie via omgevingsvariabelen (bijv. `EnvironmentFile=-/etc/default/skirmtak-lcd` in de systemd-unit):
+//! - `SKIRMTAK_LCD_URL`: webapp-URL voor de QR-code en de statuskaart, bijv. `http://192.0.2.10:8085/`.
+//!   Standaard: `http://<eigen IP>:8085/`, met het IP van de interface met de standaardroute.
+//! - `SKIRMTAK_LCD_ADRESSEN`: adressen op de tabbladen QR en POORT, als `label=adres` gescheiden door komma's
+//!   (maximaal twee), bijv. `ZeroTier=192.0.2.10,LAN=198.51.100.20`. Standaard: `IP=<eigen IP>`.
 
 use embedded_graphics::{
     mono_font::{
@@ -15,7 +21,7 @@ use embedded_graphics::{
 use qrcode::{Color as QrColor, QrCode};
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::net::{TcpStream, UdpSocket};
 use std::os::unix::fs::FileExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -36,6 +42,59 @@ const AMBER_BG: Rgb565 = Rgb565::new(0x05, 0x09, 0x03); // #2b2418
 const GREEN: Rgb565 = Rgb565::new(0x0f, 0x2c, 0x0d); // #7fb069
 const RED: Rgb565 = Rgb565::new(0x1c, 0x14, 0x09); // #e5534b
 const BLUE: Rgb565 = Rgb565::new(0x09, 0x28, 0x1b); // #4aa3df
+
+/// Wat het scherm over het netwerk laat zien (uit de omgeving, zie de kop van dit bestand).
+struct Netwerk {
+    url: String,
+    adressen: Vec<(String, String)>,
+}
+
+impl Netwerk {
+    fn uit_omgeving() -> Self {
+        let leeg = |k: &str| std::env::var(k).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+        let mut eigen: Option<String> = None;
+        let mut eigen_ip = || eigen.get_or_insert_with(eigen_ip).clone();
+        let url = leeg("SKIRMTAK_LCD_URL").unwrap_or_else(|| format!("http://{}:8085/", eigen_ip()));
+        let mut adressen: Vec<(String, String)> = leeg("SKIRMTAK_LCD_ADRESSEN")
+            .map(|v| {
+                v.split(',')
+                    .filter_map(|deel| {
+                        let (l, a) = deel.split_once('=')?;
+                        Some((l.trim().to_string(), a.trim().to_string()))
+                    })
+                    .filter(|(l, a)| !l.is_empty() && !a.is_empty())
+                    .take(2)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if adressen.is_empty() {
+            adressen.push(("IP".into(), eigen_ip()));
+        }
+        Self { url, adressen }
+    }
+
+    /// `host:poort` uit de URL, voor de korte weergave.
+    fn host_poort(&self) -> &str {
+        let u = self.url.split_once("://").map_or(self.url.as_str(), |(_, r)| r);
+        u.split('/').next().unwrap_or(u)
+    }
+
+    /// Poort van de webapp (uit de URL, anders 8085).
+    fn poort(&self) -> &str {
+        self.host_poort().rsplit_once(':').map_or("8085", |(_, p)| p)
+    }
+}
+
+/// IP-adres van de interface met de standaardroute. Een UDP-`connect` verstuurt niets; het kiest alleen de route.
+fn eigen_ip() -> String {
+    UdpSocket::bind("0.0.0.0:0")
+        .and_then(|s| {
+            s.connect("192.0.2.1:9")?;
+            s.local_addr()
+        })
+        .map(|a| a.ip().to_string())
+        .unwrap_or_else(|_| "127.0.0.1".into())
+}
 
 struct Fb {
     file: File,
@@ -230,7 +289,7 @@ fn draw_nav(fb: &mut Fb, tab: usize) {
     }
 }
 
-fn draw_status(fb: &mut Fb, info: &Info) {
+fn draw_status(fb: &mut Fb, info: &Info, net: &Netwerk) {
     let lbl = MonoTextStyle::new(&FONT_6X10, MUTED);
     let big = MonoTextStyle::new(&FONT_10X20, TEXT);
     let sm = MonoTextStyle::new(&FONT_6X13_BOLD, TEXT);
@@ -248,13 +307,14 @@ fn draw_status(fb: &mut Fb, info: &Info) {
 
     card(fb, 10, 118, 300, 70, AMBER);
     let _ = Text::new("COREMP135 VELDNODE DEMO", Point::new(20, 134), lbl).draw(fb);
-    let _ = Text::new("Web: http://10.10.10.132:8085", Point::new(20, 154), sm).draw(fb);
+    let web = format!("Web: {}", net.url.trim_end_matches('/'));
+    let _ = Text::new(&web, Point::new(20, 154), sm).draw(fb);
     let ram = format!("RAM vrij: {} / {} MB   Uptime: {}", info.mem_avail_mb, info.mem_total_mb, info.uptime);
     let _ = Text::new(&ram, Point::new(20, 174), sm_m).draw(fb);
 }
 
-fn draw_qr(fb: &mut Fb) {
-    let url = "http://10.10.10.132:8085/";
+fn draw_qr(fb: &mut Fb, net: &Netwerk) {
+    let url = net.url.as_str();
     if let Ok(code) = QrCode::new(url.as_bytes()) {
         let n = code.width() as i32;
         let scale = (140 / (n + 4)).max(2);
@@ -282,33 +342,37 @@ fn draw_qr(fb: &mut Fb) {
     let s_t = MonoTextStyle::new(&FONT_6X13_BOLD, TEXT);
     let s_m = MonoTextStyle::new(&FONT_6X10, MUTED);
     let _ = Text::new("SCAN MIJ", Point::new(172, 62), s_h).draw(fb);
-    let _ = Text::new("Webapp (ZeroTier):", Point::new(172, 86), s_m).draw(fb);
-    let _ = Text::new("10.10.10.132:8085", Point::new(172, 102), s_t).draw(fb);
+    let kop = format!("Webapp ({}):", net.adressen[0].0);
+    let _ = Text::new(&kop, Point::new(172, 86), s_m).draw(fb);
+    let _ = Text::new(net.host_poort(), Point::new(172, 102), s_t).draw(fb);
     let _ = Text::new("Login:", Point::new(172, 128), s_m).draw(fb);
     let _ = Text::new("demo / demo", Point::new(172, 144), s_t).draw(fb);
-    let _ = Text::new("LAN:", Point::new(172, 168), s_m).draw(fb);
-    let _ = Text::new("10.10.30.164:8085", Point::new(172, 182), s_m).draw(fb);
+    if let Some((label, adres)) = net.adressen.get(1) {
+        let _ = Text::new(&format!("{label}:"), Point::new(172, 168), s_m).draw(fb);
+        let _ = Text::new(&format!("{adres}:{}", net.poort()), Point::new(172, 182), s_m).draw(fb);
+    }
 }
 
-fn draw_poorten(fb: &mut Fb) {
+fn draw_poorten(fb: &mut Fb, net: &Netwerk) {
     card(fb, 10, 38, 300, 150, BLUE);
     let s_h = MonoTextStyle::new(&FONT_6X10, MUTED);
     let s_t = MonoTextStyle::new(&FONT_6X13_BOLD, TEXT);
     let s_a = MonoTextStyle::new(&FONT_6X13_BOLD, AMBER);
     let _ = Text::new("NETWERK & POORTEN", Point::new(20, 54), s_h).draw(fb);
-    let rows = [
-        ("ZeroTier", "10.10.10.132"),
-        ("Thuis-LAN", "10.10.30.164"),
-        ("Webapp", ":8085  (HTTP)"),
+    let webapp = format!(":{}  (HTTP)", net.poort());
+    let vast = [
+        ("Webapp", webapp.as_str()),
         ("CoT TLS", ":8089  (ATAK)"),
         ("Marti API", ":8443  (HTTPS)"),
         ("Enroll", ":8446  (certs)"),
         ("Mumble", ":64738 (spraak)"),
     ];
-    for (i, (k, v)) in rows.iter().enumerate() {
+    let n = net.adressen.len();
+    let rows = net.adressen.iter().map(|(k, v)| (k.as_str(), v.as_str())).chain(vast);
+    for (i, (k, v)) in rows.enumerate() {
         let y = 74 + (i as i32) * 17;
         let _ = Text::new(k, Point::new(22, y), s_h).draw(fb);
-        let _ = Text::new(v, Point::new(110, y), if i < 2 { s_a } else { s_t }).draw(fb);
+        let _ = Text::new(v, Point::new(110, y), if i < n { s_a } else { s_t }).draw(fb);
     }
 }
 
@@ -332,15 +396,15 @@ fn draw_info(fb: &mut Fb, info: &Info) {
     }
 }
 
-fn render(fb: &mut Fb, tab: usize, info: &Info) {
+fn render(fb: &mut Fb, tab: usize, info: &Info, net: &Netwerk) {
     let _ = Rectangle::new(Point::new(0, 0), Size::new(W, H))
         .into_styled(PrimitiveStyle::with_fill(BG))
         .draw(fb);
     draw_header(fb, info);
     match tab {
-        0 => draw_status(fb, info),
-        1 => draw_qr(fb),
-        2 => draw_poorten(fb),
+        0 => draw_status(fb, info, net),
+        1 => draw_qr(fb, net),
+        2 => draw_poorten(fb, net),
         _ => draw_info(fb, info),
     }
     draw_nav(fb, tab);
@@ -395,6 +459,7 @@ fn spawn_touch(state: Arc<Mutex<(usize, bool)>>) {
 }
 
 fn main() {
+    let net = Netwerk::uit_omgeving();
     let mut fb = Fb::open(Path::new("/dev/fb1")).expect("kan /dev/fb1 niet openen");
     let state = Arc::new(Mutex::new((0usize, true)));
     spawn_touch(state.clone());
@@ -416,9 +481,24 @@ fn main() {
             last_poll = Instant::now();
         }
         if dirty || poll || tab != last_tab {
-            render(&mut fb, tab, &info);
+            render(&mut fb, tab, &info, &net);
             last_tab = tab;
         }
         std::thread::sleep(Duration::from_millis(60));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Netwerk;
+
+    #[test]
+    fn host_en_poort_uit_url() {
+        let n = Netwerk { url: "http://192.0.2.10:9000/".into(), adressen: vec![] };
+        assert_eq!(n.host_poort(), "192.0.2.10:9000");
+        assert_eq!(n.poort(), "9000");
+        let n = Netwerk { url: "http://tak.example.org/".into(), adressen: vec![] };
+        assert_eq!(n.host_poort(), "tak.example.org");
+        assert_eq!(n.poort(), "8085");
     }
 }

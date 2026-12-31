@@ -116,7 +116,7 @@ pub fn is_speler(c: &CotNotice) -> bool {
     c.cot_type.starts_with("a-") && c.team.is_some()
 }
 
-/// Extra lagen van de Ian-branch: eigen positie, huidig doel (bloodhound), teamleider, schetsen en klikken om
+/// Extra lagen voor het veldscherm: eigen positie, huidig doel (bloodhound), teamleider, schetsen en klikken om
 /// iets te plaatsen.
 #[derive(Default)]
 pub struct Extra<'a> {
@@ -413,7 +413,7 @@ impl Plugin for Lagen<'_> {
             label(&painter, pos + egui::vec2(14.0, 14.0), &format!("⚠ {wat} {}", c.callsign.as_deref().unwrap_or("")), Color32::from_rgb(255, 90, 90));
             ui.ctx().request_repaint();
         }
-        // Ian-branch: teamleider, huidig doel met bloodhound-lijn, eigen positie en schetsen
+        // veldscherm: teamleider, huidig doel met bloodhound-lijn, eigen positie en schetsen
         let vak = response.rect;
         let ex = &self.extra;
         let goud = Color32::from_rgb(255, 196, 0);

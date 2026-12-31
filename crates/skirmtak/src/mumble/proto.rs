@@ -1,6 +1,7 @@
 //! Mumble-protocol (github.com/mumble-voip/mumble, src/Mumble.proto): het deel dat de server gebruikt.
 //! Control-berichten over TLS: 2 bytes type + 4 bytes lengte (big-endian) + protobuf.
-//! Spraak gaat als `UDPTunnel` (type 1) over dezelfde TLS-verbinding, in het "legacy" formaat (Mumble < 1.5).
+//! Spraak gaat in het "legacy" formaat (Mumble < 1.5): versleuteld over UDP (zie `crypt.rs`), of als
+//! `UDPTunnel` (type 1) over dezelfde TLS-verbinding.
 #![allow(clippy::derive_partial_eq_without_eq)]
 
 use prost::Message;
@@ -18,6 +19,7 @@ pub mod t {
     pub const USER_STATE: u16 = 9;
     pub const TEXT_MESSAGE: u16 = 11;
     pub const PERMISSION_DENIED: u16 = 12;
+    pub const CRYPT_SETUP: u16 = 15;
     pub const PERMISSION_QUERY: u16 = 20;
     pub const CODEC_VERSION: u16 = 21;
     pub const SERVER_CONFIG: u16 = 24;
@@ -207,6 +209,17 @@ pub struct CodecVersion {
     pub opus: Option<bool>,
 }
 
+/// Sleutel en nonces voor UDP-spraak (OCB2-AES128). Zonder velden van de client: resync-verzoek.
+#[derive(Clone, PartialEq, Message)]
+pub struct CryptSetup {
+    #[prost(bytes = "vec", optional, tag = "1")]
+    pub key: Option<Vec<u8>>,
+    #[prost(bytes = "vec", optional, tag = "2")]
+    pub client_nonce: Option<Vec<u8>>,
+    #[prost(bytes = "vec", optional, tag = "3")]
+    pub server_nonce: Option<Vec<u8>>,
+}
+
 #[derive(Clone, PartialEq, Message)]
 pub struct ServerConfig {
     #[prost(uint32, optional, tag = "1")]
@@ -285,6 +298,21 @@ pub fn parse_voice(p: &[u8]) -> Option<(u8, u8, &[u8])> {
     Some((h >> 5, h & 0x1f, &p[1..]))
 }
 
+/// Onversleutelde UDP-ping voor de serverlijst (12 bytes: 4 nullen + 8 bytes kenmerk) → antwoord van
+/// 24 bytes: versie, kenmerk, gebruikers, max. gebruikers, bandbreedte (alles big-endian).
+pub fn serverlijst_ping(p: &[u8], versie: u32, gebruikers: u32, max: u32, bandbreedte: u32) -> Option<[u8; 24]> {
+    if p.len() != 12 || p[..4] != [0; 4] {
+        return None;
+    }
+    let mut a = [0u8; 24];
+    a[..4].copy_from_slice(&versie.to_be_bytes());
+    a[4..12].copy_from_slice(&p[4..12]);
+    a[12..16].copy_from_slice(&gebruikers.to_be_bytes());
+    a[16..20].copy_from_slice(&max.to_be_bytes());
+    a[20..24].copy_from_slice(&bandbreedte.to_be_bytes());
+    Some(a)
+}
+
 /// Pakket naar clients: kopbyte, sessie van de spreker, dan het origineel (volgnummer + audio).
 pub fn voice_out(codec: u8, target: u8, session: u32, rest: &[u8]) -> Vec<u8> {
     let mut v = Vec::with_capacity(rest.len() + 6);
@@ -327,5 +355,18 @@ mod tests {
         assert_eq!(uit[0], 0x80);
         assert_eq!(get_varint(&uit[1..]), Some((42, 1)));
         assert_eq!(&uit[2..], rest);
+    }
+
+    #[test]
+    fn ping_voor_de_serverlijst() {
+        let p = [0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8];
+        let a = serverlijst_ping(&p, 0x0001_0400, 3, 200, 72000).unwrap();
+        assert_eq!(&a[..4], &[0, 1, 4, 0]);
+        assert_eq!(&a[4..12], &p[4..]);
+        assert_eq!(u32::from_be_bytes(a[12..16].try_into().unwrap()), 3);
+        assert_eq!(u32::from_be_bytes(a[16..20].try_into().unwrap()), 200);
+        assert_eq!(u32::from_be_bytes(a[20..24].try_into().unwrap()), 72000);
+        assert!(serverlijst_ping(&p[..11], 1, 0, 0, 0).is_none());
+        assert!(serverlijst_ping(&[1; 12], 1, 0, 0, 0).is_none());
     }
 }

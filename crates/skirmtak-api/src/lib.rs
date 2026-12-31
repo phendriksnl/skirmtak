@@ -148,6 +148,8 @@ pub struct Config {
     pub video: Video,
     /// Federatie: deze server (veldserver, bijv. Flipper One) koppelen aan een centrale server.
     pub federatie: Federatie,
+    /// iroh: P2P tussen servers over QUIC met NAT-traversal (alleen in binaries met `--features iroh`).
+    pub iroh: Iroh,
     /// Webhooks: events (chat, noodmelding, posities …) als HTTP-POST naar Node-RED, Home Assistant, Discord-bot ….
     /// `[[webhooks]]`, zie docs/API.md.
     pub webhooks: Vec<Webhook>,
@@ -310,6 +312,24 @@ pub struct Federatie {
     pub accounts: bool,
 }
 
+/// iroh (P2P over QUIC, alleen in binaries met `--features iroh`): vaste Node-ID uit `data/iroh.key`, verbinden via
+/// NAT-traversal, met de publieke relays van n0 als terugval. Staat standaard uit: dan is er geen netwerkverkeer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Iroh {
+    pub enabled: bool,
+    /// UDP-adres voor QUIC, bijv. `0.0.0.0:11204` (ook IPv6 op dezelfde poort); leeg of poort 0 = willekeurige poort.
+    pub listen: String,
+    /// Publiek `ip:poort` dat andere nodes direct mogen proberen (achter een poortdoorsturing); leeg = zelf ontdekken.
+    pub extern_adres: String,
+}
+
+impl Default for Iroh {
+    fn default() -> Self {
+        Self { enabled: false, listen: "0.0.0.0:11204".into(), extern_adres: String::new() }
+    }
+}
+
 impl Default for Federatie {
     fn default() -> Self {
         Self { upstream: String::new(), token: String::new(), naam: String::new(), accepteren: true, wachtrij: 5000, accounts: true }
@@ -347,6 +367,9 @@ pub struct Video {
     pub rtsp: String,
     /// WebRTC-media over TCP (de webapp); via de publieke ingang doorgestuurd.
     pub webrtc_tcp: String,
+    /// WebRTC-media over UDP, bijv. `0.0.0.0:8189`; leeg = uit (alleen TCP). Met UDP heeft de webspeler minder
+    /// vertraging en haperingen op mobiele netwerken; de browser valt vanzelf terug op TCP als UDP niet aankomt.
+    pub webrtc_udp: String,
     /// Naam of IP waarop spelers de server van buiten bereiken (URL's); leeg = `hostname`.
     pub publiek: String,
     /// IP-adressen die de browser voor WebRTC gebruikt (ICE); leeg = `publiek`.
@@ -364,6 +387,7 @@ impl Default for Video {
             rtmp: "0.0.0.0:1935".into(),
             rtsp: "0.0.0.0:8554".into(),
             webrtc_tcp: "0.0.0.0:8189".into(),
+            webrtc_udp: String::new(),
             publiek: String::new(),
             ice_hosts: vec![],
             api_poort: 9997,
@@ -555,6 +579,7 @@ impl Default for Config {
             mumble: Mumble::default(),
             video: Video::default(),
             federatie: Federatie::default(),
+            iroh: Iroh::default(),
             webhooks: vec![],
             mqtt: Mqtt::default(),
             welkom: Default::default(),
@@ -756,8 +781,10 @@ pub struct MeshSend {
 #[serde(default)]
 pub struct Mumble {
     pub enabled: bool,
-    /// TCP (spraak gaat getunneld over TCP; UDP is niet nodig).
+    /// Adres voor TCP én UDP (zelfde poort). Spraak gaat over UDP als dat werkt, anders getunneld over TCP.
     pub listen: String,
+    /// Spraak ook over UDP (versleuteld, OCB2-AES128). Uit: alleen de TCP-tunnel, zoals vroeger.
+    pub udp: bool,
     pub welcome: String,
     /// Vaste kanalen voor iedereen.
     pub kanalen: Vec<String>,
@@ -780,6 +807,7 @@ impl Default for Mumble {
         Self {
             enabled: true,
             listen: "0.0.0.0:64738".into(),
+            udp: true,
             welcome: "Welkom bij SkirmTAK. Kies je teamkanaal; onder PMR446 hoor je de portofoons live mee.".into(),
             kanalen: vec!["Algemeen".into()],
             commandopost: true,
@@ -1711,7 +1739,7 @@ pub struct SkirmStatusVraag {
     pub melden: bool,
 }
 
-// ======================= Mission Maker en kaartacties (branch ian) =======================
+// ======================= Mission Maker en kaartacties =======================
 
 /// Soorten stappen in een missie. Elke stap verschijnt pas op de kaart als hij aan de beurt is.
 pub const MISSIE_SOORTEN: [&str; 6] = ["doel", "poi", "marker", "route", "opfor", "fob"];

@@ -1,4 +1,4 @@
-//! Kaart als veldscherm (branch `ian`, feedback van Ian v0.1): LifeState en browser-GPS op de kaart, snel naar
+//! Kaart als veldscherm (spelersfeedback v0.1): LifeState en browser-GPS op de kaart, snel naar
 //! veld/doel/speler/POI, het huidige missiedoel volgen (bloodhound-lijn), markers met ping en timer, route- en
 //! flanklijnen, de teamleider altijd in beeld, SOS (onder vuur, geraakt), spraak dempen/stil en een
 //! videovenster dat vanzelf opent als een drone- of camerastream live gaat.
@@ -366,7 +366,7 @@ impl App {
                         }
                     }
                     if let Some(label) = super::PROEFTUIN {
-                        crate::stijl::badge(ui, label, Color32::BLACK, Color32::from_rgb(255, 196, 0)).on_hover_text(t("Proeftuin van Ian (branch ian): deze knoppen zijn nieuw en nog in test."));
+                        crate::stijl::badge(ui, label, Color32::BLACK, Color32::from_rgb(255, 196, 0)).on_hover_text(t("Proeftuin-build: deze knoppen zijn nieuw en nog in test."));
                     }
                 });
                 if self.veld.balk_dicht {

@@ -29,10 +29,12 @@ mediamtx = "/run/current-system/sw/bin/mediamtx"   # of gewoon "mediamtx" in het
 rtmp = "0.0.0.0:1935"
 rtsp = "0.0.0.0:8554"            # alleen TCP
 webrtc_tcp = "0.0.0.0:8189"      # media van de webspeler (ICE over TCP)
+webrtc_udp = "0.0.0.0:8189"      # optioneel: dezelfde media over UDP (minder vertraging op 4G); leeg = uit
 publiek = "tak.example.org"         # naam in de URL's
-ice_hosts = ["157.90.254.16"]    # publiek IP waarop de browser 8189 bereikt
+ice_hosts = ["192.0.2.10"]       # publiek IP waarop de browser 8189 bereikt
 ```
 
 skirmtak schrijft bij elke start `data/mediamtx.yml` en start MediaMTX opnieuw als die stopt. MediaMTX vraagt bij
 elke actie aan skirmtak of het mag (`POST /api/video/auth`). De webspeler (`/video/<naam>/?t=<kijktoken>`) stuurt de
-WebRTC-aanvraag (WHEP) via skirmtak door; alleen de media gaan rechtstreeks naar poort 8189.
+WebRTC-aanvraag (WHEP) via skirmtak door; alleen de media gaan rechtstreeks naar poort 8189: over UDP als `webrtc_udp` is ingesteld en UDP aankomt, anders over
+TCP (de browser kiest zelf). Achter een poortdoorsturing: 8189 over TCP doorsturen en, voor `webrtc_udp`, ook over UDP.

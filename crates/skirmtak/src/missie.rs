@@ -1,4 +1,4 @@
-//! Mission Maker en kaartacties voor spelers (branch `ian`, feedback van Ian v0.1).
+//! Mission Maker en kaartacties voor spelers (spelersfeedback v0.1).
 //!
 //! - **Mission Maker:** een beheerder bereidt een tactisch plan voor (doelen, POI's, markers, routes, verwachte
 //!   opfor, voorgestelde FOB). Elke stap komt pas op de kaart (web en ATAK) als hij aan de beurt is: op een tijd na

@@ -154,7 +154,7 @@ In `skirmtak.toml` (daarna herstarten):
 ```toml
 [[webhooks]]
 name = "node-red"
-url = "http://10.10.20.50:1880/skirmtak"
+url = "http://192.0.2.50:1880/skirmtak"
 secret = "lang-willekeurig-geheim"        # HMAC-handtekening, aanbevolen
 events = ["chat", "emergency", "position"] # leeg = alles
 groups = ["*"]                             # alleen events uit deze groepen

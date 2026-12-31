@@ -51,7 +51,7 @@ Toon daarnaast aantallen ontvangen, verlopen, dubbele en geweigerde berichten. L
 
 ## Sprint 37: wat er nu in SkirmTAK zit (β, standaard uit)
 
-Branch `sprint37-meshcore`. De eerste fase verwerkt **alleen inkomende posities**. **Beta (CT 147) sinds 23-12-2026:** build `d3d6429`, gateway `mc-test` in aparte groep `MCTest` (evenement `beta1`) plus testontvanger `mc-ontvanger`; spelers in Blauw/Rood zien niets. Een synthetische positie kwam via `pewpatrol-demo.barfu.nl:18089` met certificaatcontrole aan als `MC · Testspeler` bij de ontvanger aan. Productie ongewijzigd. Terugzetten: `/usr/local/bin/pewpatrol.voor-meshcore` en `pewpatrol.toml.voor-meshcore`.
+Branch `sprint37-meshcore`. De eerste fase verwerkt **alleen inkomende posities**. **Beta sinds 23-12-2026:** build `d3d6429`, gateway `mc-test` in aparte groep `MCTest` (evenement `beta1`) plus testontvanger `mc-ontvanger`; spelers in Blauw/Rood zien niets. Een synthetische positie kwam via `pewpatrol-demo.barfu.nl:18089` met certificaatcontrole aan als `MC · Testspeler` bij de ontvanger aan. Productie ongewijzigd. Terugzetten: `/usr/local/bin/pewpatrol.voor-meshcore` en `pewpatrol.toml.voor-meshcore`.
 
 **Instellen** (alleen `server_admin`, via *Instellingen → Mesh (LoRa)* of `skirmtak.toml`; daarna herstarten):
 

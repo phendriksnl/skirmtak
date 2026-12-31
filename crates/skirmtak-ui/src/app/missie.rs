@@ -1,4 +1,4 @@
-//! Mission Maker (branch `ian`): een tactisch plan vooraf klaarzetten. Stappen (doel, POI, marker, route,
+//! Mission Maker: een tactisch plan vooraf klaarzetten. Stappen (doel, POI, marker, route,
 //! verwachte opfor, voorgestelde FOB) krijgen een plek op de kaart en een tijd na de start, of worden met de hand
 //! aangezet. De server zet ze pas op de kaart (web en ATAK) als ze aan de beurt zijn.
 

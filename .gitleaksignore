@@ -1,0 +1,2 @@
+# test credentials in rooktest.sh (user:user-geheim), no real secret
+4895c8636051ac5c6237380bd5532b698831d4c6:scripts/rooktest.sh:curl-auth-user:41
